@@ -1,0 +1,53 @@
+.preset-picker {
+  position: relative;
+  flex: 1;
+  min-width: 180px;
+}
+
+.preset-combobox {
+  display: flex;
+}
+
+.preset-combobox input {
+  min-width: 0;
+  border-right: 0;
+  border-radius: 6px 0 0 6px;
+}
+
+.preset-combobox button {
+  flex: 0;
+  border-radius: 0 6px 6px 0;
+}
+
+.preset-suggestions {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  max-height: 240px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
+  box-shadow: 0 8px 20px #0005;
+}
+
+.preset-suggestions button {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.preset-suggestions button.active {
+  background: var(--panel);
+  color: var(--accent);
+}
+
+.preset-suggestions p {
+  padding: 9px 12px;
+}

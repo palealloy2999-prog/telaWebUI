@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { PresetPicker } from './PresetPicker';
+import { matchingPreset, newPreset, presetDisplayName } from './presets.mjs';
 import { api, request } from './api';
 import { formDefaults } from './generation.mjs';
 import samplers from './generated/samplers.json';
@@ -42,9 +44,13 @@ export function Settings({
     directories: string[];
   } | null>(null);
   const [browsePath, setBrowsePath] = useState('');
-  const [creating, setCreating] = useState<'new' | 'copy' | null>(null);
-  const nameInput = useRef<HTMLInputElement>(null);
-  const base = creating ? undefined : presets.find((p) => p.name === preset.name);
+  const [presetQuery, setPresetQuery] = useState(presetDisplayName(preset));
+  const [duplicating, setDuplicating] = useState(false);
+  const [editRequest, setEditRequest] = useState(0);
+  const base = presets.find((p) => p.name === preset.name);
+  const matched = matchingPreset(presets, presetQuery) as Preset | undefined;
+  const selected = matched?.name === preset.name ? matched : undefined;
+  const canCreate = !!presetQuery.trim() && !matched && !working;
   const dirty =
     json(draft) !== json(config) ||
     json(base) !== json(preset) ||
@@ -85,30 +91,25 @@ export function Settings({
     }
   }
   function select(p: Preset) {
-    setCreating(null);
+    setPresetQuery(presetDisplayName(p));
+    setDuplicating(false);
     setPreset(structuredClone(p));
     setExtra(json(p.extraFlags));
     setDefaults(json(p.defaults));
     setPreview('');
   }
-  function startPreset(mode: 'new' | 'copy') {
-    const source = mode === 'copy' ? parsed() : preset;
-    select(
-      mode === 'copy'
-        ? { ...source, label: source.label + ' copy' }
-        : {
-            ...source,
-            name: '',
-            label: '',
-            loras: [],
-            quant: { dit: 'auto', text: 'auto', 'vae-video-dec': 'auto' },
-          },
-    );
-    setCreating(mode);
-    requestAnimationFrame(() => {
-      nameInput.current?.focus();
-      nameInput.current?.select();
-    });
+  async function createPreset() {
+    if (!canCreate) return;
+    const next = newPreset(parsed(), presetQuery, duplicating) as Preset;
+    await api.savePreset(next);
+    await onRefresh();
+    select(next);
+    notify(duplicating ? 'プリセットを複製しました' : 'プリセットを作成しました');
+  }
+  function changePresetQuery(value: string) {
+    setPresetQuery(value);
+    const existing = matchingPreset(presets, value) as Preset | undefined;
+    if (existing && existing.name !== preset.name) select(existing);
   }
   useEffect(() => {
     if (importedPreset) select(importedPreset);
@@ -147,9 +148,7 @@ export function Settings({
   async function save() {
     const next = { ...draft, folderSources: JSON.parse(mapping) };
     const p = parsed();
-    if (!p.name) throw new Error('nameを入力してください');
-    if (creating && presets.some((saved) => saved.name === p.name))
-      throw new Error('同じnameのプリセットが存在します。別のnameを入力してください。');
+    if (!selected) throw new Error('既存のプリセットを選択するか、新規作成してください');
     await api.savePreset(p);
     await api.saveConfig(next);
     setDraft(next);
@@ -157,7 +156,6 @@ export function Settings({
     setExtra(json(p.extraFlags));
     setDefaults(json(p.defaults));
     setMapping(json(next.folderSources));
-    setCreating(null);
     await onRefresh();
     return p;
   }
@@ -303,34 +301,35 @@ export function Settings({
           {pending && <span className="badge">未反映</span>}
         </div>
         <div className="toolbar">
-          <select
-            aria-label="編集プリセット"
-            value={base ? preset.name : ''}
-            onChange={(e) => {
-              const p = presets.find((p) => p.name === e.target.value);
-              if (p && (!dirty || confirm('未保存の編集を破棄しますか？'))) select(p);
+          <PresetPicker
+            value={presetQuery}
+            presets={presets}
+            disabled={working}
+            editRequest={editRequest}
+            onChange={changePresetQuery}
+            onSelect={select}
+            onCreate={() => {
+              if (canCreate) void run(createPreset);
+            }}
+          />
+          <button disabled={!canCreate} onClick={() => run(createPreset)}>
+            新規作成
+          </button>
+          <button
+            disabled={!selected || working}
+            onClick={() => {
+              setDuplicating(true);
+              setPresetQuery(presetDisplayName(preset));
+              setEditRequest((value) => value + 1);
             }}
           >
-            <option value="" disabled>
-              新規プリセット
-            </option>
-            {presets.map((p) => (
-              <option key={p.name} value={p.name}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-          <button disabled={working} onClick={() => startPreset('new')}>
-            新規
-          </button>
-          <button disabled={working} onClick={() => run(async () => startPreset('copy'))}>
             複製
           </button>
           <button
-            disabled={!base || working}
+            disabled={!selected || working}
             onClick={() =>
               run(async () => {
-                if (!confirm(`${preset.name}を削除しますか？`)) return;
+                if (!confirm(`${presetDisplayName(preset)}を削除しますか？`)) return;
                 await api.deletePreset(preset.name);
                 const next = presets.find((p) => p.name !== preset.name);
                 if (next) select(next);
@@ -341,40 +340,9 @@ export function Settings({
             削除
           </button>
         </div>
-        {creating && (
-          <p className="hint">
-            {creating === 'copy'
-              ? '複製先のnameを変更して保存してください。'
-              : 'nameを入力して保存してください。'}
-            英数字・ハイフン・アンダースコアが使用できます。
-          </p>
+        {duplicating && (
+          <p className="hint">複製先の名前を入力して「新規作成」を押してください。</p>
         )}
-        <div className="two-col">
-          <label>
-            name
-            <input
-              ref={nameInput}
-              value={preset.name}
-              maxLength={80}
-              onChange={(e) =>
-                setPreset({
-                  ...preset,
-                  name: e.target.value,
-                  ...(creating === 'new' && (!preset.label || preset.label === preset.name)
-                    ? { label: e.target.value }
-                    : {}),
-                })
-              }
-            />
-          </label>
-          <label>
-            表示名
-            <input
-              value={preset.label}
-              onChange={(e) => setPreset({ ...preset, label: e.target.value })}
-            />
-          </label>
-        </div>
         <label>
           チェックポイント
           <select
@@ -608,7 +576,7 @@ export function Settings({
         {preview && <pre>{preview}</pre>}
         <div className="toolbar actions">
           <button
-            disabled={working || status?.busy}
+            disabled={!selected || working || status?.busy}
             onClick={() =>
               run(async () => {
                 await save();
@@ -620,7 +588,7 @@ export function Settings({
           </button>
           <button
             className="primary"
-            disabled={working || status?.external || status?.busy}
+            disabled={!selected || working || status?.external || status?.busy}
             onClick={() =>
               run(async () => {
                 const p = await save();

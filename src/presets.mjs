@@ -1,0 +1,20 @@
+export const presetDisplayName = (preset) => preset.label || preset.name;
+const normalized = (value) => value.trim().toLocaleLowerCase();
+export function matchingPreset(presets, value) {
+  return presets.find((preset) => normalized(presetDisplayName(preset)) === normalized(value));
+}
+export function presetSuggestions(presets, value) {
+  return presets.filter((preset) =>
+    normalized(presetDisplayName(preset)).includes(normalized(value)),
+  );
+}
+export function newPreset(source, label, copy = false) {
+  label = label.trim();
+  if (!label || label.length > 80) throw new Error('プリセット名を80文字以内で入力してください');
+  return {
+    ...structuredClone(source),
+    name: `preset-${crypto.randomUUID()}`,
+    label,
+    ...(!copy ? { loras: [], quant: { dit: 'auto', text: 'auto', 'vae-video-dec': 'auto' } } : {}),
+  };
+}

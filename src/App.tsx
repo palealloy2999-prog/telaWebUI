@@ -594,7 +594,7 @@ export default function App() {
             {job.params.size} · {job.params.frames}f
           </span>
           <span>seed {job.params.seed}</span>
-          <span>{job.presetName}</span>
+          <span>{job.preset?.label || job.presetName}</span>
         </div>
         {job.result?.tela && (
           <details>
@@ -941,9 +941,7 @@ export default function App() {
                 <span className="counter">{prompt.length.toLocaleString()} chars</span>
               </div>
               <div className="toolbar">
-                <button
-                    onClick={() => setPrompt(prompt ? `${prompt}\n\n${template}` : template)}
-                >
+                <button onClick={() => setPrompt(prompt ? `${prompt}\n\n${template}` : template)}>
                   6節テンプレート
                 </button>
                 <button disabled title="将来のLM Studio連携用">
