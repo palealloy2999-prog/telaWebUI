@@ -26,6 +26,7 @@
 - 保存先フルパスはuser/launcher.config.jsonのsaveDirectoryに保存する。POST /launcher/save-outputは設定済み保存先だけを使い、本文から保存先パスを受け付けない。ジョブID・seed・日時を検証してファイル名を生成し、telaのMP4をストリーム保存する。排他作成で上書きを防ぎ、失敗時には自分で作成した途中ファイルだけを削除する。空欄の場合は既存のブラウザ保存へ戻る。
 - 成果物のJSONサイドカーは作らず、選択時のみMP4のUUID boxへバージョン付きWebUI用METAを追加する。[ISO BMFFの拡張機構](https://www.loc.gov/preservation/digital/formats/fdd/fdd000079.shtml)を使い、既存の映像・音声データとオフセットを維持する。末尾size=0のboxはサイズを明示してから追加する。復元はブラウザでbox単位に読み、動画全体を展開せず、METAを2MiB以下に制限する。設定済み保存先・ブラウザ保存先の両方で同じ形式を使う。
 - ドロップ/ファイル選択時にMETA付きMP4ならフォームを復元し、通常の動画なら参照へ追加する。起動設定は設定画面へ読み込むだけで、自動起動・再起動はしない。参照本体は同梱せず不足分を案内する。チェック状態はuser/preferences.jsonへ保存し、自動保存も同じチェック状態を参照する。
+- 保存時にジョブIDとMP4のパスの対応をuser/saved-videos.jsonへ記録し、履歴再生では保存済み動画を優先する。GET/HEAD /launcher/saved-videos/:idは登録済みファイル、または現在の保存先内にある既存履歴のMP4だけを配信し、要求から任意のパスを受け取らない。realpathで参照先を検証し、単一Range・suffix Range・HEADに対応する。ブラウザ保存先は保存済みDirectoryHandleからFileを読み、object URLを破棄する。
 - 大きい参照はdata URIの本文サイズをチェックし、256MiB超を送信前に拒否する。APIアダプターを切り出してあり、将来のmultipart対応はその境界で追加できる。現時点はJSON送信のみ。
 - ローカルAPIはOrigin / Host / Fetch Metadataも検証する。シェルは介さずargv配列で起動し、extraFlagsでもローカル限定の管理項目は上書き不可。
 - 起動・停止操作を直列化し、旧子プロセスの終了確認後に起動する。Windowsはtaskkillによる通常終了要求の後、猶予が切れた場合に強制終了する。自分が起動したPID以外は停止しない。

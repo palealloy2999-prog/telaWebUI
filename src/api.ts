@@ -116,6 +116,7 @@ export const api = {
   video: (id: string) => request<TelaVideo>(`/tela/v1/videos/${encodeURIComponent(id)}`),
   cancel: (id: string) => request(`/tela/v1/videos/${encodeURIComponent(id)}`, 'DELETE'),
   content: (id: string) => `/tela/v1/videos/${encodeURIComponent(id)}/content`,
+  savedContent: (id: string) => `/launcher/saved-videos/${encodeURIComponent(id)}`,
   events: (id: string, update: (v: TelaVideo) => void, error: () => void) => {
     const stream = new EventSource(`/tela/v1/videos/${encodeURIComponent(id)}/events`);
     for (const type of ['progress', 'completed', 'failed'])

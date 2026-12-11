@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, toDataUri } from './api';
 import { References } from './References';
+import { JobVideo } from './JobVideo';
 import { Settings } from './Settings';
 import samplers from './generated/samplers.json';
 import { captureGeneration, restoreGenerationRefs } from './persistence.mjs';
@@ -574,22 +575,15 @@ export default function App() {
           )}
         </div>
         {job.status === 'completed' && job.telaJobId ? (
-          <video
-            controls
-            preload="metadata"
-            src={api.content(job.telaJobId)}
-            onError={() => {
-              /* Saved metadata survives ephemeral server artifacts. */
-            }}
-          />
+          <JobVideo job={job} directory={directory} />
         ) : (
           <div className="job-progress">
             <progress max="100" value={job.progress} />
             <span>{Math.round(job.progress)}%</span>
           </div>
         )}
-        {job.status === 'completed' && (
-          <p className="hint">サーバ再起動・期限切れ後は保存済みMP4を使用してください。</p>
+        {job.status === 'completed' && !job.savedPath && (
+          <p className="hint">動画を保存すると、リロード後も履歴から再生できます。</p>
         )}
         {job.error && <p className="inline-warning">{job.error}</p>}
         {job.connectionError && active(job) && <p className="hint">{job.connectionError}</p>}

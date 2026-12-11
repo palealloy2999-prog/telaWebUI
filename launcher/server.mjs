@@ -11,6 +11,7 @@ import { startupFailure } from './errors.mjs';
 import { createGpuMemoryReader } from './memory.mjs';
 import { generationDefaults } from './generation-defaults.mjs';
 import { saveOutput } from './save-output.mjs';
+import { createSavedVideos, streamSavedVideo } from './saved-videos.mjs';
 import {
   initializeUserData,
   readUserJson,
@@ -37,6 +38,7 @@ export async function createLauncher(
   { readGpuMemory = createGpuMemoryReader(), spawnEngine = spawn } = {},
 ) {
   const { userDir, configFile, presetsDir } = await initializeUserData(root);
+  const savedVideos = await createSavedVideos(userDir);
   let config = validateConfig(JSON.parse(await fs.readFile(configFile, 'utf8')), root);
   const webPort = config.webPort;
   let activeConfig = structuredClone(config);
@@ -367,6 +369,15 @@ export async function createLauncher(
         );
         return json(res, 200, { generation, history, preferences });
       }
+      if (route.startsWith('/launcher/saved-videos/') && ['GET', 'HEAD'].includes(method)) {
+        const file = await savedVideos.resolve(
+          decodeURIComponent(route.slice('/launcher/saved-videos/'.length)),
+          config,
+        );
+        if (!file) return json(res, 404, { error: '保存済み動画が見つかりません' });
+        await streamSavedVideo(req, res, file);
+        return;
+      }
       if (route === '/launcher/references' && method === 'POST')
         return json(res, 200, await storeReference(userDir, req));
       if (route.startsWith('/launcher/references/') && method === 'GET') {
@@ -414,6 +425,7 @@ export async function createLauncher(
             ),
           embedMetadata === true,
         );
+        await savedVideos.register(job.localId || job.telaJobId, saved.savedPath);
         return json(res, 200, saved);
       }
       if (route === '/launcher/restart' && method === 'POST') {

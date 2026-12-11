@@ -172,6 +172,20 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
   const saved = await savedResponse.json();
   assert.equal(path.dirname(saved.savedPath), await fs.realpath(saveDirectory));
   assert.equal(await fs.readFile(saved.savedPath, 'utf8'), 'mock mp4');
+  const savedVideo = await fetch(base + '/launcher/saved-videos/save_job', {
+    headers: { Range: 'bytes=0-3' },
+  });
+  assert.equal(savedVideo.status, 206);
+  assert.equal(await savedVideo.text(), 'mock');
+  assert.equal((await fetch(base + '/launcher/saved-videos/unknown')).status, 404);
+  assert.equal(
+    (
+      await fetch(base + '/launcher/saved-videos/save_job', {
+        headers: { Origin: 'https://evil.example' },
+      })
+    ).status,
+    403,
+  );
   const metaResponse = await fetch(base + '/launcher/save-output', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

@@ -42,6 +42,7 @@ export interface SaveDirectory {
     name: string,
     o: { create: boolean },
   ) => Promise<{
+    getFile?: () => Promise<File>;
     createWritable: () => Promise<{
       write: (value: Blob | string) => Promise<void>;
       close: () => Promise<void>;
