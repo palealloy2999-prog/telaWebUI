@@ -1,0 +1,12 @@
+[
+  "lcm",
+  "euler",
+  "piflow",
+  "res_multistep",
+  "res_2s",
+  "er_sde",
+  "euler_ancestral",
+  "dpmpp_2m",
+  "dpmpp_2m_sde",
+  "dpmpp_3m_sde"
+]

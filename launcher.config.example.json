@@ -1,0 +1,17 @@
+{
+  "telaPath": "runtime/tela/bin/tela.exe",
+  "webPort": 5174,
+  "telaPort": 8765,
+  "comfyModels": "",
+  "telaModels": "user/tela-data/models",
+  "saveDirectory": "",
+  "defaultPreset": "ref2va-int8",
+  "readyTimeoutMs": 300000,
+  "folderSources": {},
+  "promptAssistant": {
+    "enabled": false,
+    "endpoint": "http://127.0.0.1:1234/v1/chat/completions",
+    "model": "",
+    "systemPrompt": ""
+  }
+}

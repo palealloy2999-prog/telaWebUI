@@ -1,0 +1,46 @@
+import { create } from 'zustand';
+import type { GenerateParams, JobRecord, RefItem } from './types';
+import { resolutionFor, framesForSeconds, formDefaults } from './generation.mjs';
+export const initialParams = (): GenerateParams => ({
+  model: '',
+  size: resolutionFor('16:9', 1.5),
+  aspectRatio: '16:9',
+  megapixels: 1.5,
+  durationS: 5,
+  frames: framesForSeconds(5),
+  seed: Math.floor(Math.random() * 2147483647),
+  seedMode: 'fix',
+  ...formDefaults(),
+  audio: 'generate',
+  spark: true,
+  advanced: {},
+});
+export const useRefs = create<{ items: RefItem[]; set: (items: RefItem[]) => void }>((set) => ({
+  items: [],
+  set: (items) => set({ items }),
+}));
+export const useForm = create<{
+  prompt: string;
+  params: GenerateParams;
+  setPrompt: (prompt: string) => void;
+  setParams: (params: GenerateParams) => void;
+}>((set) => ({
+  prompt: '',
+  params: initialParams(),
+  setPrompt: (prompt) => set({ prompt }),
+  setParams: (params) => set({ params }),
+}));
+export const useJobs = create<{
+  items: JobRecord[];
+  loaded: boolean;
+  load: (items: JobRecord[]) => void;
+  add: (job: JobRecord) => void;
+  update: (id: string, patch: Partial<JobRecord>) => void;
+}>((set) => ({
+  items: [],
+  loaded: false,
+  load: (items) => set({ items, loaded: true }),
+  add: (job) => set((s) => ({ items: [job, ...s.items] })),
+  update: (id, patch) =>
+    set((s) => ({ items: s.items.map((j) => (j.localId === id ? { ...j, ...patch } : j)) })),
+}));

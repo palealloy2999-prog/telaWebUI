@@ -1,0 +1,123 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { Readable } from 'node:stream';
+import {
+  initializeUserData,
+  storeReference,
+  referenceFile,
+  saveGeneration,
+  readUserJson,
+} from '../launcher/user-data.mjs';
+import { initializeUserState } from '../src/user-state.mjs';
+
+async function temporary(t) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tela-user-test-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  return root;
+}
+test('migration preserves model roots and private presets while moving logs/cache and keeping newer user settings', async (t) => {
+  const root = await temporary(t);
+  await fs.mkdir(path.join(root, 'presets'));
+  await fs.mkdir(path.join(root, 'runtime', 'cache'), { recursive: true });
+  await fs.mkdir(path.join(root, 'runtime', 'tela-data', 'models'), { recursive: true });
+  const modelRoot = path.join(root, 'external-models');
+  await fs.writeFile(
+    path.join(root, 'launcher.config.json'),
+    JSON.stringify({
+      comfyModels: modelRoot,
+      telaModels: 'runtime/tela-data/models',
+      saveDirectory: path.join(root, 'exports'),
+    }),
+  );
+  await fs.writeFile(path.join(root, 'presets', 'private.json'), '{"label":"private preference"}');
+  await fs.writeFile(path.join(root, 'runtime', 'cache', 'prompt.txt'), 'private prompt');
+  await fs.writeFile(path.join(root, 'runtime', 'doctor.json'), '{"personalPath":"private"}');
+  const paths = await initializeUserData(root);
+  const config = JSON.parse(await fs.readFile(paths.configFile, 'utf8'));
+  assert.equal(config.comfyModels, modelRoot);
+  assert.equal(config.telaModels, 'user/tela-data/models');
+  assert.equal(
+    await fs.readFile(path.join(paths.userDir, 'cache', 'prompt.txt'), 'utf8'),
+    'private prompt',
+  );
+  assert.equal(
+    await fs.readFile(path.join(paths.presetsDir, 'private.json'), 'utf8'),
+    '{"label":"private preference"}',
+  );
+  await assert.rejects(fs.access(path.join(root, 'launcher.config.json')));
+  await assert.rejects(fs.access(path.join(root, 'runtime', 'doctor.json')));
+  await fs.writeFile(
+    paths.configFile,
+    JSON.stringify({ ...config, saveDirectory: path.join(root, 'new-exports') }),
+  );
+  await initializeUserData(root);
+  assert.equal(
+    JSON.parse(await fs.readFile(paths.configFile, 'utf8')).saveDirectory,
+    path.join(root, 'new-exports'),
+  );
+});
+test('reference storage deduplicates immutable blobs and does not accept caller-controlled paths', async (t) => {
+  const user = path.join(await temporary(t), 'user');
+  const first = await storeReference(user, Readable.from(['private reference']));
+  const second = await storeReference(user, Readable.from(['private reference']));
+  assert.equal(first.storageKey, second.storageKey);
+  assert.equal((await fs.readdir(path.join(user, 'references'))).length, 1);
+  assert.equal(
+    await fs.readFile(await referenceFile(user, first.storageKey), 'utf8'),
+    'private reference',
+  );
+  const saved = await saveGeneration(user, {
+    version: 1,
+    prompt: 'private prompt',
+    params: { seed: 42 },
+    refs: [
+      {
+        name: 'ref.png',
+        kind: 'picture',
+        storageKey: first.storageKey,
+        storedPath: '../../outside',
+      },
+    ],
+  });
+  assert.equal(saved.refs[0].storedPath, `references/${first.storageKey}.bin`);
+  assert.equal((await readUserJson(user, 'generation.json')).prompt, 'private prompt');
+  await assert.rejects(referenceFile(user, '../secret'), /ID/);
+  await assert.rejects(storeReference(user, Readable.from(['too large']), 2), /256MiB/);
+  assert.equal((await fs.readdir(path.join(user, 'references'))).length, 1);
+});
+test('browser migration imports only missing state and preserves explicit empty history / disabled autosave', async () => {
+  const calls = [];
+  const legacy = {
+    jobs: [{ localId: 'old' }],
+    autoSave: false,
+    'generation-input': { prompt: 'old prompt' },
+    directory: 'legacy-handle',
+  };
+  const service = {
+    userState: async () => ({ history: null, preferences: null, generation: null }),
+    saveHistory: async (value) => calls.push(['history', value]),
+    savePreferences: async (value) => calls.push(['preferences', value]),
+    saveGeneration: async (value) => calls.push(['generation', value]),
+    loadGeneration: async (value) => value,
+  };
+  const imported = await initializeUserState(service, async (key) => legacy[key]);
+  assert.equal(imported.auto, false);
+  assert.equal(imported.saved.prompt, 'old prompt');
+  assert.equal(calls.length, 3);
+  calls.length = 0;
+  service.userState = async () => ({
+    history: [],
+    preferences: { autoSave: false },
+    generation: { prompt: 'disk prompt' },
+  });
+  const selected = await initializeUserState(service, async (key) => {
+    assert.equal(key, 'directory');
+    return legacy[key];
+  });
+  assert.deepEqual(selected.records, []);
+  assert.equal(selected.saved.prompt, 'disk prompt');
+  assert.equal(calls.length, 0);
+});

@@ -1,0 +1,166 @@
+export type RefKind = 'picture' | 'video' | 'audio';
+export interface RefItem {
+  id: string;
+  kind: RefKind;
+  file: File;
+  name: string;
+  enabled: boolean;
+  thumbUrl: string;
+  sourcePath?: string;
+  storageKey?: string;
+  width?: number;
+  height?: number;
+  durationS?: number;
+}
+export interface RefMeta {
+  id: string;
+  name: string;
+  kind: RefKind;
+  enabled: boolean;
+  sourcePath?: string;
+  bytes: number;
+  lastModified: number;
+  width?: number;
+  height?: number;
+  durationS?: number;
+}
+export interface GenerateParams {
+  model: string;
+  size: string;
+  frames: number;
+  seed: number;
+  seedMode?: 'increment' | 'decrement' | 'random' | 'fix';
+  aspectRatio?: string;
+  megapixels?: number;
+  durationS?: number;
+  steps?: number;
+  cfg?: number;
+  sampler?: string;
+  audio: 'generate' | 'forced' | 'none';
+  spark?: boolean;
+  sheetMegapixels?: number;
+  guideMegapixels?: number;
+  promptNeg?: string;
+  advanced: Record<string, string>;
+}
+export interface SavedGeneration {
+  version: number;
+  prompt: string;
+  params: GenerateParams;
+  refs: (Omit<RefItem, 'file' | 'thumbUrl'> & { file: Blob; lastModified: number; type: string })[];
+}
+export interface StoredGeneration extends Omit<SavedGeneration, 'refs'> {
+  refs: (Omit<SavedGeneration['refs'][number], 'file'> & {
+    storageKey: string;
+    storedPath: string;
+  })[];
+}
+export interface UserState {
+  generation: StoredGeneration | null;
+  history: JobRecord[] | null;
+  preferences: { autoSave: boolean } | null;
+}
+export interface Preset {
+  name: string;
+  label: string;
+  checkpoint: string;
+  quant: Record<string, string>;
+  loras: { file: string; strength: number; mode?: string }[];
+  textEncoder: string;
+  platoKey: string;
+  spark: boolean;
+  extraFlags: string[];
+  defaults: Partial<GenerateParams>;
+}
+export interface Config {
+  saveDirectory?: string;
+  telaPath: string;
+  webPort: number;
+  telaPort: number;
+  comfyModels: string;
+  telaModels: string;
+  defaultPreset: string;
+  readyTimeoutMs: number;
+  folderSources: Record<string, string>;
+  promptAssistant: { enabled: boolean; endpoint: string; model: string; systemPrompt: string };
+}
+export interface LauncherStatus {
+  running: boolean;
+  pid: number | null;
+  presetName: string | null;
+  preset: Preset | null;
+  external: boolean;
+  busy: boolean;
+  lastError: string | null;
+  generation: number;
+  activeConfig: Config;
+  launcherRestartRequired: boolean;
+  memory?: {
+    ramUsedBytes: number;
+    ramTotalBytes: number;
+    gpu?: { usedMiB: number; totalMiB: number } | null;
+  };
+}
+export interface Health {
+  ready: boolean;
+  version: string;
+  gpu: string;
+  vram_free_mb: number;
+  vram_total_mb: number;
+  jobs_queued: number;
+  jobs_in_progress: number;
+}
+export interface GenerationDefaults {
+  steps: number | null;
+  cfg: number | null;
+  sampler: string | null;
+  model: string | null;
+}
+export interface Model {
+  id: string;
+  bytes: number;
+  format: string;
+  upscaler: boolean;
+  capabilities: { video: boolean };
+  default_fps: number;
+}
+export interface ModelFile {
+  name: string;
+  relative: string;
+  bytes: number;
+  root: string;
+  path: string;
+}
+export interface TelaVideo {
+  id: string;
+  status: 'queued' | 'in_progress' | 'completed' | 'failed';
+  progress: number;
+  elapsed_s: number;
+  width?: number;
+  height?: number;
+  frames?: number;
+  size?: string;
+  error?: { message: string };
+  tela?: Record<string, number | boolean>;
+}
+export interface JobRecord {
+  localId: string;
+  telaJobId?: string;
+  status: 'submitting' | TelaVideo['status'];
+  progress: number;
+  elapsedS: number;
+  createdAt: number;
+  completedAt?: number;
+  prompt: string;
+  params: GenerateParams;
+  refs: RefMeta[];
+  presetName: string;
+  preset?: Preset;
+  version?: string;
+  result?: TelaVideo;
+  error?: string;
+  savedPath?: string;
+  connectionError?: string;
+  serverGeneration?: number;
+  elapsedUpdatedAt?: number;
+}

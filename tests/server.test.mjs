@@ -1,0 +1,197 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { once } from 'node:events';
+import { createLauncher } from '../launcher/server.mjs';
+
+test('launcher streams SSE, forwards large bodies/ranges and protects local management routes', async (t) => {
+  const mock = http.createServer(async (req, res) => {
+    if (req.url === '/v1/videos/job/events') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write('event: progress\ndata: {"progress":1}\n\n');
+      setTimeout(() => res.end('event: completed\ndata: {"progress":100}\n\n'), 180);
+    } else if (req.url === '/v1/videos' && req.method === 'POST') {
+      let n = 0;
+      for await (const b of req) n += b.length;
+      res.end(JSON.stringify({ bytes: n }));
+    } else if (req.url === '/v1/videos/job/content') {
+      res.writeHead(206, { 'Content-Range': 'bytes 0-2/8' });
+      res.end(req.headers.range);
+    } else if (req.url === '/v1/videos/save_job/content') {
+      res.writeHead(200, { 'Content-Type': 'video/mp4' });
+      res.end('mock mp4');
+    } else {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end('{"ready":true,"jobs_queued":0,"jobs_in_progress":0}');
+    }
+  });
+  mock.listen(0, '127.0.0.1');
+  await once(mock, 'listening');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tela-webui-server-'));
+  const reserve = http.createServer();
+  reserve.listen(0, '127.0.0.1');
+  await once(reserve, 'listening');
+  const port = reserve.address().port;
+  await new Promise((resolve) => reserve.close(resolve));
+  await fs.mkdir(path.join(root, 'dist'));
+  await fs.writeFile(path.join(root, 'dist', 'index.html'), '<html>studio</html>');
+  await fs.mkdir(path.join(root, 'presets'));
+  await fs.writeFile(
+    path.join(root, 'launcher.config.json'),
+    JSON.stringify({
+      telaPath: 'missing.exe',
+      webPort: port,
+      telaPort: mock.address().port,
+      comfyModels: root,
+      telaModels: 'user/data',
+      defaultPreset: 'test',
+      readyTimeoutMs: 1000,
+      folderSources: {},
+    }),
+  );
+  const app = await createLauncher(root, {
+    readGpuMemory: async () => ({ usedMiB: 12, totalMiB: 100 }),
+  });
+  app.server.listen(port, '127.0.0.1');
+  await once(app.server, 'listening');
+  t.after(async () => {
+    await app.close();
+    mock.closeAllConnections();
+    await new Promise((resolve) => mock.close(resolve));
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  const base = `http://127.0.0.1:${port}`;
+  assert.equal((await fetch(base)).headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(
+    (await fetch(base + '/launcher/config', { headers: { Origin: 'https://evil.example' } }))
+      .status,
+    403,
+  );
+  const hostileHost = await new Promise((resolve, reject) => {
+    http
+      .get(base + '/launcher/config', { headers: { Host: 'evil.example' } }, (res) => {
+        res.resume();
+        resolve(res.statusCode);
+      })
+      .on('error', reject);
+  });
+  assert.equal(hostileHost, 403);
+  assert.equal(
+    (await fetch(base + '/launcher/presets/..%5Cbad', { method: 'DELETE' })).status,
+    400,
+  );
+  const status = await (await fetch(base + '/launcher/status')).json();
+  assert.equal(status.external, true);
+  const defaults = await (await fetch(base + '/launcher/defaults')).json();
+  assert.deepEqual(defaults, { steps: null, cfg: null, sampler: null, model: null });
+  assert.deepEqual(status.memory.gpu, { usedMiB: 12, totalMiB: 100 });
+  assert.ok(status.memory.ramTotalBytes > 0);
+  assert.ok(
+    status.memory.ramUsedBytes >= 0 && status.memory.ramUsedBytes <= status.memory.ramTotalBytes,
+  );
+  assert.equal((await fetch(base + '/launcher/stop', { method: 'POST', body: '{}' })).status, 400);
+  const config = await (await fetch(base + '/launcher/config')).json();
+  assert.deepEqual(await (await fetch(base + '/launcher/user-state')).json(), {
+    generation: null,
+    history: null,
+    preferences: null,
+  });
+  const reference = await (
+    await fetch(base + '/launcher/references', {
+      method: 'POST',
+      body: 'private reference bytes',
+    })
+  ).json();
+  const referenceResponse = await fetch(base + '/launcher/references/' + reference.storageKey);
+  assert.equal(referenceResponse.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(await referenceResponse.text(), 'private reference bytes');
+  const generation = {
+    version: 1,
+    prompt: 'private prompt',
+    params: { seed: 123 },
+    refs: [{ storageKey: reference.storageKey, name: 'ref.png', kind: 'picture' }],
+  };
+  for (const [route, value] of [
+    ['generation', generation],
+    ['history', [{ localId: 'private-job' }]],
+    ['preferences', { autoSave: false }],
+  ]) {
+    assert.equal(
+      (
+        await fetch(base + '/launcher/' + route, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(value),
+        })
+      ).status,
+      200,
+    );
+  }
+  const userState = await (await fetch(base + '/launcher/user-state')).json();
+  assert.equal(userState.generation.prompt, 'private prompt');
+  assert.equal(userState.preferences.autoSave, false);
+  assert.equal(userState.history[0].localId, 'private-job');
+  assert.equal(
+    JSON.parse(await fs.readFile(path.join(root, 'user', 'generation.json'), 'utf8')).params.seed,
+    123,
+  );
+  const saveDirectory = path.join(root, 'exports');
+  assert.equal(
+    (
+      await fetch(base + '/launcher/config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...config, saveDirectory }),
+      })
+    ).status,
+    200,
+  );
+  const savedResponse = await fetch(base + '/launcher/save-output', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      directory: '../ignored',
+      job: {
+        telaJobId: 'save_job',
+        status: 'completed',
+        createdAt: Date.now(),
+        params: { seed: 0 },
+        prompt: 'test',
+      },
+    }),
+  });
+  assert.equal(savedResponse.status, 200);
+  const saved = await savedResponse.json();
+  assert.equal(path.dirname(saved.savedPath), await fs.realpath(saveDirectory));
+  assert.equal(await fs.readFile(saved.savedPath, 'utf8'), 'mock mp4');
+  assert.equal(
+    JSON.parse(await fs.readFile(path.join(root, 'user', 'launcher.config.json'), 'utf8'))
+      .saveDirectory,
+    saveDirectory,
+  );
+  const sse = await fetch(base + '/tela/v1/videos/job/events');
+  const reader = sse.body.getReader();
+  const first = new TextDecoder().decode((await reader.read()).value);
+  assert.match(first, /progress/);
+  assert.doesNotMatch(first, /completed/);
+  let rest = '';
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    rest += new TextDecoder().decode(chunk.value);
+  }
+  assert.match(rest, /completed/);
+  const big = 'x'.repeat(3 * 1024 * 1024);
+  const forwarded = await (
+    await fetch(base + '/tela/v1/videos', { method: 'POST', body: big })
+  ).json();
+  assert.equal(forwarded.bytes, big.length);
+  const range = await fetch(base + '/tela/v1/videos/job/content', {
+    headers: { Range: 'bytes=0-2' },
+  });
+  assert.equal(range.status, 206);
+  assert.equal(await range.text(), 'bytes=0-2');
+});

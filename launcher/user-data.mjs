@@ -1,0 +1,167 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { createWriteStream } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { atomicJson, inside } from './core.mjs';
+
+async function copyIfMissing(source, destination) {
+  try {
+    await fs.copyFile(source, destination, fs.constants.COPYFILE_EXCL);
+  } catch (e) {
+    if (!['ENOENT', 'EEXIST'].includes(e.code)) throw e;
+  }
+}
+export async function initializeUserData(root) {
+  const userDir = path.join(root, 'user');
+  const presetsDir = path.join(userDir, 'presets');
+  const configFile = path.join(userDir, 'launcher.config.json');
+  await fs.mkdir(presetsDir, { recursive: true });
+  await fs.mkdir(path.join(userDir, 'references'), { recursive: true });
+  await copyIfMissing(path.join(root, 'launcher.config.json'), configFile);
+  await copyIfMissing(path.join(root, 'launcher.config.example.json'), configFile);
+  for (const directory of [path.join(root, 'presets'), path.join(root, 'defaults', 'presets')]) {
+    if (
+      directory === path.join(root, 'defaults', 'presets') &&
+      (await fs.readdir(presetsDir)).length
+    )
+      continue;
+    let files;
+    try {
+      files = await fs.readdir(directory);
+    } catch (e) {
+      if (e.code === 'ENOENT') continue;
+      throw e;
+    }
+    for (const name of files.filter((name) => /^[\w-]+\.json$/.test(name)))
+      await copyIfMissing(path.join(directory, name), path.join(presetsDir, name));
+  }
+  const moved = [];
+  for (const name of [
+    'cache',
+    'tmp',
+    'model-view',
+    'tela-data',
+    'npm-cache',
+    'doctor.json',
+    'installation.json',
+    'launcher.stdout.log',
+    'launcher.stderr.log',
+  ]) {
+    const from = path.resolve(root, 'runtime', name),
+      to = path.resolve(userDir, name);
+    if (!inside(root, from) || !inside(userDir, to)) throw new Error('移行先が作業フォルダ外です');
+    try {
+      await fs.lstat(from);
+      let target = to;
+      try {
+        await fs.lstat(to);
+        target = path.join(userDir, 'legacy', `${name}-${randomUUID()}`);
+        await fs.mkdir(path.dirname(target), { recursive: true });
+      } catch (e) {
+        if (e.code !== 'ENOENT') throw e;
+      }
+      await fs.rename(from, target);
+      moved.push({ from, to: target });
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e;
+    }
+  }
+  const config = JSON.parse(await fs.readFile(configFile, 'utf8'));
+  const oldModels = path.resolve(root, config.telaModels);
+  if (inside(path.join(root, 'runtime'), oldModels)) {
+    const migration = moved.find((item) => inside(item.from, oldModels));
+    const nextModels = migration
+      ? path.join(migration.to, path.relative(migration.from, oldModels))
+      : path.join(userDir, 'tela-data', 'models');
+    config.telaModels = path.relative(root, nextModels).split(path.sep).join('/');
+    await atomicJson(configFile, config);
+  }
+  for (const name of ['launcher.config.json', 'presets']) {
+    const from = path.resolve(root, name),
+      to = path.resolve(userDir, 'legacy', `${name}-${randomUUID()}`);
+    if (!inside(root, from) || !inside(userDir, to)) throw new Error('移行先が作業フォルダ外です');
+    try {
+      await fs.lstat(from);
+      await fs.mkdir(path.dirname(to), { recursive: true });
+      await fs.rename(from, to);
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e;
+    }
+  }
+  return { userDir, presetsDir, configFile };
+}
+export async function readUserJson(userDir, name) {
+  try {
+    return JSON.parse(await fs.readFile(path.join(userDir, name), 'utf8'));
+  } catch (e) {
+    if (e.code === 'ENOENT') return null;
+    throw e;
+  }
+}
+const validKey = (key) => typeof key === 'string' && /^[a-f0-9]{64}$/.test(key);
+export async function referenceFile(userDir, key) {
+  if (!validKey(key)) throw new Error('参照ファイルIDが不正です');
+  const root = await fs.realpath(path.join(userDir, 'references'));
+  const file = await fs.realpath(path.join(root, key + '.bin'));
+  if (!inside(root, file) || !(await fs.stat(file)).isFile())
+    throw new Error('参照ファイルのパスを拒否しました');
+  return file;
+}
+export async function storeReference(userDir, input, limit = 256 * 1024 * 1024) {
+  const root = path.join(userDir, 'references');
+  await fs.mkdir(root, { recursive: true });
+  const temporary = path.join(root, randomUUID() + '.tmp');
+  const hash = createHash('sha256');
+  let bytes = 0;
+  const count = new Transform({
+    transform(chunk, encoding, done) {
+      bytes += chunk.length;
+      if (bytes > limit) return done(new Error('参照ファイルは256MiB以内で指定してください'));
+      hash.update(chunk);
+      done(null, chunk);
+    },
+  });
+  try {
+    await pipeline(input, count, createWriteStream(temporary, { flags: 'wx' }));
+    const storageKey = hash.digest('hex');
+    const destination = path.join(root, storageKey + '.bin');
+    try {
+      await fs.access(destination);
+      await fs.unlink(temporary);
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e;
+      await fs.rename(temporary, destination);
+    }
+    return { storageKey, bytes };
+  } catch (e) {
+    await fs.unlink(temporary).catch(() => {});
+    throw e;
+  }
+}
+export async function saveGeneration(userDir, value) {
+  if (
+    value?.version !== 1 ||
+    typeof value.prompt !== 'string' ||
+    !value.params ||
+    typeof value.params !== 'object' ||
+    !Array.isArray(value.refs)
+  )
+    throw new Error('生成入力の形式が不正です');
+  const refs = await Promise.all(
+    value.refs.map(async (ref) => {
+      if (
+        !validKey(ref.storageKey) ||
+        typeof ref.name !== 'string' ||
+        !['picture', 'video', 'audio'].includes(ref.kind)
+      )
+        throw new Error('参照メタ情報が不正です');
+      await referenceFile(userDir, ref.storageKey);
+      return { ...ref, storedPath: `references/${ref.storageKey}.bin` };
+    }),
+  );
+  const saved = { version: 1, prompt: value.prompt, params: value.params, refs };
+  await atomicJson(path.join(userDir, 'generation.json'), saved);
+  return saved;
+}

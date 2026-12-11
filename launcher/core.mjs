@@ -1,0 +1,252 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { readModelQuant } from './model-format.mjs';
+
+export const folders = [
+  'diffusion_models',
+  'loras',
+  'text_encoders',
+  'vae',
+  'refmods',
+  'plato_keys',
+  'upscale_models',
+  'latent_upscale_models',
+  'model_patches',
+];
+const namePattern = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/;
+export function presetName(name) {
+  if (typeof name !== 'string' || !namePattern.test(name))
+    throw new Error('プリセット名は英数字・ハイフン・アンダースコア（80字以内）');
+  return name;
+}
+export function bare(value, required = false) {
+  if (
+    typeof value !== 'string' ||
+    (required && !value) ||
+    /[\\/:\x00-\x1f]/.test(value) ||
+    value === '.' ||
+    value === '..'
+  )
+    throw new Error('モデルはパスを含まないファイル名を指定してください');
+  return value;
+}
+export function inside(root, target) {
+  const relative = path.relative(root, target);
+  return (
+    relative === '' ||
+    (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative))
+  );
+}
+export function validatePreset(p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) throw new Error('プリセット形式が不正');
+  presetName(p.name);
+  bare(p.checkpoint, true);
+  bare(p.textEncoder ?? '');
+  bare(p.platoKey ?? '');
+  if (typeof p.label !== 'string' || typeof p.spark !== 'boolean')
+    throw new Error('label / spark が不正');
+  const quants = {
+    dit: ['auto', 'int8', 'w4a4', 'w4a8', 'nvfp4', 'nvfp4a8', 'bf16'],
+    text: ['auto', 'int8', 'int4', 'w4a8', 'nvfp4', 'nvfp4a8', 'bf16'],
+    'vae-video-dec': ['auto', 'int8', 'int8:bf16', 'int4'],
+  };
+  if (!p.quant || Array.isArray(p.quant)) throw new Error('quant が不正');
+  for (const [key, value] of Object.entries(p.quant))
+    if (!quants[key]?.includes(value)) throw new Error(`quant ${key}=${value} は未対応`);
+  if (!Array.isArray(p.loras) || p.loras.length > 50) throw new Error('loras が不正');
+  for (const l of p.loras) {
+    bare(l.file, true);
+    if (!Number.isFinite(l.strength) || !['', undefined, 'fold', 'branch'].includes(l.mode))
+      throw new Error('LoRA強度 / mode が不正');
+  }
+  if (
+    !Array.isArray(p.extraFlags) ||
+    p.extraFlags.some((v) => typeof v !== 'string' || /[\x00\r\n]/.test(v))
+  )
+    throw new Error('extraFlags は文字列配列で指定');
+  // These would override loopback binding, read-only model roots, or server authentication.
+  const blocked =
+    /^(?:--?)?(?:listen|host|port|models|checkpoint|lora|text-encoder|plato-key|api-key|cors-origin)(?:=|$)/i;
+  if (p.extraFlags.some((v) => blocked.test(v)))
+    throw new Error('extraFlagsでlisten/モデル/認証設定は上書きできません');
+  if (!p.defaults || typeof p.defaults !== 'object' || Array.isArray(p.defaults))
+    throw new Error('defaults はオブジェクトで指定');
+  return structuredClone({
+    ...p,
+    quant: { dit: 'auto', text: 'auto', 'vae-video-dec': 'auto', ...p.quant },
+  });
+}
+export function validateConfig(c, root) {
+  if (!c || typeof c !== 'object') throw new Error('設定が不正');
+  for (const key of ['webPort', 'telaPort'])
+    if (!Number.isInteger(c[key]) || c[key] < 1024 || c[key] > 65535)
+      throw new Error(`${key} が不正`);
+  if (c.webPort === c.telaPort) throw new Error('ポートは別々に指定してください');
+  if (
+    c.saveDirectory !== undefined &&
+    (typeof c.saveDirectory !== 'string' ||
+      (c.saveDirectory && !path.isAbsolute(c.saveDirectory)) ||
+      /[\x00\r\n]/.test(c.saveDirectory))
+  )
+    throw new Error('saveDirectoryは保存先のフルパスで指定してください');
+  for (const key of ['telaPath', 'telaModels'])
+    if (typeof c[key] !== 'string' || !c[key] || /[\x00\r\n]/.test(c[key]))
+      throw new Error(`${key} を指定してください`);
+  if (typeof c.comfyModels !== 'string' || /[\x00\r\n]/.test(c.comfyModels))
+    throw new Error('モデルルートが不正です');
+  if (!inside(path.join(root, 'user'), path.resolve(root, c.telaModels)))
+    throw new Error('tela書き込み領域は本環境のuser配下に指定してください');
+  if (!Number.isInteger(c.readyTimeoutMs) || c.readyTimeoutMs < 1000 || c.readyTimeoutMs > 1800000)
+    throw new Error('readyTimeoutMs は1000〜1800000');
+  presetName(c.defaultPreset);
+  if (!c.folderSources || typeof c.folderSources !== 'object')
+    throw new Error('folderSources が不正');
+  for (const [key, val] of Object.entries(c.folderSources)) {
+    if (
+      !folders.includes(key) ||
+      typeof val !== 'string' ||
+      !inside(path.resolve(c.comfyModels), path.resolve(c.comfyModels, val))
+    )
+      throw new Error('folderSources はモデルルート配下の相対パスのみ');
+  }
+  return structuredClone(c);
+}
+export async function atomicJson(file, value) {
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${randomUUID()}.tmp`;
+  await fs.writeFile(tmp, JSON.stringify(value, null, 2) + '\n');
+  await fs.rename(tmp, file);
+}
+export async function sourceFolder(config, dir) {
+  if (!folders.includes(dir)) throw new Error('許可されていないモデル区分');
+  if (!config.comfyModels) return null;
+  const root = await fs.realpath(config.comfyModels);
+  const candidate = path.resolve(root, config.folderSources[dir] || dir);
+  if (!inside(root, candidate)) throw new Error('モデルルート外のパス');
+  let real;
+  try {
+    real = await fs.realpath(candidate);
+  } catch (e) {
+    if (e.code === 'ENOENT') return null;
+    throw e;
+  }
+  if (!inside(root, real)) throw new Error('モデルルート外へのリンク');
+  return real;
+}
+export async function listFiles(config, root, dir) {
+  const sources = [
+    await sourceFolder(config, dir),
+    path.resolve(root, config.telaModels, dir),
+  ].filter(Boolean);
+  const result = [];
+  const seen = new Set();
+  async function walk(base, current, depth = 0) {
+    if (depth > 12 || result.length > 20000) return;
+    let entries;
+    try {
+      entries = await fs.readdir(current, { withFileTypes: true });
+    } catch (e) {
+      if (e.code === 'ENOENT') return;
+      throw e;
+    }
+    for (const entry of entries) {
+      const file = path.join(current, entry.name);
+      if (entry.isSymbolicLink()) continue;
+      if (entry.isDirectory()) await walk(base, file, depth + 1);
+      else if (entry.isFile() && /\.safetensors$/i.test(entry.name)) {
+        const real = await fs.realpath(file);
+        if (!inside(base, real) || seen.has(real.toLowerCase())) continue;
+        seen.add(real.toLowerCase());
+        const st = await fs.stat(real);
+        result.push({
+          name: entry.name,
+          relative: path.relative(base, real),
+          bytes: st.size,
+          root: base,
+          path: real,
+        });
+      }
+    }
+  }
+  for (const src of sources) await walk(src, src);
+  return result.sort((a, b) => a.name.localeCompare(b.name));
+}
+export async function resolveAsset(config, root, dir, name) {
+  bare(name, true);
+  const matches = (await listFiles(config, root, dir)).filter((f) => f.name === name);
+  if (matches.length !== 1)
+    throw new Error(
+      matches.length
+        ? `同名ファイルが複数あります: ${name}`
+        : `モデルが見つかりません: ${dir}/${name}`,
+    );
+  return matches[0].path;
+}
+export async function commandFor(config, root, raw) {
+  const p = validatePreset(raw);
+  const checkpoint = await resolveAsset(config, root, 'diffusion_models', p.checkpoint);
+  const textEncoder = p.textEncoder
+    ? await resolveAsset(config, root, 'text_encoders', p.textEncoder)
+    : '';
+  const argv = ['serve', '--listen', `127.0.0.1:${config.telaPort}`, '--checkpoint', checkpoint];
+  for (const [part, requested] of Object.entries(p.quant)) {
+    let quant = requested;
+    if (requested === 'auto') {
+      // The decoder has no model selector here; omit its flag to use tela's codec default.
+      if (part === 'vae-video-dec') continue;
+      if (part === 'text' && !textEncoder) {
+        argv.push('--quant', 'text=auto');
+        continue;
+      }
+      const model = part === 'dit' ? checkpoint : textEncoder;
+      quant = await readModelQuant(model, part);
+      if (!quant)
+        throw new Error(
+          `${part}のモデル形式を自動判別できません: ${path.basename(model)}。quantを手動指定してください`,
+        );
+    }
+    argv.push('--quant', `${part}=${quant}`);
+  }
+  for (const lora of p.loras)
+    argv.push(
+      '--lora',
+      `${await resolveAsset(config, root, 'loras', lora.file)}:${lora.strength}${lora.mode ? ':' + lora.mode : ''}`,
+    );
+  if (textEncoder) argv.push('--text-encoder', textEncoder);
+  if (p.platoKey)
+    argv.push('--plato-key', await resolveAsset(config, root, 'plato_keys', p.platoKey));
+  argv.push('--spark', p.spark ? 'on' : 'off', ...p.extraFlags);
+  return {
+    executable: path.resolve(root, config.telaPath),
+    argv,
+    env: {
+      COMFYUI_MODELS: path.join(root, 'user', 'model-view'),
+      TELA_MODELS: path.resolve(root, config.telaModels),
+      TELA_CACHE: path.join(root, 'user', 'cache'),
+      TELA_OUTPUT_DIR: path.join(root, 'user', 'outputs'),
+      TEMP: path.join(root, 'user', 'tmp'),
+      TMP: path.join(root, 'user', 'tmp'),
+    },
+  };
+}
+export async function prepareModelView(config, root) {
+  const view = path.join(root, 'user', 'model-view');
+  await fs.mkdir(view, { recursive: true });
+  for (const dir of folders) {
+    const source = await sourceFolder(config, dir);
+    const link = path.join(view, dir);
+    try {
+      const st = await fs.lstat(link);
+      if (!st.isSymbolicLink()) {
+        // Never recursively remove a model directory, even if configuration changes.
+        await fs.rmdir(link);
+      } else await fs.unlink(link);
+    } catch (e) {
+      if (e.code !== 'ENOENT') throw e;
+    }
+    if (source) await fs.symlink(source, link, process.platform === 'win32' ? 'junction' : 'dir');
+  }
+  for (const dir of [config.telaModels, 'user/cache', 'user/tmp'])
+    await fs.mkdir(path.resolve(root, dir), { recursive: true });
+}

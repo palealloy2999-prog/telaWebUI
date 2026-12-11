@@ -1,0 +1,39 @@
+# 実装・確認メモ
+
+## 基準
+
+- 参照仕様: `tela_webui_spec_2026-12-11.md`。添付文書は製品仕様として参照し、実機レビュー・生成確認は人間側とする記載に従って構築した。
+- 導入エンジン: sfumato-ai/tela v0.5.19 / commit `1210246`。公式Windows x86_64 cu134 ZIP。
+- ZIP SHA-256: `1c328d872eb660052d00bacc461a8aa99a33a66af8dccd65aa86fc667d748f50`。公式SHA256SUMS.txtと照合済み。
+- 添付で言及された別ファイル `tela_serve_api_contract_2026-12-11.md` は未提供。代わりに同バージョンの `native/apps/tela/serve/{routes,jobs,http}.cpp`、`render_spec.cpp`、`core/parse.h`、`engine/options.cpp`、`models/h3/options.cpp` の実装を確認。
+- 上流telaは改変せず、`tela/` に参照用ソースを保持。独自WebUI・ランチャーはルートに分離。
+
+## 仕様上の選択と差分
+
+- WebUIは5174、telaは8765、いずれも127.0.0.1。履歴・直近生成時のフォーム・参照データ・自動保存設定はuser配下。旧ブラウザ保存先ハンドルのみIndexedDB。自動保存は既定ON。
+- リクエストの許可キーは `src/request.mjs` に集約。SSEは `progress/completed/failed` のJSONをそのまま解釈し、再接続に加えてジョブ単体GETで補完する。
+- 既存モデルの配置に応じ、区分ごとのディレクトリジャンクションを `user/model-view` に置き、それをCOMFYUI_MODELSに設定。モデルルートはuser/launcher.config.jsonに保持する。起動用モデルはランチャーで実在・一意性を確認して絶対パスに解決する。
+- モデル書き込み領域はuser内に分離。`--models` は使わない。参照ジャンクションを消すときもリンク自体だけを解除し、モデルフォルダを再帰削除しない。
+- LoRAは初期値なし。存在しないPikaアダプターのダウンロードや既存ファイルの量子化は実行しない。Steps・CFG・Samplerのフォーム既定値はプリセットのdefaultsで設定し、設定画面の専用欄から編集する。未設定時のSamplerはlcm。一覧はnativeヘッダーのsampler_namesからprebuild/predevで生成する。
+- quant列挙はv0.5.19に合わせ、ditは `bf16/int8/w4a4/w4a8/nvfp4/nvfp4a8`、textは `auto/bf16/int8/int4/w4a8/nvfp4/nvfp4a8`、vae-video-decは `int8/int8:bf16/int4`。チェックポイントとの組み合わせによる実行可否はtelaが最終検証する。
+- WebUIでは各quantの既定値をautoとし、dit/textはヘッダーの対象レイヤーのdtype・量子化テンソル構造から解決する（ファイル名は使用しない）。vae-video-decのautoはCLIフラグを省略してtela既定値を使う。手動指定は自動判別より優先し、そのまま渡す。
+- NVFP4 textにint8を指定したことによる起動失敗を実ログで確認し、設定を修正してReadyを確認。起動時のエラーは一般的な「起動失敗」だけでなく、エンジンが出した診断を画面に表示するよう修正した。
+- 時間入力は24fps固定で、ユーザー指定の5 modulo 17の式によりフレーム数へ変換する。解像度は指定の比率9種とMpx16種から算出し、幅・高さをそれぞれ32の倍数へ丸める。旧履歴のsize/framesは復元・再実行時にそのまま使う。sheet/guide megapixelsは空欄が初期値。
+- seedモードは生成ボタン押下時に適用し、ジョブには確定したseedを保存する。履歴の再実行はモードを再適用しない。自動保存の初期値はONで、保存済みの明示設定は保持する。
+- `/launcher/defaults` はtela 0.5.19の実装とモデルヘッダー・起動引数からSteps/CFG/Samplerの既定値を返す。解決できない形式・外部起動では未知として返す。表示しただけの既定値をHTTP生成リクエストへ追加しない。
+- 後続のUI変更により、生成画面は上記サーバ既定値APIを使わず、ユーザーが設定したフォーム既定値を使う。API自体は互換性のため保持する。
+- 生成前に直近入力をuser/generation.jsonへ原子的に保存する。参照本体はSHA-256をキーとしてuser/references配下へ保存し、復元時はFileとobject URLを作り直す。初回の設定取得が復元済み入力を上書きしないよう初期化を制御する。保存に失敗した場合は生成を送信せず理由を表示する。旧IndexedDBの保存内容はディスク側にデータがない場合だけ取り込む。
+- 保存先フルパスはuser/launcher.config.jsonのsaveDirectoryに保存する。POST /launcher/save-outputは設定済み保存先だけを使い、本文から保存先パスを受け付けない。ジョブID・seed・日時を検証してファイル名を生成し、telaのMP4をストリーム保存する。排他作成で上書きを防ぎ、失敗時には自分で作成した途中ファイルだけを削除する。空欄の場合は既存のブラウザ保存へ戻る。
+- 大きい参照はdata URIの本文サイズをチェックし、256MiB超を送信前に拒否する。APIアダプターを切り出してあり、将来のmultipart対応はその境界で追加できる。現時点はJSON送信のみ。
+- ローカルAPIはOrigin / Host / Fetch Metadataも検証する。シェルは介さずargv配列で起動し、extraFlagsでもローカル限定の管理項目は上書き不可。
+- 起動・停止操作を直列化し、旧子プロセスの終了確認後に起動する。Windowsはtaskkillによる通常終了要求の後、猶予が切れた場合に強制終了する。自分が起動したPID以外は停止しない。
+
+## 確認
+
+- 型チェック、本番ビルド、ESLint、Stylelint。
+- Nodeテスト: プリセット検証、参照採番・復元、リクエスト許可リスト、既存モデルの非コピー参照、曖昧な名前の拒否、Origin/Host検証、SSEの即時中継、大きい本文の中継、Rangeヘッダー、外部プロセス保護。
+- モック子プロセスでready待ち、キューが残る場合の再起動拒否、確認済み再起動、PIDの入替と停止を検証。
+- 上記子プロセステストの一時ファイルserveがウイルス対策ソフトに検知されたため、現在は標準の検証から除外し、再実行していない。モデル形式の判別・手動優先・診断メッセージは子プロセスを起動しないテストで検証する。
+- 実telaのdoctorでGPU、FFmpeg/ffprobe、H3チェックポイント、テキストエンコーダーとVAE、キャッシュ書き込みを認識。個別環境の診断結果はuser配下に保存する。
+
+実モデルのロードは今回の修正でReadyまで確認。未実施: 実生成、モデル切替時のLoRA範囲と時間、長時間生成のSSE、実VRAM解放量、速度比較、ChromeでのD&D・IndexedDB・File System Access API・再生の操作確認。検証に生成ジョブは投入していない。

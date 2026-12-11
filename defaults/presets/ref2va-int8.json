@@ -1,0 +1,20 @@
+{
+  "name": "ref2va-int8",
+  "label": "Ref2VA",
+  "checkpoint": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+  "quant": { "dit": "auto", "text": "auto", "vae-video-dec": "auto" },
+  "loras": [],
+  "textEncoder": "",
+  "platoKey": "",
+  "spark": true,
+  "extraFlags": ["--vram-budget", "12gb"],
+  "defaults": {
+    "steps": 6,
+    "cfg": 0,
+    "sampler": "lcm",
+    "audio": "generate",
+    "aspectRatio": "16:9",
+    "megapixels": 1.5,
+    "durationS": 5
+  }
+}

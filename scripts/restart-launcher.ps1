@@ -1,0 +1,28 @@
+$ErrorActionPreference = 'Stop'
+$taskRoot = Split-Path -Parent $PSScriptRoot
+$taskConfigFile = Join-Path $taskRoot 'user\launcher.config.json'
+if (-not (Test-Path -LiteralPath $taskConfigFile)) { $taskConfigFile = Join-Path $taskRoot 'launcher.config.json' }
+$taskConfig = Get-Content -Raw -Encoding UTF8 -LiteralPath $taskConfigFile | ConvertFrom-Json
+$taskConnection = Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort $taskConfig.webPort -State Listen -ErrorAction SilentlyContinue
+if (-not $taskConnection) { exit 0 }
+$taskOwner = $taskConnection.OwningProcess | Select-Object -Unique
+if (@($taskOwner).Count -ne 1) { throw 'Cannot identify the WebUI launcher.' }
+$taskProcess = Get-CimInstance Win32_Process -Filter "ProcessId=$taskOwner"
+$taskExpected = Join-Path $taskRoot 'runtime\node\node.exe'
+if ($taskProcess.ExecutablePath -ne $taskExpected -or $taskProcess.CommandLine -notmatch 'launcher[/\\]server\.mjs') {
+  throw 'This port belongs to another process; nothing was stopped.'
+}
+$taskBase = 'http://127.0.0.1:' + $taskConfig.webPort
+$taskState = Invoke-RestMethod ($taskBase + '/launcher/status') -TimeoutSec 5
+if ($taskState.busy) { throw 'The engine is starting. Retry after it finishes.' }
+$taskForce = $false
+$taskVideos = $null
+try { $taskVideos = Invoke-RestMethod ($taskBase + '/tela/v1/videos') -TimeoutSec 5 } catch { }
+if (@($taskVideos.data | Where-Object { $_ }).Count -gt 0) {
+  Write-Host 'Restarting removes temporary videos and cancels queued/running jobs. Save needed videos first.'
+  if ((Read-Host 'Continue? Type Y') -ne 'Y') { exit 1 }
+  $taskForce = $true
+}
+Invoke-RestMethod ($taskBase + '/launcher/stop') -Method Post -ContentType 'application/json' -Body (@{ force = $taskForce } | ConvertTo-Json) -TimeoutSec 30 | Out-Null
+Stop-Process -Id $taskOwner
+Wait-Process -Id $taskOwner -ErrorAction SilentlyContinue

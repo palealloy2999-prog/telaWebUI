@@ -1,0 +1,146 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import {
+  bare,
+  validatePreset,
+  validateConfig,
+  commandFor,
+  listFiles,
+  prepareModelView,
+} from '../launcher/core.mjs';
+import { buildRequest, matchRefs, numbered, refWarnings } from '../src/request.mjs';
+
+const preset = {
+  name: 'test',
+  label: 'Test',
+  checkpoint: 'model.safetensors',
+  quant: { dit: 'int8' },
+  loras: [],
+  textEncoder: '',
+  platoKey: '',
+  spark: true,
+  extraFlags: [],
+  defaults: {},
+};
+test('preset validation rejects traversal, CLI binding overrides and invalid quant', () => {
+  for (const name of ['../x', 'a/b', 'a\\b', 'C:a', '..', 'x\u0000'])
+    assert.throws(() => bare(name));
+  assert.throws(() => validatePreset({ ...preset, extraFlags: ['--listen=0.0.0.0:1234'] }));
+  assert.throws(() => validatePreset({ ...preset, quant: { dit: 'bad' } }));
+  assert.throws(() =>
+    validatePreset({ ...preset, loras: [{ file: 'l.safetensors', strength: NaN }] }),
+  );
+  assert.deepEqual(validatePreset(preset), {
+    ...preset,
+    quant: { dit: 'int8', text: 'auto', 'vae-video-dec': 'auto' },
+  });
+});
+test('enabled references are numbered independently in display order', () => {
+  const refs = [
+    { id: '1', kind: 'picture', enabled: true },
+    { id: '2', kind: 'video', enabled: true },
+    { id: '3', kind: 'picture', enabled: false },
+    { id: '4', kind: 'picture', enabled: true },
+  ];
+  assert.deepEqual(
+    numbered(refs).map((r) => r.token),
+    ['<Picture 1>', '<Video 1>', '', '<Picture 2>'],
+  );
+  assert.equal(refWarnings('<Picture 3>', refs).length, 1);
+  assert.equal(refWarnings('scene', refs).length, 1);
+});
+test('request allowlist keeps server-only settings out and preserves seed zero', () => {
+  const p = {
+    model: '',
+    size: '736x1024',
+    frames: 124,
+    seed: 0,
+    audio: 'generate',
+    advanced: { shift: '3' },
+    spark: false,
+  };
+  assert.deepEqual(buildRequest('scene', p, ['data:x']), {
+    prompt: 'scene',
+    size: '736x1024',
+    frames: 124,
+    seed: 0,
+    audio: 'generate',
+    refs: ['data:x'],
+    options: ['spark=off', 'shift=3'],
+  });
+  assert.throws(() => buildRequest('scene', { ...p, advanced: { lora: 'bad' } }, []));
+  assert.throws(() => buildRequest('scene', { ...p, size: '735x1024' }, []));
+});
+test('replaying references preserves snapshot order and detects missing files', () => {
+  const current = [
+    {
+      id: 'new-b',
+      name: 'b.png',
+      kind: 'picture',
+      enabled: false,
+      file: { size: 10, lastModified: 2 },
+    },
+    {
+      id: 'new-a',
+      name: 'a.png',
+      kind: 'picture',
+      enabled: true,
+      file: { size: 20, lastModified: 3 },
+    },
+  ];
+  const meta = [
+    { id: 'old-a', name: 'a.png', kind: 'picture', enabled: false, bytes: 20, lastModified: 3 },
+    { id: 'old-b', name: 'b.png', kind: 'picture', enabled: true, bytes: 10, lastModified: 2 },
+    { id: 'missing', name: 'c.png', kind: 'picture', enabled: true },
+  ];
+  const matches = matchRefs(meta, current);
+  assert.equal(matches[0].name, 'a.png');
+  assert.equal(matches[0].enabled, false);
+  assert.equal(matches[1].enabled, true);
+  assert.equal(matches[2], null);
+});
+test('model resolver reads nested external files without copying and rejects ambiguous names', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tela-webui-test-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.mkdir(path.join(root, 'external', 'DiffusionModels', 'minimax'), { recursive: true });
+  await fs.writeFile(
+    path.join(root, 'external', 'DiffusionModels', 'minimax', 'model.safetensors'),
+    'stub',
+  );
+  const config = {
+    telaPath: 'tela.exe',
+    webPort: 5174,
+    telaPort: 8765,
+    comfyModels: path.join(root, 'external'),
+    telaModels: 'user/data',
+    defaultPreset: 'test',
+    readyTimeoutMs: 1000,
+    folderSources: { diffusion_models: 'DiffusionModels/minimax' },
+  };
+  validateConfig(config, root);
+  await prepareModelView(config, root);
+  const cmd = await commandFor(config, root, preset);
+  assert.equal(
+    cmd.argv[cmd.argv.indexOf('--checkpoint') + 1],
+    path.join(config.comfyModels, 'DiffusionModels', 'minimax', 'model.safetensors'),
+  );
+  assert.equal(
+    await fs.readFile(
+      path.join(cmd.env.COMFYUI_MODELS, 'diffusion_models', 'model.safetensors'),
+      'utf8',
+    ),
+    'stub',
+  );
+  assert.equal((await listFiles(config, root, 'diffusion_models')).length, 1);
+  await assert.rejects(listFiles(config, root, '../'));
+  assert.throws(() => validateConfig({ ...config, folderSources: { loras: '../outside' } }, root));
+  await fs.mkdir(path.join(config.comfyModels, 'DiffusionModels', 'minimax', 'other'));
+  await fs.writeFile(
+    path.join(config.comfyModels, 'DiffusionModels', 'minimax', 'other', 'model.safetensors'),
+    'other',
+  );
+  await assert.rejects(commandFor(config, root, preset), /同名/);
+});

@@ -1,0 +1,131 @@
+import type {
+  Config,
+  Health,
+  LauncherStatus,
+  Model,
+  ModelFile,
+  Preset,
+  TelaVideo,
+  GenerationDefaults,
+  JobRecord,
+  SavedGeneration,
+  StoredGeneration,
+  UserState,
+} from './types';
+export async function request<T>(url: string, method = 'GET', data?: unknown): Promise<T> {
+  const response = await fetch(url, {
+    method,
+    headers: data === undefined ? {} : { 'Content-Type': 'application/json' },
+    body: data === undefined ? undefined : JSON.stringify(data),
+  });
+  const json = await response.json();
+  if (!response.ok)
+    throw new Error(
+      typeof json.error === 'string' ? json.error : json.error?.message || response.statusText,
+    );
+  return json as T;
+}
+const referenceUploads = new WeakMap<Blob, Promise<string>>();
+let historyWrites: Promise<unknown> = Promise.resolve();
+async function uploadReference(file: Blob) {
+  let upload = referenceUploads.get(file);
+  if (!upload) {
+    upload = (async () => {
+      if (file.size > 256 * 1024 * 1024)
+        throw new Error('保存する参照ファイルは256MiB以内で指定してください');
+      const response = await fetch('/launcher/references', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: file,
+      });
+      const value = await response.json();
+      if (!response.ok) throw new Error(value.error || '参照ファイルの保存に失敗しました');
+      return value.storageKey as string;
+    })().catch((error) => {
+      referenceUploads.delete(file);
+      throw error;
+    });
+    referenceUploads.set(file, upload);
+  }
+  return upload;
+}
+export const api = {
+  userState: () => request<UserState>('/launcher/user-state'),
+  saveHistory: (history: JobRecord[]) => {
+    historyWrites = historyWrites
+      .catch(() => undefined)
+      .then(() => request('/launcher/history', 'PUT', history));
+    return historyWrites;
+  },
+  savePreferences: (preferences: { autoSave: boolean }) =>
+    request('/launcher/preferences', 'PUT', preferences),
+  saveGeneration: async (snapshot: SavedGeneration) => {
+    const refs = await Promise.all(
+      snapshot.refs.map(async ({ file, ...meta }) => ({
+        ...meta,
+        storageKey: meta.storageKey || (await uploadReference(file)),
+      })),
+    );
+    return request<StoredGeneration>('/launcher/generation', 'PUT', { ...snapshot, refs });
+  },
+  loadGeneration: async (snapshot: StoredGeneration): Promise<SavedGeneration> => {
+    const refs = await Promise.all(
+      snapshot.refs.map(async (ref) => {
+        const response = await fetch(`/launcher/references/${ref.storageKey}`);
+        if (!response.ok) throw new Error(`参照ファイルを復元できません: ${ref.name}`);
+        return { ...ref, file: await response.blob() };
+      }),
+    );
+    return { ...snapshot, refs };
+  },
+  saveOutput: (job: JobRecord) =>
+    request<{ savedPath: string; metadataPath: string }>('/launcher/save-output', 'POST', { job }),
+  health: () => request<Health>('/tela/health'),
+  defaults: (model: string) =>
+    request<GenerationDefaults>(`/launcher/defaults?model=${encodeURIComponent(model)}`),
+  models: async () =>
+    (await request<{ data: Model[] }>('/tela/v1/models')).data.filter(
+      (m) => m.capabilities?.video && !m.upscaler,
+    ),
+  status: () => request<LauncherStatus>('/launcher/status'),
+  config: () => request<Config>('/launcher/config'),
+  saveConfig: (config: Config) => request<Config>('/launcher/config', 'PUT', config),
+  presets: () => request<Preset[]>('/launcher/presets'),
+  savePreset: (p: Preset) =>
+    request<Preset>(`/launcher/presets/${encodeURIComponent(p.name)}`, 'PUT', p),
+  deletePreset: (name: string) =>
+    request(`/launcher/presets/${encodeURIComponent(name)}`, 'DELETE'),
+  files: (dir: string) => request<ModelFile[]>(`/launcher/files?dir=${encodeURIComponent(dir)}`),
+  preview: (p: Preset) =>
+    request<{ executable: string; argv: string[]; env: Record<string, string> }>(
+      '/launcher/preview',
+      'POST',
+      p,
+    ),
+  restart: (p: Preset, force: boolean) =>
+    request<LauncherStatus>('/launcher/restart', 'POST', { preset: p, force }),
+  stop: (force: boolean) => request<LauncherStatus>('/launcher/stop', 'POST', { force }),
+  logs: () => request<{ lines: string[] }>('/launcher/logs?tail=250'),
+  free: () => request('/tela/free', 'POST', {}),
+  submit: (data: unknown) => request<TelaVideo>('/tela/v1/videos', 'POST', data),
+  video: (id: string) => request<TelaVideo>(`/tela/v1/videos/${encodeURIComponent(id)}`),
+  cancel: (id: string) => request(`/tela/v1/videos/${encodeURIComponent(id)}`, 'DELETE'),
+  content: (id: string) => `/tela/v1/videos/${encodeURIComponent(id)}/content`,
+  events: (id: string, update: (v: TelaVideo) => void, error: () => void) => {
+    const stream = new EventSource(`/tela/v1/videos/${encodeURIComponent(id)}/events`);
+    for (const type of ['progress', 'completed', 'failed'])
+      stream.addEventListener(type, (e) => {
+        update(JSON.parse((e as MessageEvent).data));
+        if (type !== 'progress') stream.close();
+      });
+    stream.onerror = error;
+    return () => stream.close();
+  },
+};
+export const toDataUri = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error(`読み込み失敗: ${file.name}`));
+    reader.readAsDataURL(file);
+  });

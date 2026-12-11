@@ -1,0 +1,10 @@
+runtime/
+downloads/
+node_modules/
+dist/
+*.tsbuildinfo
+*.log
+tela/
+/user/
+/launcher.config.json
+/presets/
