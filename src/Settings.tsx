@@ -51,6 +51,7 @@ export function Settings({
   const matched = matchingPreset(presets, presetQuery) as Preset | undefined;
   const selected = matched?.name === preset.name ? matched : undefined;
   const canCreate = !!presetQuery.trim() && !matched && !working;
+  const canSave = !!selected || canCreate;
   const dirty =
     json(draft) !== json(config) ||
     json(base) !== json(preset) ||
@@ -147,12 +148,14 @@ export function Settings({
   }
   async function save() {
     const next = { ...draft, folderSources: JSON.parse(mapping) };
-    const p = parsed();
-    if (!selected) throw new Error('既存のプリセットを選択するか、新規作成してください');
+    if (!canSave) throw new Error('プリセット名を入力するか、既存のプリセットを選択してください');
+    const p = selected ? parsed() : (newPreset(parsed(), presetQuery, duplicating) as Preset);
     await api.savePreset(p);
     await api.saveConfig(next);
     setDraft(next);
     setPreset(p);
+    setPresetQuery(presetDisplayName(p));
+    setDuplicating(false);
     setExtra(json(p.extraFlags));
     setDefaults(json(p.defaults));
     setMapping(json(next.folderSources));
@@ -308,13 +311,15 @@ export function Settings({
             editRequest={editRequest}
             onChange={changePresetQuery}
             onSelect={select}
+            onNew={() => {
+              setPresetQuery('');
+              setDuplicating(false);
+              setEditRequest((value) => value + 1);
+            }}
             onCreate={() => {
               if (canCreate) void run(createPreset);
             }}
           />
-          <button disabled={!canCreate} onClick={() => run(createPreset)}>
-            新規作成
-          </button>
           <button
             disabled={!selected || working}
             onClick={() => {
@@ -340,9 +345,7 @@ export function Settings({
             削除
           </button>
         </div>
-        {duplicating && (
-          <p className="hint">複製先の名前を入力して「新規作成」を押してください。</p>
-        )}
+        {duplicating && <p className="hint">複製先の名前を入力して保存してください。</p>}
         <label>
           チェックポイント
           <select
@@ -576,7 +579,7 @@ export function Settings({
         {preview && <pre>{preview}</pre>}
         <div className="toolbar actions">
           <button
-            disabled={!selected || working || status?.busy}
+            disabled={!canSave || working || status?.busy}
             onClick={() =>
               run(async () => {
                 await save();
@@ -588,7 +591,7 @@ export function Settings({
           </button>
           <button
             className="primary"
-            disabled={!selected || working || status?.external || status?.busy}
+            disabled={!canSave || working || status?.external || status?.busy}
             onClick={() =>
               run(async () => {
                 const p = await save();

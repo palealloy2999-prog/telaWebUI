@@ -11,6 +11,7 @@ export function PresetPicker({
   onChange,
   onSelect,
   onCreate,
+  onNew,
 }: {
   value: string;
   presets: Preset[];
@@ -19,6 +20,7 @@ export function PresetPicker({
   onChange: (value: string) => void;
   onSelect: (preset: Preset) => void;
   onCreate: () => void;
+  onNew: () => void;
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -33,8 +35,10 @@ export function PresetPicker({
     setActive(-1);
   }, [editRequest]);
   const suggestions = presetSuggestions(presets, showAll ? '' : value) as Preset[];
-  function choose(preset: Preset) {
-    onSelect(preset);
+  const choices: (Preset | null)[] = [null, ...suggestions];
+  function choose(preset: Preset | null) {
+    if (preset) onSelect(preset);
+    else onNew();
     setOpen(false);
     setActive(-1);
   }
@@ -54,7 +58,7 @@ export function PresetPicker({
           aria-expanded={open}
           aria-controls={id}
           aria-activedescendant={
-            open && active >= 0 && suggestions[active] ? `${id}-${active}` : undefined
+            open && active >= 0 && active < choices.length ? `${id}-${active}` : undefined
           }
           autoComplete="off"
           maxLength={80}
@@ -78,16 +82,14 @@ export function PresetPicker({
               event.preventDefault();
               setOpen(true);
               setActive((index) => {
-                if (!suggestions.length) return -1;
-                if (index < 0) return event.key === 'ArrowDown' ? 0 : suggestions.length - 1;
+                if (index < 0) return event.key === 'ArrowDown' ? 0 : choices.length - 1;
                 return (
-                  (index + (event.key === 'ArrowDown' ? 1 : -1) + suggestions.length) %
-                  suggestions.length
+                  (index + (event.key === 'ArrowDown' ? 1 : -1) + choices.length) % choices.length
                 );
               });
             } else if (event.key === 'Enter') {
               event.preventDefault();
-              if (open && active >= 0 && suggestions[active]) choose(suggestions[active]);
+              if (open && active >= 0 && active < choices.length) choose(choices[active]);
               else {
                 setOpen(false);
                 onCreate();
@@ -116,18 +118,31 @@ export function PresetPicker({
       </div>
       {open && (
         <div id={id} role="listbox" aria-label="プリセット候補" className="preset-suggestions">
+          <button
+            type="button"
+            id={`${id}-0`}
+            role="option"
+            tabIndex={-1}
+            aria-selected={active === 0}
+            className={active === 0 ? 'active' : ''}
+            onMouseDown={(event) => event.preventDefault()}
+            onMouseEnter={() => setActive(0)}
+            onClick={() => choose(null)}
+          >
+            ＋ 新規作成
+          </button>
           {suggestions.length ? (
             suggestions.map((preset, index) => (
               <button
                 type="button"
                 key={preset.name}
-                id={`${id}-${index}`}
+                id={`${id}-${index + 1}`}
                 role="option"
                 tabIndex={-1}
-                aria-selected={index === active}
-                className={index === active ? 'active' : ''}
+                aria-selected={index + 1 === active}
+                className={index + 1 === active ? 'active' : ''}
                 onMouseDown={(event) => event.preventDefault()}
-                onMouseEnter={() => setActive(index)}
+                onMouseEnter={() => setActive(index + 1)}
                 onClick={() => choose(preset)}
               >
                 {presetDisplayName(preset)}
