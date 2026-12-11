@@ -256,7 +256,7 @@ export default function App() {
           );
         }
         useJobs.getState().update(job.localId, { savedPath });
-        notify(`保存しました: ${savedPath}`);
+        notify('保存しました');
       } catch (e) {
         notify(`保存失敗: ${errorMessage(e)}`);
       } finally {
@@ -644,7 +644,7 @@ export default function App() {
             </button>
           )}
         </div>
-        {job.savedPath && <small className="saved">✓ {job.savedPath}</small>}
+        {job.savedPath && <small className="saved">✓ 保存済み</small>}
         <details>
           <summary>パラメータ詳細</summary>
           <pre>
@@ -1038,22 +1038,22 @@ export default function App() {
               <div className="toolbar">
                 <button
                   className="save-destination"
-                  title={config?.saveDirectory || directory?.name || '保存先を選択'}
+                  title={config?.saveDirectory ? '設定画面で保存先を変更' : '保存先フォルダを選択'}
                   onClick={() =>
                     config?.saveDirectory
                       ? setTab('settings')
                       : chooseDirectory()
                           .then((dir) => {
                             setDirectory(dir);
-                            notify(`保存先: ${dir.name}`);
+                            notify('保存先を設定しました');
                           })
                           .catch((e) => notify(errorMessage(e)))
                   }
                 >
                   {config?.saveDirectory
-                    ? `保存先: ${config.saveDirectory}`
+                    ? '保存先設定'
                     : directory
-                      ? `保存先: ${directory.name}`
+                      ? '保存先を変更'
                       : '保存先を選択'}
                 </button>
                 <label className="check">
