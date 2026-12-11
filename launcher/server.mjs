@@ -34,7 +34,7 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export async function createLauncher(
   root = ROOT,
-  { readGpuMemory = createGpuMemoryReader() } = {},
+  { readGpuMemory = createGpuMemoryReader(), spawnEngine = spawn } = {},
 ) {
   const { userDir, configFile, presetsDir } = await initializeUserData(root);
   let config = validateConfig(JSON.parse(await fs.readFile(configFile, 'utf8')), root);
@@ -143,7 +143,7 @@ export async function createLauncher(
       await stop(force);
       await prepareModelView(config, root);
       activeConfig = structuredClone(config);
-      const proc = spawn(command.executable, command.argv, {
+      const proc = spawnEngine(command.executable, command.argv, {
         cwd: root,
         shell: false,
         windowsHide: true,

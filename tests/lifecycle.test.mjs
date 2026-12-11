@@ -5,6 +5,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { once } from 'node:events';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { createLauncher } from '../launcher/server.mjs';
 
 async function availablePort() {
@@ -28,25 +30,34 @@ test('managed child readiness, queue guard, restart and shutdown use only the ow
     folderSources: {},
   };
   await fs.mkdir(path.join(config.comfyModels, 'diffusion_models'), { recursive: true });
+  const headerJson = JSON.stringify({
+    'blocks.0.attn.qkv_proj.weight': { dtype: 'I8', shape: [1], data_offsets: [0, 1] },
+  });
+  const header = Buffer.from(
+    headerJson.padEnd(Math.ceil(Buffer.byteLength(headerJson) / 8) * 8, ' '),
+  );
+  const size = Buffer.alloc(8);
+  size.writeBigUInt64LE(BigInt(header.length));
   await fs.writeFile(
     path.join(config.comfyModels, 'diffusion_models', 'model.safetensors'),
-    'stub',
+    Buffer.concat([size, header, Buffer.from([0])]),
   );
   await fs.writeFile(path.join(root, 'launcher.config.json'), JSON.stringify(config));
-  await fs.writeFile(
-    path.join(root, 'serve'),
-    `
-    const http = require('node:http');
-    const port = Number(process.argv[process.argv.indexOf('--listen') + 1].split(':')[1]);
-    const server = http.createServer((req,res) => {
-      res.setHeader('Content-Type','application/json');
-      res.end(JSON.stringify({ready:true,jobs_queued:1,jobs_in_progress:0}));
-    });
-    server.listen(port, '127.0.0.1', () => console.log('fake tela ready'));
-    process.on('SIGTERM', () => server.close(() => process.exit(0)));
-  `,
-  );
-  const app = await createLauncher(root);
+  const children = [];
+  const app = await createLauncher(root, {
+    spawnEngine(executable, argv, options) {
+      assert.equal(executable, process.execPath);
+      assert.equal(argv[0], 'serve');
+      assert.ok(argv.includes('dit=int8'));
+      const child = spawn(
+        executable,
+        [fileURLToPath(new URL('./fixtures/tela-engine.mjs', import.meta.url)), ...argv.slice(1)],
+        options,
+      );
+      children.push(child);
+      return child;
+    },
+  });
   app.server.listen(config.webPort, '127.0.0.1');
   await once(app.server, 'listening');
   t.after(async () => {
@@ -76,9 +87,13 @@ test('managed child readiness, queue guard, restart and shutdown use only the ow
   assert.equal(first.external, false);
   await assert.rejects(app.restart(preset), /キュー/);
   assert.equal(app.status().pid, first.pid);
+  await assert.rejects(app.stop(), /キュー/);
   const second = await app.restart(preset, true);
   assert.notEqual(second.pid, first.pid);
   assert.equal(second.generation, 2);
+  assert.equal(children[0].exitCode !== null || children[0].signalCode !== null, true);
   await app.stop(true);
   assert.equal(app.status().running, false);
+  assert.equal(children.length, 2);
+  assert.equal(children[1].exitCode !== null || children[1].signalCode !== null, true);
 });

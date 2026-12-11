@@ -14,6 +14,7 @@ test('artifact save writes matching MP4 and JSON and requires directory permissi
     refs: [{ name: 'ref.png', kind: 'picture' }],
     presetName: 'int8',
     version: '0.5.19',
+    savedPath: 'C:\\Users\\private-user\\exports\\previous.mp4',
   };
   const dir = {
     name: 'exports',
@@ -32,6 +33,11 @@ test('artifact save writes matching MP4 and JSON and requires directory permissi
   assert.equal(result, 'exports/20261211_123456_0_01234567.mp4');
   assert.equal(await written.get('20261211_123456_0_01234567.mp4').text(), 'example');
   assert.equal(JSON.parse(written.get('20261211_123456_0_01234567.json')).version, '0.5.19');
+  assert.equal(
+    JSON.parse(written.get('20261211_123456_0_01234567.json')).savedPath,
+    '20261211_123456_0_01234567.mp4',
+  );
+  assert.ok(!written.get('20261211_123456_0_01234567.json').includes('private-user'));
   let prompted = false;
   await assert.rejects(
     saveJob(

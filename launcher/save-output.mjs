@@ -47,7 +47,7 @@ export async function saveOutput(directory, job, download) {
     files = await reservePair(root, stem);
     await pipeline(Readable.fromWeb(response.body), files.video.createWriteStream());
     await files.metadata.writeFile(
-      JSON.stringify({ ...job, savedPath: files.videoPath }, null, 2) + '\n',
+      JSON.stringify({ ...job, savedPath: path.basename(files.videoPath) }, null, 2) + '\n',
     );
     await files.metadata.close();
     return { savedPath: files.videoPath, metadataPath: files.metadataPath };

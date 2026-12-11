@@ -26,15 +26,24 @@ async function temporary(t) {
 test('server export writes MP4 and metadata to the configured absolute directory without overwriting', async (t) => {
   const root = await temporary(t),
     directory = path.join(root, 'exports');
-  const saved = await saveOutput(directory, job, download);
+  const saved = await saveOutput(
+    directory,
+    { ...job, savedPath: path.join(root, 'previous.mp4') },
+    download,
+  );
   assert.ok(path.isAbsolute(saved.savedPath));
   assert.equal(await fs.readFile(saved.savedPath, 'utf8'), 'mp4 bytes');
   const metadata = JSON.parse(await fs.readFile(saved.metadataPath, 'utf8'));
   assert.equal(metadata.prompt, job.prompt);
-  assert.equal(metadata.savedPath, saved.savedPath);
+  assert.equal(metadata.savedPath, path.basename(saved.savedPath));
+  assert.ok(!JSON.stringify(metadata).includes(root));
   const second = await saveOutput(directory, job, download);
   assert.notEqual(second.savedPath, saved.savedPath);
   assert.match(second.savedPath, /_1\.mp4$/);
+  assert.equal(
+    JSON.parse(await fs.readFile(second.metadataPath, 'utf8')).savedPath,
+    path.basename(second.savedPath),
+  );
   assert.equal(await fs.readFile(saved.savedPath, 'utf8'), 'mp4 bytes');
 });
 test('a metadata filename collision preserves existing data and releases the unused video reservation', async (t) => {

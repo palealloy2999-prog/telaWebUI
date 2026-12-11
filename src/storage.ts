@@ -74,7 +74,7 @@ export async function saveJob(
   const stem = artifactStem(job);
   for (const [extension, data] of [
     ['mp4', blob],
-    ['json', JSON.stringify(job, null, 2)],
+    ['json', JSON.stringify({ ...job, savedPath: `${stem}.mp4` }, null, 2)],
   ] as const) {
     const handle = await directory.getFileHandle(`${stem}.${extension}`, { create: true });
     const writer = await handle.createWritable();
