@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, request } from './api';
 import { formDefaults } from './generation.mjs';
 import samplers from './generated/samplers.json';
@@ -42,7 +42,9 @@ export function Settings({
     directories: string[];
   } | null>(null);
   const [browsePath, setBrowsePath] = useState('');
-  const base = presets.find((p) => p.name === preset.name);
+  const [creating, setCreating] = useState<'new' | 'copy' | null>(null);
+  const nameInput = useRef<HTMLInputElement>(null);
+  const base = creating ? undefined : presets.find((p) => p.name === preset.name);
   const dirty =
     json(draft) !== json(config) ||
     json(base) !== json(preset) ||
@@ -83,10 +85,30 @@ export function Settings({
     }
   }
   function select(p: Preset) {
+    setCreating(null);
     setPreset(structuredClone(p));
     setExtra(json(p.extraFlags));
     setDefaults(json(p.defaults));
     setPreview('');
+  }
+  function startPreset(mode: 'new' | 'copy') {
+    const source = mode === 'copy' ? parsed() : preset;
+    select(
+      mode === 'copy'
+        ? { ...source, label: source.label + ' copy' }
+        : {
+            ...source,
+            name: '',
+            label: '',
+            loras: [],
+            quant: { dit: 'auto', text: 'auto', 'vae-video-dec': 'auto' },
+          },
+    );
+    setCreating(mode);
+    requestAnimationFrame(() => {
+      nameInput.current?.focus();
+      nameInput.current?.select();
+    });
   }
   useEffect(() => {
     if (importedPreset) select(importedPreset);
@@ -125,6 +147,9 @@ export function Settings({
   async function save() {
     const next = { ...draft, folderSources: JSON.parse(mapping) };
     const p = parsed();
+    if (!p.name) throw new Error('nameを入力してください');
+    if (creating && presets.some((saved) => saved.name === p.name))
+      throw new Error('同じnameのプリセットが存在します。別のnameを入力してください。');
     await api.savePreset(p);
     await api.saveConfig(next);
     setDraft(next);
@@ -132,6 +157,7 @@ export function Settings({
     setExtra(json(p.extraFlags));
     setDefaults(json(p.defaults));
     setMapping(json(next.folderSources));
+    setCreating(null);
     await onRefresh();
     return p;
   }
@@ -294,27 +320,10 @@ export function Settings({
               </option>
             ))}
           </select>
-          <button
-            onClick={() => {
-              const name = prompt('新規プリセット名（英数字）');
-              if (name)
-                select({
-                  ...preset,
-                  name,
-                  label: name,
-                  loras: [],
-                  quant: { dit: 'auto', text: 'auto', 'vae-video-dec': 'auto' },
-                });
-            }}
-          >
+          <button disabled={working} onClick={() => startPreset('new')}>
             新規
           </button>
-          <button
-            onClick={() => {
-              const name = prompt('複製先の名前');
-              if (name) select({ ...preset, name, label: preset.label + ' copy' });
-            }}
-          >
+          <button disabled={working} onClick={() => run(async () => startPreset('copy'))}>
             複製
           </button>
           <button
@@ -332,12 +341,30 @@ export function Settings({
             削除
           </button>
         </div>
+        {creating && (
+          <p className="hint">
+            {creating === 'copy'
+              ? '複製先のnameを変更して保存してください。'
+              : 'nameを入力して保存してください。'}
+            英数字・ハイフン・アンダースコアが使用できます。
+          </p>
+        )}
         <div className="two-col">
           <label>
             name
             <input
+              ref={nameInput}
               value={preset.name}
-              onChange={(e) => setPreset({ ...preset, name: e.target.value })}
+              maxLength={80}
+              onChange={(e) =>
+                setPreset({
+                  ...preset,
+                  name: e.target.value,
+                  ...(creating === 'new' && (!preset.label || preset.label === preset.name)
+                    ? { label: e.target.value }
+                    : {}),
+                })
+              }
             />
           </label>
           <label>
