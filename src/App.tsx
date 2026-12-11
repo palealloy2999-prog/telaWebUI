@@ -663,7 +663,7 @@ export default function App() {
       <header className="topbar">
         <div className="header-left">
           <a className="brand" href="/">
-            tela
+            taleWebUI
           </a>
           <nav aria-label="画面切替">
             <button
