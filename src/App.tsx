@@ -802,7 +802,7 @@ export default function App() {
                   <input
                     type="number"
                     min="4"
-                    step="0.1"
+                    step="1"
                     value={params.durationS ?? Number((params.frames / 24).toFixed(3))}
                     onChange={(e) => {
                       const durationS = Number(e.target.value);
