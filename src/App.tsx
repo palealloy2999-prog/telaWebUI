@@ -1138,7 +1138,16 @@ export default function App() {
                 }
               }}
             >
-              {status?.running ? 'エンジン停止' : 'エンジン起動'}
+              {status?.running ? 'tela停止' : 'tela起動'}
+            </button>
+            <button
+              disabled={!status?.running || status.external || status.busy || switching}
+              onClick={() => {
+                const preset = presets.find((p) => p.name === status?.presetName) || status?.preset;
+                if (preset) restart(preset).catch((e) => notify(errorMessage(e)));
+              }}
+            >
+              tela再起動
             </button>
             <button onClick={() => setShowLogs(!showLogs)}>ログ {showLogs ? '▾' : '▴'}</button>
           </div>

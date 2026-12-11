@@ -188,7 +188,7 @@ export function Settings({
           </div>
         </label>
         <p className="hint">
-          「保存」で設定ファイルに記録し、MP4とJSONを直接保存します。保存先の変更だけならtelaの再起動は不要です。空欄の場合はブラウザの保存先を使用します。
+          「保存」で設定ファイルに記録し、指定先へMP4を直接保存します。保存先の変更だけならtelaの再起動は不要です。空欄の場合はブラウザの保存先を使用します。
         </p>
         {(['comfyModels', 'telaModels', 'telaPath'] as const).map((key) => (
           <label key={key}>
@@ -601,7 +601,7 @@ export function Settings({
               })
             }
           >
-            保存して再起動
+            保存してtela再起動
           </button>
         </div>
       </section>
