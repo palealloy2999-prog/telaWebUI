@@ -324,7 +324,7 @@ export function Settings({
             disabled={!selected || working}
             onClick={() => {
               setDuplicating(true);
-              setPresetQuery(presetDisplayName(preset));
+              setPresetQuery(`${presetDisplayName(preset)}のコピー`);
               setEditRequest((value) => value + 1);
             }}
           >
