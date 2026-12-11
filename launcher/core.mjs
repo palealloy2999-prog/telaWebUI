@@ -95,6 +95,7 @@ export function validateConfig(c, root) {
       throw new Error(`${key} を指定してください`);
   if (typeof c.comfyModels !== 'string' || /[\x00\r\n]/.test(c.comfyModels))
     throw new Error('モデルルートが不正です');
+  const modelsRoot = c.comfyModels ? path.resolve(root, c.comfyModels) : '';
   if (!inside(path.join(root, 'user'), path.resolve(root, c.telaModels)))
     throw new Error('tela書き込み領域は本環境のuser配下に指定してください');
   if (!Number.isInteger(c.readyTimeoutMs) || c.readyTimeoutMs < 1000 || c.readyTimeoutMs > 1800000)
@@ -106,11 +107,11 @@ export function validateConfig(c, root) {
     if (
       !folders.includes(key) ||
       typeof val !== 'string' ||
-      !inside(path.resolve(c.comfyModels), path.resolve(c.comfyModels, val))
+      !inside(path.resolve(modelsRoot), path.resolve(modelsRoot, val))
     )
       throw new Error('folderSources はモデルルート配下の相対パスのみ');
   }
-  return structuredClone(c);
+  return structuredClone({ ...c, comfyModels: modelsRoot });
 }
 export async function atomicJson(file, value) {
   await fs.mkdir(path.dirname(file), { recursive: true });

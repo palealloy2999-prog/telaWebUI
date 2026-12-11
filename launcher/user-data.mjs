@@ -69,6 +69,15 @@ export async function initializeUserData(root) {
     }
   }
   const config = JSON.parse(await fs.readFile(configFile, 'utf8'));
+  let changed = false;
+  if (config.comfyModels && !path.isAbsolute(config.comfyModels)) {
+    if (config.comfyModels === 'Models') {
+      for (const name of ['DiffusionModels', 'TextEncoder', 'VAE', 'LoRA'])
+        await fs.mkdir(path.join(root, 'Models', name), { recursive: true });
+    }
+    config.comfyModels = path.resolve(root, config.comfyModels);
+    changed = true;
+  }
   const oldModels = path.resolve(root, config.telaModels);
   if (inside(path.join(root, 'runtime'), oldModels)) {
     const migration = moved.find((item) => inside(item.from, oldModels));
@@ -76,8 +85,9 @@ export async function initializeUserData(root) {
       ? path.join(migration.to, path.relative(migration.from, oldModels))
       : path.join(userDir, 'tela-data', 'models');
     config.telaModels = path.relative(root, nextModels).split(path.sep).join('/');
-    await atomicJson(configFile, config);
+    changed = true;
   }
+  if (changed) await atomicJson(configFile, config);
   for (const name of ['launcher.config.json', 'presets']) {
     const from = path.resolve(root, name),
       to = path.resolve(userDir, 'legacy', `${name}-${randomUUID()}`);

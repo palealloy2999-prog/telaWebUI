@@ -12,12 +12,61 @@ import {
   readUserJson,
 } from '../launcher/user-data.mjs';
 import { initializeUserState } from '../src/user-state.mjs';
+import { commandFor, prepareModelView, validateConfig } from '../launcher/core.mjs';
 
 async function temporary(t) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tela-user-test-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   return root;
 }
+test('fresh defaults resolve local Models folders independently of the current working directory', async (t) => {
+  const root = await temporary(t);
+  await fs.copyFile(
+    new URL('../launcher.config.example.json', import.meta.url),
+    path.join(root, 'launcher.config.example.json'),
+  );
+  await fs.mkdir(path.join(root, 'defaults', 'presets'), { recursive: true });
+  await fs.copyFile(
+    new URL('../defaults/presets/ref2va-int8.json', import.meta.url),
+    path.join(root, 'defaults', 'presets', 'ref2va-int8.json'),
+  );
+  const { configFile, presetsDir } = await initializeUserData(root);
+  const config = validateConfig(JSON.parse(await fs.readFile(configFile, 'utf8')), root);
+  assert.equal(config.comfyModels, path.join(root, 'Models'));
+  assert.deepEqual(config.folderSources, {
+    diffusion_models: 'DiffusionModels',
+    text_encoders: 'TextEncoder',
+    vae: 'VAE',
+    loras: 'LoRA',
+  });
+  for (const folder of Object.values(config.folderSources))
+    assert.ok((await fs.stat(path.join(config.comfyModels, folder))).isDirectory());
+  assert.equal(
+    validateConfig({ ...config, comfyModels: 'Models' }, root).comfyModels,
+    path.join(root, 'Models'),
+  );
+  const preset = JSON.parse(await fs.readFile(path.join(presetsDir, 'ref2va-int8.json'), 'utf8'));
+  const header = Buffer.from(
+    JSON.stringify({
+      'blocks.0.attn.qkv_proj.weight': { dtype: 'I8', shape: [1], data_offsets: [0, 1] },
+    }),
+  );
+  const size = Buffer.alloc(8);
+  size.writeBigUInt64LE(BigInt(header.length));
+  const checkpoint = path.join(config.comfyModels, 'DiffusionModels', preset.checkpoint);
+  await fs.writeFile(checkpoint, Buffer.concat([size, header, Buffer.from([0])]));
+  const command = await commandFor(config, root, preset);
+  assert.equal(command.argv[command.argv.indexOf('--checkpoint') + 1], checkpoint);
+  await prepareModelView(config, root);
+  assert.equal(
+    await fs.realpath(path.join(command.env.COMFYUI_MODELS, 'vae')),
+    await fs.realpath(path.join(config.comfyModels, 'VAE')),
+  );
+  assert.equal(
+    await fs.realpath(path.join(command.env.COMFYUI_MODELS, 'text_encoders')),
+    await fs.realpath(path.join(config.comfyModels, 'TextEncoder')),
+  );
+});
 test('migration preserves model roots and private presets while moving logs/cache and keeping newer user settings', async (t) => {
   const root = await temporary(t);
   await fs.mkdir(path.join(root, 'presets'));

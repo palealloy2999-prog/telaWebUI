@@ -4,7 +4,6 @@ MiniMax-H3 / Ref2VA向けのローカルWebUIとWindows用ランチャーです�
 
 <img width="974" height="779" alt="image" src="https://github.com/user-attachments/assets/95dc0930-7ff2-475c-9c09-213d23da0c4f" />
 
-
 ## 動作環境
 
 - Windows x64、NVIDIA GPU、利用するtelaビルドに対応したドライバー
@@ -44,7 +43,7 @@ telaWebUI/
 - [tela v0.5.19のリリース](https://github.com/sfumato-ai/tela/releases/tag/v0.5.19)からGPU・ドライバーに合うWindows x64ビルドを取得し、配布物一式を `runtime/tela/` に配置します。配布元のチェックサムと照合してください。
 - [FFmpeg公式ダウンロード案内](https://ffmpeg.org/download.html)にあるWindows配布元から取得し、`ffmpeg.exe` と `ffprobe.exe` を `runtime/tools/` に配置します。
 
-既存の実行ファイルを使用する場合も、この配置にそろえます。モデル本体をこのリポジトリへコピーする必要はありません。
+既存の実行ファイルを使用する場合も、この配置にそろえます。
 
 ### 3. 依存関係をインストールしてビルド
 
@@ -60,22 +59,35 @@ npmキャッシュも `user/npm-cache/` に保存します。
 
 ### 4. モデルと起動設定
 
+モデルはWebUI直下の次のフォルダへ配置してください。
+
+```text
+telaWebUI/
+  Models/
+    DiffusionModels/   # チェックポイント
+    TextEncoder/       # テキストエンコーダー
+    VAE/               # 動画・音声VAE
+    LoRA/              # LoRA
+```
+
+動画VAEは `minimax_h3_video_vae_int8_convrot.safetensors`、音声VAEは `minimax_h3_audio_vae_fp32.safetensors` を `Models/VAE/` に配置します。エンコード用の `minimax_h3_video_vae_fp16.safetensors` は任意で、ない場合はINT8版に含まれるエンコーダーを使用します。
+
 1. `start-ui-only.cmd` をダブルクリックします。
 2. ブラウザで **http://127.0.0.1:5174** を開き、「設定」を選択します。
-3. 「既存モデルルート」にモデルフォルダのフルパスを指定します。成果物の保存先もここで指定できます。
+3. 「既存モデルルート」は初期状態でWebUI直下の `Models/` を参照します。別の場所にあるモデルを使用する場合は変更してください。成果物の保存先もここで指定できます。
 4. プリセットのチェックポイント、テキストエンコーダー、必要なLoRAを選択します。付属プリセットは例なので、所有モデルに合わせて変更してください。
 5. 設定を保存し、設定画面のtela再起動操作で起動します。Readyになるまで待ちます。
 
-初回起動時に共有用テンプレートから `user/launcher.config.json` と `user/presets/` を作成します。モデルルートの初期値は空欄です。量子化の初期値は `auto` で、手動指定を優先します。Steps・CFG・Samplerの既定値は設定画面で変更でき、Samplerの初期値は `lcm` です。
+初回起動時に共有用テンプレートから `user/launcher.config.json` と `user/presets/` を作成します。量子化の初期値は `auto` で、手動指定を優先します。Steps・CFG・Samplerの既定値は設定画面で変更でき、Samplerの初期値は `lcm` です。
 
-「設定 → モデルフォルダの対応」に入力するJSONの例です。値は各自の配置に合わせてください。
+「設定 → モデルフォルダの対応」の初期値です。別の配置を使用する場合は、モデルルートからの相対フォルダを指定してください。
 
 ```json
 {
-  "diffusion_models": "DiffusionModels/minimax",
-  "text_encoders": "TextEncoders/minimax",
-  "vae": "VAE/minimax",
-  "loras": "Lora/miniMaxH3"
+  "diffusion_models": "DiffusionModels",
+  "text_encoders": "TextEncoder",
+  "vae": "VAE",
+  "loras": "LoRA"
 }
 ```
 
@@ -105,19 +117,17 @@ WebUIは既定で `127.0.0.1:5174`、telaは `127.0.0.1:8765` に限定して待
 | `user/generation.json`                        | 最後に生成を実行した設定・プロンプト・参照情報 |
 | `user/references/`                            | 入力復元用の参照メディア本体                   |
 | `user/history.json`                           | ジョブ履歴                                     |
-| `user/saved-videos.json`                      | 保存済み動画とジョブIDの対応                    |
+| `user/saved-videos.json`                      | 保存済み動画とジョブIDの対応                   |
 | `user/preferences.json`                       | 自動保存設定                                   |
 | `user/model-view/`                            | 既存モデルへの参照リンク                       |
 | `user/cache/`、`user/tmp/`、`user/tela-data/` | キャッシュ・一時ファイル・補助データ           |
-| `user/doctor.json`                           | 診断結果                                       |
+| `user/doctor.json`                            | 診断結果                                       |
 
 生成ボタン押下時の入力を保存し、リロード時に復元します。生成後に編集した未送信の内容は次の生成まで保存されません。
-
 
 本WebUIで生成したMETA付きMP4をWebUIへドロップするか、参照欄からファイル選択すると、プロンプトと生成設定を復元します。起動設定は設定タブの編集内容に読み込み、現在のエンジンと異なる場合は保存・再起動して反映します。参照素材の本体はMP4へ格納しないため、不足分は元の素材を追加してください。METAのない動画は通常の参照メディアとして追加します。METAはこのWebUI専用のMP4拡張情報です。
 
 成果物の保存先をフルパスで指定すると、ランチャーが直接保存します。同名ファイルは連番にし、自動保存は初期状態でONです。保存先が空欄の場合はブラウザによるフォルダ選択を使います。tela上の動画は一時データなので、再起動や期限切れ前に必要な動画を保存してください。
-
 
 ## ライセンス
 

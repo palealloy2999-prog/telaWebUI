@@ -8,3 +8,9 @@ tela/
 /user/
 /launcher.config.json
 /presets/
+/Models/**
+!/Models/DiffusionModels/
+!/Models/TextEncoder/
+!/Models/VAE/
+!/Models/LoRA/
+!/Models/*/.gitkeep
