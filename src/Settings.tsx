@@ -345,7 +345,6 @@ export function Settings({
             削除
           </button>
         </div>
-        {duplicating && <p className="hint">複製先の名前を入力して保存してください。</p>}
         <label>
           チェックポイント
           <select
