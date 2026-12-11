@@ -119,6 +119,7 @@ export default function App() {
     setPresets(p);
   }, []);
   useEffect(() => {
+    if (!useForm.getState().prompt.trim()) setPrompt(template);
     refresh().catch((e) => setInitError(errorMessage(e)));
     initializeUserState(api, readState)
       .then((value) => {
@@ -145,7 +146,7 @@ export default function App() {
         if (saved) {
           try {
             const restoredRefs = restoreGenerationRefs(saved) as RefItem[];
-            setPrompt(saved.prompt);
+            setPrompt(saved.prompt.trim() ? saved.prompt : template);
             setParams(saved.params);
             useRefs.getState().set(restoredRefs);
             restoredInput.current = true;
@@ -938,10 +939,7 @@ export default function App() {
               </div>
               <div className="toolbar">
                 <button
-                  onClick={() => {
-                    if (!prompt || confirm('6節テンプレートで現在のプロンプトを置き換えますか？'))
-                      setPrompt(template);
-                  }}
+                    onClick={() => setPrompt(prompt ? `${prompt}\n\n${template}` : template)}
                 >
                   6節テンプレート
                 </button>
