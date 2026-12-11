@@ -176,7 +176,6 @@ summary {
 }
 
 .topbar {
-  min-height: 112px;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
@@ -232,7 +231,7 @@ summary {
 
 main {
   max-width: 1800px;
-  padding: 20px 36px 120px;
+  padding: 18px 16px 310px;
   margin: auto;
 }
 
@@ -924,10 +923,6 @@ nav button.selected {
 }
 
 @media (width <= 700px) {
-  main {
-    padding: 20px 14px 170px;
-  }
-
   .topbar {
     padding: 16px;
     gap: 16px;
