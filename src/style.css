@@ -573,8 +573,31 @@ nav button.selected {
 
 .job-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
-  gap: 17px;
+  grid-template-columns: repeat(5, minmax(200px, 1fr));
+  align-items: start;
+  gap: 12px;
+  overflow-x: auto;
+}
+
+.history .job-card {
+  min-width: 0;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+
+.history .job-card .section-title {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.history .job-card video {
+  aspect-ratio: 16 / 9;
+  max-height: 180px;
+  object-fit: contain;
+}
+
+.history .job-card .toolbar {
+  gap: 6px;
 }
 
 .current-job-list {
@@ -969,9 +992,5 @@ nav button.selected {
   .history > .section-title {
     align-items: flex-start;
     flex-direction: column;
-  }
-
-  .job-grid {
-    grid-template-columns: 1fr;
   }
 }

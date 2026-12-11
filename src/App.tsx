@@ -538,7 +538,7 @@ export default function App() {
       : undefined);
   const activeJobs = jobs.filter(active).reverse();
   const currentJobs = activeJobs.length ? activeJobs : jobs.slice(0, 1);
-  const historyJobs = jobs.filter((job) => !active(job));
+  const historyJobs = jobs.filter((job) => !active(job)).slice(0, 5);
   const renderJob = (job: JobRecord) => {
     const wallMs = job.result?.tela?.wall_ms;
     let elapsed =
