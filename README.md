@@ -2,6 +2,9 @@
 
 MiniMax-H3 / Ref2VA向けのローカルWebUIとWindows用ランチャーです。[tela](https://github.com/sfumato-ai/tela)を別プロセスで起動し、参照メディア・プロンプト・生成設定・キュー・履歴を操作できます。既存のモデルフォルダを参照して使います。
 
+<img width="974" height="779" alt="image" src="https://github.com/user-attachments/assets/95dc0930-7ff2-475c-9c09-213d23da0c4f" />
+
+
 ## 動作環境
 
 - Windows x64、NVIDIA GPU、利用するtelaビルドに対応したドライバー
