@@ -668,12 +668,14 @@ export default function App() {
           <nav aria-label="画面切替">
             <button
               className={tab === 'generate' ? 'selected' : ''}
+              aria-current={tab === 'generate' ? 'page' : undefined}
               onClick={() => setTab('generate')}
             >
               生成
             </button>
             <button
               className={tab === 'settings' ? 'selected' : ''}
+              aria-current={tab === 'settings' ? 'page' : undefined}
               onClick={() => setTab('settings')}
             >
               設定 {dirty && <span className="badge">未保存</span>}

@@ -268,24 +268,33 @@ main {
 
 nav {
   display: flex;
-  gap: 3px;
-  border: 1px solid var(--line);
-  background: #101813;
-  padding: 4px;
-  border-radius: 9px;
+  align-items: flex-end;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
 }
 
 nav button {
-  border: 0;
+  margin-bottom: -1px;
+  border: 1px solid transparent;
+  border-bottom-color: var(--line);
+  border-radius: 8px 8px 0 0;
   background: transparent;
-  padding: 12px 28px;
+  padding: 10px 24px;
   font-size: 13px;
   color: var(--soft);
 }
 
+nav button:hover {
+  background: #1d2b22;
+  color: var(--text);
+}
+
 nav button.selected {
-  background: #2b3a30;
-  color: #d8eee1;
+  border-color: var(--line);
+  border-bottom-color: var(--panel);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: inset 0 2px 0 var(--accent);
 }
 
 .workspace {
