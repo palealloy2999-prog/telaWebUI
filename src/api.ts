@@ -27,6 +27,7 @@ export async function request<T>(url: string, method = 'GET', data?: unknown): P
 }
 const referenceUploads = new WeakMap<Blob, Promise<string>>();
 let historyWrites: Promise<unknown> = Promise.resolve();
+let preferenceWrites: Promise<unknown> = Promise.resolve();
 async function uploadReference(file: Blob) {
   let upload = referenceUploads.get(file);
   if (!upload) {
@@ -57,8 +58,10 @@ export const api = {
       .then(() => request('/launcher/history', 'PUT', history));
     return historyWrites;
   },
-  savePreferences: (preferences: { autoSave: boolean }) =>
-    request('/launcher/preferences', 'PUT', preferences),
+  savePreferences: (preferences: { autoSave: boolean; embedMetadata?: boolean }) => {
+    preferenceWrites = preferenceWrites.catch(() => undefined).then(() => request('/launcher/preferences', 'PUT', preferences));
+    return preferenceWrites;
+  },
   saveGeneration: async (snapshot: SavedGeneration) => {
     const refs = await Promise.all(
       snapshot.refs.map(async ({ file, ...meta }) => ({
@@ -78,8 +81,8 @@ export const api = {
     );
     return { ...snapshot, refs };
   },
-  saveOutput: (job: JobRecord) =>
-    request<{ savedPath: string; metadataPath: string }>('/launcher/save-output', 'POST', { job }),
+  saveOutput: (job: JobRecord, embedMetadata: boolean) =>
+    request<{ savedPath: string }>('/launcher/save-output', 'POST', { job, embedMetadata }),
   health: () => request<Health>('/tela/health'),
   defaults: (model: string) =>
     request<GenerationDefaults>(`/launcher/defaults?model=${encodeURIComponent(model)}`),

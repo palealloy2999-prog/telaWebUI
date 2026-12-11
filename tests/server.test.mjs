@@ -6,6 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { once } from 'node:events';
 import { createLauncher } from '../launcher/server.mjs';
+import { mp4, metadataJob } from './fixtures/mp4.mjs';
+import { readMetadata } from '../shared/mp4-metadata.mjs';
 
 test('launcher streams SSE, forwards large bodies/ranges and protects local management routes', async (t) => {
   const mock = http.createServer(async (req, res) => {
@@ -20,6 +22,9 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
     } else if (req.url === '/v1/videos/job/content') {
       res.writeHead(206, { 'Content-Range': 'bytes 0-2/8' });
       res.end(req.headers.range);
+    } else if (req.url === '/v1/videos/meta_job/content') {
+      res.writeHead(200, { 'Content-Type': 'video/mp4' });
+      res.end(Buffer.from(await mp4().arrayBuffer()));
     } else if (req.url === '/v1/videos/save_job/content') {
       res.writeHead(200, { 'Content-Type': 'video/mp4' });
       res.end('mock mp4');
@@ -167,6 +172,14 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
   const saved = await savedResponse.json();
   assert.equal(path.dirname(saved.savedPath), await fs.realpath(saveDirectory));
   assert.equal(await fs.readFile(saved.savedPath, 'utf8'), 'mock mp4');
+  const metaResponse = await fetch(base + '/launcher/save-output', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({embedMetadata: true, job: {...metadataJob, telaJobId: 'meta_job', status: 'completed', createdAt: Date.now()}}),
+  });
+  assert.equal(metaResponse.status, 200);
+  const metaSaved = await metaResponse.json();
+  assert.equal((await readMetadata(new Blob([await fs.readFile(metaSaved.savedPath)]))).prompt, metadataJob.prompt);
+  assert.equal((await fs.readdir(saveDirectory)).some(name => name.endsWith('.json')), false);
   assert.equal(
     JSON.parse(await fs.readFile(path.join(root, 'user', 'launcher.config.json'), 'utf8'))
       .saveDirectory,

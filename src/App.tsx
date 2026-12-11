@@ -29,6 +29,7 @@ import type {
   Model,
   Preset,
   RefItem,
+  ImportedMetadata,
   TelaVideo,
 } from './types';
 
@@ -43,6 +44,7 @@ const template = [
   .map((s) => `${s}:\n\n`)
   .join('\n');
 const active = (j: JobRecord) => ['submitting', 'queued', 'in_progress'].includes(j.status);
+const engineKey = (preset?: Preset | null) => JSON.stringify(['checkpoint', 'quant', 'loras', 'textEncoder', 'platoKey', 'spark', 'extraFlags'].map(key => preset?.[key as keyof Preset]));
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const statusNames = {
   submitting: '送信中',
@@ -67,7 +69,9 @@ export default function App() {
     [missing, setMissing] = useState<JobRecord['refs']>([]);
   const [directory, setDirectory] = useState<SaveDirectory>(),
     [autoSave, setAutoSave] = useState(true),
+    [embedMetadata, setEmbedMetadata] = useState(true),
     [saving, setSaving] = useState<string>();
+  const [importedPreset, setImportedPreset] = useState<Preset>();
   const [initError, setInitError] = useState('');
   const [inputLoaded, setInputLoaded] = useState(false);
   const [clock, setClock] = useState(Date.now());
@@ -131,6 +135,7 @@ export default function App() {
         );
         setDirectory(dir);
         setAutoSave(auto ?? true);
+        setEmbedMetadata(value.embed);
         if (saved) {
           try {
             const restoredRefs = restoreGenerationRefs(saved) as RefItem[];
@@ -207,8 +212,18 @@ export default function App() {
     }
   }, [status, presets, inputLoaded, setParams]);
   const monitors = useRef(new Map<string, () => void>());
-  const saveContext = useRef({ directory, autoSave, saveDirectory: config?.saveDirectory });
-  saveContext.current = { directory, autoSave, saveDirectory: config?.saveDirectory };
+  const saveContext = useRef({
+    directory,
+    autoSave,
+    embedMetadata,
+    saveDirectory: config?.saveDirectory,
+  });
+  saveContext.current = {
+    directory,
+    autoSave,
+    embedMetadata,
+    saveDirectory: config?.saveDirectory,
+  };
   const save = useCallback(
     async (job: JobRecord, interactive = true) => {
       if (!job.telaJobId) return;
@@ -216,7 +231,7 @@ export default function App() {
       try {
         let savedPath: string;
         if (saveContext.current.saveDirectory) {
-          savedPath = (await api.saveOutput(job)).savedPath;
+          savedPath = (await api.saveOutput(job, saveContext.current.embedMetadata)).savedPath;
         } else {
           let dir = saveContext.current.directory;
           if (!dir && interactive) {
@@ -227,7 +242,13 @@ export default function App() {
             throw new Error(
               '設定画面で保存先のフルパスを指定するか、保存先フォルダを選択してください',
             );
-          savedPath = await saveJob(job, api.content(job.telaJobId), dir, interactive);
+          savedPath = await saveJob(
+            job,
+            api.content(job.telaJobId),
+            dir,
+            interactive,
+            saveContext.current.embedMetadata,
+          );
         }
         useJobs.getState().update(job.localId, { savedPath });
         notify(`保存しました: ${savedPath}`);
@@ -331,6 +352,7 @@ export default function App() {
     setSwitching(true);
     try {
       setStatus(await api.restart(preset, hasJobs));
+      setImportedPreset(undefined);
       notify('telaの準備が完了しました');
     } finally {
       setSwitching(false);
@@ -361,8 +383,52 @@ export default function App() {
     }
     return matched;
   }
+  function importMetadata(metadata: ImportedMetadata) {
+    setPrompt(metadata.prompt);
+    setParams({ ...initialParams(), ...metadata.params, seedMode: 'fix' });
+    restoredInput.current = true;
+    const matches = matchRefs(metadata.refs, useRefs.getState().items) as (RefItem | null)[];
+    const absent = metadata.refs.filter((ref, i) => ref.enabled && !matches[i]);
+    setMissing(absent);
+    const found = matches.filter((ref): ref is RefItem => !!ref);
+    const ids = new Set(found.map((ref) => ref.id));
+    useRefs.getState().set([
+      ...found,
+      ...useRefs
+        .getState()
+        .items.filter((ref) => !ids.has(ref.id))
+        .map((ref) => ({ ...ref, enabled: false })),
+    ]);
+    setImportedPreset(metadata.preset ? {...metadata.preset, defaults: {...metadata.params, seedMode: 'fix'}} : undefined);
+    setTab('generate');
+    notify(
+      `METAからプロンプト・設定を復元しました。${absent.length ? '不足する参照素材を追加してください。' : ''}${metadata.preset ? 'モデル・LoRAの起動設定は設定タブに復元しました。' : ''}`,
+    );
+  }
+  function metadataCheckbox() {
+    return (
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={embedMetadata}
+          onChange={(event) => {
+            setEmbedMetadata(event.target.checked);
+            api
+              .savePreferences({ autoSave, embedMetadata: event.target.checked })
+              .catch((error) => notify(errorMessage(error)));
+          }}
+        />
+        META情報を埋め込む
+      </label>
+    );
+  }
   async function submit(job?: JobRecord) {
     if (sending || !inputLoaded) return;
+    if (!job && importedPreset && engineKey(importedPreset) !== engineKey(status?.preset)) {
+      setTab('settings');
+      notify('METAのモデル・LoRA設定を保存して、telaを再起動してください。');
+      return;
+    }
     let inputRefs = refs,
       inputParams = params,
       inputPrompt = prompt;
@@ -544,9 +610,12 @@ export default function App() {
             同じ条件で再実行
           </button>
           {job.status === 'completed' && (
-            <button disabled={saving === job.localId} onClick={() => void save(job)}>
-              {saving === job.localId ? '保存中…' : '保存'}
-            </button>
+            <>
+              <button disabled={saving === job.localId} onClick={() => void save(job)}>
+                {saving === job.localId ? '保存中…' : '保存'}
+              </button>
+              {metadataCheckbox()}
+            </>
           )}
           {active(job) && job.telaJobId && (
             <button
@@ -858,7 +927,7 @@ export default function App() {
                 </select>
               </div>
             </aside>
-            <References notify={notify} />
+            <References notify={notify} onMetadata={importMetadata} />
             <section className="panel prompt-panel">
               <div className="section-title">
                 <h2>シーンプロンプト</h2>
@@ -985,12 +1054,13 @@ export default function App() {
                     onChange={(e) => {
                       setAutoSave(e.target.checked);
                       api
-                        .savePreferences({ autoSave: e.target.checked })
+                        .savePreferences({ autoSave: e.target.checked, embedMetadata })
                         .catch((e) => notify(errorMessage(e)));
                     }}
                   />
                   自動保存
                 </label>
+                {metadataCheckbox()}
               </div>
             </div>
             {!loaded ? (
@@ -1016,6 +1086,7 @@ export default function App() {
               onRestart={restart}
               notify={notify}
               dirtyChange={setDirty}
+              importedPreset={importedPreset}
             />
           </div>
         )}

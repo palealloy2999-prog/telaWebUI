@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { saveJob } from '../src/storage.ts';
+import { readMetadata } from '../shared/mp4-metadata.mjs';
+import { mp4, metadataJob } from './fixtures/mp4.mjs';
 
-test('artifact save writes matching MP4 and JSON and requires directory permission', async () => {
+test('browser export writes only MP4 and respects META choice and directory permission', async () => {
   const written = new Map();
   const job = {
     localId: 'local',
@@ -32,12 +34,21 @@ test('artifact save writes matching MP4 and JSON and requires directory permissi
   const result = await saveJob(job, 'data:video/mp4,example', dir, false);
   assert.equal(result, 'exports/20261211_123456_0_01234567.mp4');
   assert.equal(await written.get('20261211_123456_0_01234567.mp4').text(), 'example');
-  assert.equal(JSON.parse(written.get('20261211_123456_0_01234567.json')).version, '0.5.19');
-  assert.equal(
-    JSON.parse(written.get('20261211_123456_0_01234567.json')).savedPath,
-    '20261211_123456_0_01234567.mp4',
-  );
-  assert.ok(!written.get('20261211_123456_0_01234567.json').includes('private-user'));
+  assert.equal(written.size, 1);
+  const url = URL.createObjectURL(mp4());
+  try {
+    await saveJob({ ...job, ...metadataJob }, url, dir, false, true);
+    assert.equal(
+      (await readMetadata(written.get('20261211_123456_42_01234567.mp4'))).prompt,
+      metadataJob.prompt,
+    );
+    assert.equal(
+      [...written.keys()].some((name) => name.endsWith('.json')),
+      false,
+    );
+  } finally {
+    URL.revokeObjectURL(url);
+  }
   let prompted = false;
   await assert.rejects(
     saveJob(

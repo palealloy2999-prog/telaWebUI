@@ -6,6 +6,8 @@ import os from 'node:os';
 import { saveOutput } from '../launcher/save-output.mjs';
 import { artifactStem } from '../shared/artifacts.mjs';
 import { validateConfig } from '../launcher/core.mjs';
+import { readMetadata } from '../shared/mp4-metadata.mjs';
+import { mp4, metadataJob } from './fixtures/mp4.mjs';
 
 const job = {
   localId: 'local',
@@ -23,7 +25,7 @@ async function temporary(t) {
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   return root;
 }
-test('server export writes MP4 and metadata to the configured absolute directory without overwriting', async (t) => {
+test('server export writes only MP4 without META when unchecked and does not overwrite', async (t) => {
   const root = await temporary(t),
     directory = path.join(root, 'exports');
   const saved = await saveOutput(
@@ -33,27 +35,33 @@ test('server export writes MP4 and metadata to the configured absolute directory
   );
   assert.ok(path.isAbsolute(saved.savedPath));
   assert.equal(await fs.readFile(saved.savedPath, 'utf8'), 'mp4 bytes');
-  const metadata = JSON.parse(await fs.readFile(saved.metadataPath, 'utf8'));
-  assert.equal(metadata.prompt, job.prompt);
-  assert.equal(metadata.savedPath, path.basename(saved.savedPath));
-  assert.ok(!JSON.stringify(metadata).includes(root));
+  assert.equal(saved.metadataPath, undefined);
+  assert.equal((await fs.readdir(directory)).length, 1);
   const second = await saveOutput(directory, job, download);
   assert.notEqual(second.savedPath, saved.savedPath);
   assert.match(second.savedPath, /_1\.mp4$/);
-  assert.equal(
-    JSON.parse(await fs.readFile(second.metadataPath, 'utf8')).savedPath,
-    path.basename(second.savedPath),
-  );
   assert.equal(await fs.readFile(saved.savedPath, 'utf8'), 'mp4 bytes');
 });
-test('a metadata filename collision preserves existing data and releases the unused video reservation', async (t) => {
+test('server export embeds restorable META and leaves old sidecar JSON untouched', async (t) => {
   const root = await temporary(t);
   const existing = path.join(root, artifactStem(job) + '.json');
   await fs.writeFile(existing, 'keep');
-  const saved = await saveOutput(root, job, download);
-  assert.match(saved.savedPath, /_1\.mp4$/);
+  const saved = await saveOutput(
+    root,
+    { ...job, ...metadataJob },
+    async () => new Response(mp4(), { headers: { 'Content-Type': 'video/mp4' } }),
+    true,
+  );
+  assert.equal(path.basename(saved.savedPath), artifactStem({ ...job, ...metadataJob }) + '.mp4');
+  assert.equal(
+    (await readMetadata(new Blob([await fs.readFile(saved.savedPath)]))).prompt,
+    metadataJob.prompt,
+  );
   assert.equal(await fs.readFile(existing, 'utf8'), 'keep');
-  await assert.rejects(fs.access(path.join(root, artifactStem(job) + '.mp4')));
+  assert.deepEqual(
+    (await fs.readdir(root)).sort(),
+    [path.basename(existing), path.basename(saved.savedPath)].sort(),
+  );
 });
 test('invalid paths and job IDs cannot redirect the save operation', async (t) => {
   const root = await temporary(t);

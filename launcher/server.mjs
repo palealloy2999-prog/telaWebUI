@@ -394,16 +394,25 @@ export async function createLauncher(
       if (route === '/launcher/preferences' && method === 'PUT') {
         const value = await body(req);
         if (typeof value?.autoSave !== 'boolean') throw new Error('設定の形式が不正です');
-        await atomicJson(path.join(userDir, 'preferences.json'), { autoSave: value.autoSave });
+        if (value.embedMetadata !== undefined && typeof value.embedMetadata !== 'boolean')
+          throw new Error('META設定の形式が不正です');
+        await atomicJson(path.join(userDir, 'preferences.json'), {
+          autoSave: value.autoSave,
+          embedMetadata: value.embedMetadata ?? true,
+        });
         return json(res, 200, { ok: true });
       }
       if (route === '/launcher/save-output' && method === 'POST') {
-        const { job } = await body(req);
-        const saved = await saveOutput(config.saveDirectory, job, (id) =>
-          fetch(
-            `http://127.0.0.1:${activeConfig.telaPort}/v1/videos/${encodeURIComponent(id)}/content`,
-            { signal: AbortSignal.timeout(60000) },
-          ),
+        const { job, embedMetadata } = await body(req);
+        const saved = await saveOutput(
+          config.saveDirectory,
+          job,
+          (id) =>
+            fetch(
+              `http://127.0.0.1:${activeConfig.telaPort}/v1/videos/${encodeURIComponent(id)}/content`,
+              { signal: AbortSignal.timeout(60000) },
+            ),
+          embedMetadata === true,
         );
         return json(res, 200, saved);
       }

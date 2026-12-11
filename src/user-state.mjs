@@ -8,13 +8,15 @@ export async function initializeUserState(service, readLegacy) {
   ]);
   const records = state.history ?? oldHistory ?? [];
   const auto = state.preferences?.autoSave ?? oldAutoSave ?? true;
+  const embed = state.preferences?.embedMetadata ?? true;
   if (state.history === null) await service.saveHistory(records);
-  if (state.preferences === null) await service.savePreferences({ autoSave: auto });
+  if (state.preferences === null)
+    await service.savePreferences({ autoSave: auto, embedMetadata: embed });
   let saved;
   if (state.generation) saved = await service.loadGeneration(state.generation);
   else if (oldGeneration) {
     await service.saveGeneration(oldGeneration);
     saved = oldGeneration;
   }
-  return { records, auto, saved, dir: directory };
+  return { records, auto, embed, saved, dir: directory };
 }

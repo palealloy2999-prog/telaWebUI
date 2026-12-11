@@ -13,6 +13,7 @@ export function Settings({
   onRestart,
   notify,
   dirtyChange,
+  importedPreset,
 }: {
   config: Config;
   presets: Preset[];
@@ -21,6 +22,7 @@ export function Settings({
   onRestart: (p: Preset) => Promise<void>;
   notify: (s: string) => void;
   dirtyChange: (b: boolean) => void;
+  importedPreset?: Preset;
 }) {
   const [draft, setDraft] = useState(config),
     [preset, setPreset] = useState<Preset>(
@@ -86,6 +88,9 @@ export function Settings({
     setDefaults(json(p.defaults));
     setPreview('');
   }
+  useEffect(() => {
+    if (importedPreset) select(importedPreset);
+  }, [importedPreset]);
   function parsed() {
     const values = { ...parseDefaults(), ...formDefaults(parseDefaults()) };
     if (

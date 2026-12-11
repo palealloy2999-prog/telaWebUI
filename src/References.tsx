@@ -1,7 +1,8 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
+import { readMetadata } from '../shared/mp4-metadata.mjs';
 import { numbered } from './request.mjs';
 import { useForm, useRefs } from './store';
-import type { RefItem, RefKind } from './types';
+import type { RefItem, RefKind, ImportedMetadata } from './types';
 
 const infer = (file: File): RefKind | undefined => {
   if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|bmp)$/i.test(file.name))
@@ -10,7 +11,13 @@ const infer = (file: File): RefKind | undefined => {
   if (file.type.startsWith('audio/') || /\.(wav|mp3|flac|ogg|m4a)$/i.test(file.name))
     return 'audio';
 };
-export function References({ notify }: { notify: (s: string) => void }) {
+export function References({
+  notify,
+  onMetadata,
+}: {
+  notify: (s: string) => void;
+  onMetadata: (metadata: ImportedMetadata) => void;
+}) {
   const { items, set } = useRefs(),
     { params, setParams } = useForm();
   const dragging = useRef<string | null>(null);
@@ -20,9 +27,22 @@ export function References({ notify }: { notify: (s: string) => void }) {
     if (item) URL.revokeObjectURL(item.thumbUrl);
     set(items.filter((r) => r.id !== id));
   }
-  function add(files: FileList | File[]) {
+  async function add(files: FileList | File[]) {
     const added: RefItem[] = [];
+    const imported: ImportedMetadata[] = [];
     for (const file of Array.from(files)) {
+      if (file.type === 'video/mp4' || /\.mp4$/i.test(file.name)) {
+        try {
+          const metadata = await readMetadata(file);
+          if (metadata) {
+            imported.push(metadata as unknown as ImportedMetadata);
+            continue;
+          }
+        } catch (error) {
+          notify(`META読込失敗（${file.name}）: ${(error as Error).message}`);
+          continue;
+        }
+      }
       const kind = infer(file);
       if (!kind) {
         notify(`未対応の形式: ${file.name}`);
@@ -63,7 +83,24 @@ export function References({ notify }: { notify: (s: string) => void }) {
       media.src = ref.thumbUrl;
     }
     set([...useRefs.getState().items, ...added]);
+    imported.forEach(onMetadata);
   }
+  useEffect(() => {
+    const over = (event: DragEvent) => {
+      if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
+    };
+    const drop = (event: DragEvent) => {
+      if (!event.dataTransfer?.files.length) return;
+      event.preventDefault();
+      void add(event.dataTransfer.files);
+    };
+    window.addEventListener('dragover', over);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('drop', drop);
+    };
+  });
   return (
     <aside className="panel references">
       <div className="section-title">
@@ -75,12 +112,13 @@ export function References({ notify }: { notify: (s: string) => void }) {
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
-          if (e.dataTransfer.files.length) add(e.dataTransfer.files);
+          e.stopPropagation();
+          if (e.dataTransfer.files.length) void add(e.dataTransfer.files);
         }}
       >
         <span className="drop-symbol">＋</span>
         <strong>ここへドロップ</strong>
-        <small>画像・動画・音声</small>
+        <small>画像・動画・音声 / META付きMP4で設定を復元</small>
         <button onClick={() => input.current?.click()}>ファイルを選択</button>
         <input
           ref={input}
@@ -89,7 +127,7 @@ export function References({ notify }: { notify: (s: string) => void }) {
           accept="image/*,video/*,audio/*"
           hidden
           onChange={(e) => {
-            if (e.target.files) add(e.target.files);
+            if (e.target.files) void add(e.target.files);
             e.target.value = '';
           }}
         />

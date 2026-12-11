@@ -49,6 +49,12 @@ export interface SavedGeneration {
   params: GenerateParams;
   refs: (Omit<RefItem, 'file' | 'thumbUrl'> & { file: Blob; lastModified: number; type: string })[];
 }
+export interface ImportedMetadata {
+  prompt: string;
+  params: GenerateParams;
+  refs: RefMeta[];
+  preset?: Preset;
+}
 export interface StoredGeneration extends Omit<SavedGeneration, 'refs'> {
   refs: (Omit<SavedGeneration['refs'][number], 'file'> & {
     storageKey: string;
@@ -58,7 +64,7 @@ export interface StoredGeneration extends Omit<SavedGeneration, 'refs'> {
 export interface UserState {
   generation: StoredGeneration | null;
   history: JobRecord[] | null;
-  preferences: { autoSave: boolean } | null;
+  preferences: { autoSave: boolean; embedMetadata?: boolean } | null;
 }
 export interface Preset {
   name: string;

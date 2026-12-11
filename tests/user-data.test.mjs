@@ -110,7 +110,7 @@ test('browser migration imports only missing state and preserves explicit empty 
   calls.length = 0;
   service.userState = async () => ({
     history: [],
-    preferences: { autoSave: false },
+    preferences: { autoSave: false, embedMetadata: false },
     generation: { prompt: 'disk prompt' },
   });
   const selected = await initializeUserState(service, async (key) => {
@@ -118,6 +118,7 @@ test('browser migration imports only missing state and preserves explicit empty 
     return legacy[key];
   });
   assert.deepEqual(selected.records, []);
+  assert.equal(selected.embed, false);
   assert.equal(selected.saved.prompt, 'disk prompt');
   assert.equal(calls.length, 0);
 });

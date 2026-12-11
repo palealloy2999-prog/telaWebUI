@@ -1,5 +1,6 @@
 import type { JobRecord } from './types';
 import { artifactStem } from '../shared/artifacts.mjs';
+import { embedMetadata } from '../shared/mp4-metadata.mjs';
 const db = () =>
   new Promise<IDBDatabase>((resolve, reject) => {
     const open = indexedDB.open('tela-local-studio', 1);
@@ -61,6 +62,7 @@ export async function saveJob(
   url: string,
   directory: SaveDirectory,
   interactive: boolean,
+  embed = false,
 ) {
   const permission = await directory.queryPermission({ mode: 'readwrite' });
   if (
@@ -70,12 +72,10 @@ export async function saveJob(
     throw new Error('保存先の書き込み許可が必要です。「保存」から再許可してください');
   const response = await fetch(url);
   if (!response.ok) throw new Error('成果物がサーバにありません（再起動・期限切れの可能性）');
-  const blob = await response.blob();
+  const original = await response.blob();
+  const blob = embed ? await embedMetadata(original, job) : original;
   const stem = artifactStem(job);
-  for (const [extension, data] of [
-    ['mp4', blob],
-    ['json', JSON.stringify({ ...job, savedPath: `${stem}.mp4` }, null, 2)],
-  ] as const) {
+  for (const [extension, data] of [['mp4', blob]] as const) {
     const handle = await directory.getFileHandle(`${stem}.${extension}`, { create: true });
     const writer = await handle.createWritable();
     await writer.write(data);
