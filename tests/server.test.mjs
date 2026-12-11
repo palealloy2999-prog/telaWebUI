@@ -173,13 +173,23 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
   assert.equal(path.dirname(saved.savedPath), await fs.realpath(saveDirectory));
   assert.equal(await fs.readFile(saved.savedPath, 'utf8'), 'mock mp4');
   const metaResponse = await fetch(base + '/launcher/save-output', {
-    method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({embedMetadata: true, job: {...metadataJob, telaJobId: 'meta_job', status: 'completed', createdAt: Date.now()}}),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      embedMetadata: true,
+      job: { ...metadataJob, telaJobId: 'meta_job', status: 'completed', createdAt: Date.now() },
+    }),
   });
   assert.equal(metaResponse.status, 200);
   const metaSaved = await metaResponse.json();
-  assert.equal((await readMetadata(new Blob([await fs.readFile(metaSaved.savedPath)]))).prompt, metadataJob.prompt);
-  assert.equal((await fs.readdir(saveDirectory)).some(name => name.endsWith('.json')), false);
+  assert.equal(
+    (await readMetadata(new Blob([await fs.readFile(metaSaved.savedPath)]))).prompt,
+    metadataJob.prompt,
+  );
+  assert.equal(
+    (await fs.readdir(saveDirectory)).some((name) => name.endsWith('.json')),
+    false,
+  );
   assert.equal(
     JSON.parse(await fs.readFile(path.join(root, 'user', 'launcher.config.json'), 'utf8'))
       .saveDirectory,

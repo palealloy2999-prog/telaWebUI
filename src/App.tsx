@@ -44,7 +44,12 @@ const template = [
   .map((s) => `${s}:\n\n`)
   .join('\n');
 const active = (j: JobRecord) => ['submitting', 'queued', 'in_progress'].includes(j.status);
-const engineKey = (preset?: Preset | null) => JSON.stringify(['checkpoint', 'quant', 'loras', 'textEncoder', 'platoKey', 'spark', 'extraFlags'].map(key => preset?.[key as keyof Preset]));
+const engineKey = (preset?: Preset | null) =>
+  JSON.stringify(
+    ['checkpoint', 'quant', 'loras', 'textEncoder', 'platoKey', 'spark', 'extraFlags'].map(
+      (key) => preset?.[key as keyof Preset],
+    ),
+  );
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const statusNames = {
   submitting: '送信中',
@@ -399,7 +404,11 @@ export default function App() {
         .items.filter((ref) => !ids.has(ref.id))
         .map((ref) => ({ ...ref, enabled: false })),
     ]);
-    setImportedPreset(metadata.preset ? {...metadata.preset, defaults: {...metadata.params, seedMode: 'fix'}} : undefined);
+    setImportedPreset(
+      metadata.preset
+        ? { ...metadata.preset, defaults: { ...metadata.params, seedMode: 'fix' } }
+        : undefined,
+    );
     setTab('generate');
     notify(
       `METAからプロンプト・設定を復元しました。${absent.length ? '不足する参照素材を追加してください。' : ''}${metadata.preset ? 'モデル・LoRAの起動設定は設定タブに復元しました。' : ''}`,

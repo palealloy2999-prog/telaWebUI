@@ -8,7 +8,12 @@ import { metadataPlan } from '../shared/mp4-metadata.mjs';
 
 async function writeAll(file, bytes, position) {
   for (let offset = 0; offset < bytes.length;) {
-    const {bytesWritten} = await file.write(bytes, offset, bytes.length - offset, position + offset);
+    const { bytesWritten } = await file.write(
+      bytes,
+      offset,
+      bytes.length - offset,
+      position + offset,
+    );
     if (!bytesWritten) throw new Error('METAの書き込みが途中で停止しました');
     offset += bytesWritten;
   }

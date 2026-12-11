@@ -59,7 +59,9 @@ export const api = {
     return historyWrites;
   },
   savePreferences: (preferences: { autoSave: boolean; embedMetadata?: boolean }) => {
-    preferenceWrites = preferenceWrites.catch(() => undefined).then(() => request('/launcher/preferences', 'PUT', preferences));
+    preferenceWrites = preferenceWrites
+      .catch(() => undefined)
+      .then(() => request('/launcher/preferences', 'PUT', preferences));
     return preferenceWrites;
   },
   saveGeneration: async (snapshot: SavedGeneration) => {
