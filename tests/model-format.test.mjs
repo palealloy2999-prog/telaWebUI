@@ -72,6 +72,27 @@ test('automatic quant follows model headers; explicit settings always take prece
   assert.ok(auto.argv.includes('dit=int8'));
   assert.ok(auto.argv.includes('text=nvfp4'));
   assert.ok(!auto.argv.some((arg) => arg.startsWith('vae-video-dec=')));
+  assert.ok(!auto.argv.includes('--video-vae'));
+  assert.ok(!auto.argv.includes('--audio-vae'));
+  await fs.mkdir(path.join(config.comfyModels, 'vae'));
+  const videoVae = path.join(config.comfyModels, 'vae', 'video.safetensors');
+  const audioVae = path.join(config.comfyModels, 'vae', 'audio.safetensors');
+  await fs.writeFile(videoVae, 'fixture VAE');
+  await fs.writeFile(audioVae, 'fixture VAE');
+  const withVae = await commandFor(config, root, {
+    ...preset,
+    videoVae: path.basename(videoVae),
+    audioVae: path.basename(audioVae),
+    quant: { 'vae-video-dec': 'int8:bf16' },
+  });
+  for (const flag of ['--video-vae', '--video-vae-decode'])
+    assert.equal(withVae.argv[withVae.argv.indexOf(flag) + 1], videoVae);
+  assert.equal(withVae.argv[withVae.argv.indexOf('--audio-vae') + 1], audioVae);
+  assert.ok(withVae.argv.includes('vae-video-dec=int8:bf16'));
+  await assert.rejects(
+    commandFor(config, root, { ...preset, audioVae: 'missing.safetensors' }),
+    /モデルが見つかりません/,
+  );
   // Even a deliberately incompatible manual selection is retained, without inspecting file format.
   await fs.writeFile(text, 'not a safetensors header');
   const manual = await commandFor(config, root, {

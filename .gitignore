@@ -9,8 +9,9 @@ tela/
 /launcher.config.json
 /presets/
 /Models/**
-!/Models/DiffusionModels/
-!/Models/TextEncoder/
-!/Models/VAE/
-!/Models/LoRA/
+!/Models/diffusion_models/
+!/Models/text_encoders/
+!/Models/vae/
+!/Models/loras/
+!/Models/plato_keys/
 !/Models/*/.gitkeep

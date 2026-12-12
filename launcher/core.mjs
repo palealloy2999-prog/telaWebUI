@@ -43,6 +43,8 @@ export function validatePreset(p) {
   presetName(p.name);
   bare(p.checkpoint, true);
   bare(p.textEncoder ?? '');
+  bare(p.videoVae ?? '');
+  bare(p.audioVae ?? '');
   bare(p.platoKey ?? '');
   if (typeof p.label !== 'string' || typeof p.spark !== 'boolean')
     throw new Error('label / spark が不正');
@@ -70,6 +72,12 @@ export function validatePreset(p) {
     /^(?:--?)?(?:listen|host|port|models|checkpoint|lora|text-encoder|plato-key|api-key|cors-origin)(?:=|$)/i;
   if (p.extraFlags.some((v) => blocked.test(v)))
     throw new Error('extraFlagsでlisten/モデル/認証設定は上書きできません');
+  if (
+    (p.videoVae &&
+      p.extraFlags.some((value) => /^(?:--?)?video-vae(?:-decode)?(?:=|$)/i.test(value))) ||
+    (p.audioVae && p.extraFlags.some((value) => /^(?:--?)?audio-vae(?:=|$)/i.test(value)))
+  )
+    throw new Error('VAEは選択欄とextraFlagsのどちらか一方で指定してください');
   if (!p.defaults || typeof p.defaults !== 'object' || Array.isArray(p.defaults))
     throw new Error('defaults はオブジェクトで指定');
   return structuredClone({
@@ -191,10 +199,15 @@ export async function commandFor(config, root, raw) {
     ? await resolveAsset(config, root, 'text_encoders', p.textEncoder)
     : '';
   const argv = ['serve', '--listen', `127.0.0.1:${config.telaPort}`, '--checkpoint', checkpoint];
+  if (p.videoVae) {
+    const videoVae = await resolveAsset(config, root, 'vae', p.videoVae);
+    argv.push('--video-vae', videoVae, '--video-vae-decode', videoVae);
+  }
+  if (p.audioVae) argv.push('--audio-vae', await resolveAsset(config, root, 'vae', p.audioVae));
   for (const [part, requested] of Object.entries(p.quant)) {
     let quant = requested;
     if (requested === 'auto') {
-      // The decoder has no model selector here; omit its flag to use tela's codec default.
+      // Omit the precision flag for auto to use tela's decoder precision default.
       if (part === 'vae-video-dec') continue;
       if (part === 'text' && !textEncoder) {
         argv.push('--quant', 'text=auto');

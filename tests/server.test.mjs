@@ -99,6 +99,22 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
   );
   assert.equal((await fetch(base + '/launcher/stop', { method: 'POST', body: '{}' })).status, 400);
   const config = await (await fetch(base + '/launcher/config')).json();
+  const vaePreset = { ...metadataJob.preset, name: 'vae-test' };
+  assert.equal(
+    (
+      await fetch(base + '/launcher/presets/vae-test', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(vaePreset),
+      })
+    ).status,
+    200,
+  );
+  const savedPreset = (await (await fetch(base + '/launcher/presets')).json()).find(
+    (preset) => preset.name === 'vae-test',
+  );
+  assert.equal(savedPreset.videoVae, vaePreset.videoVae);
+  assert.equal(savedPreset.audioVae, vaePreset.audioVae);
   assert.deepEqual(await (await fetch(base + '/launcher/user-state')).json(), {
     generation: null,
     history: null,

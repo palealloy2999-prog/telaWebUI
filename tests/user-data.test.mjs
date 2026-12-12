@@ -33,13 +33,8 @@ test('fresh defaults resolve local Models folders independently of the current w
   const { configFile, presetsDir } = await initializeUserData(root);
   const config = validateConfig(JSON.parse(await fs.readFile(configFile, 'utf8')), root);
   assert.equal(config.comfyModels, path.join(root, 'Models'));
-  assert.deepEqual(config.folderSources, {
-    diffusion_models: 'DiffusionModels',
-    text_encoders: 'TextEncoder',
-    vae: 'VAE',
-    loras: 'LoRA',
-  });
-  for (const folder of Object.values(config.folderSources))
+  assert.deepEqual(config.folderSources, {});
+  for (const folder of ['diffusion_models', 'text_encoders', 'vae', 'loras', 'plato_keys'])
     assert.ok((await fs.stat(path.join(config.comfyModels, folder))).isDirectory());
   assert.equal(
     validateConfig({ ...config, comfyModels: 'Models' }, root).comfyModels,
@@ -53,18 +48,18 @@ test('fresh defaults resolve local Models folders independently of the current w
   );
   const size = Buffer.alloc(8);
   size.writeBigUInt64LE(BigInt(header.length));
-  const checkpoint = path.join(config.comfyModels, 'DiffusionModels', preset.checkpoint);
+  const checkpoint = path.join(config.comfyModels, 'diffusion_models', preset.checkpoint);
   await fs.writeFile(checkpoint, Buffer.concat([size, header, Buffer.from([0])]));
   const command = await commandFor(config, root, preset);
   assert.equal(command.argv[command.argv.indexOf('--checkpoint') + 1], checkpoint);
   await prepareModelView(config, root);
   assert.equal(
     await fs.realpath(path.join(command.env.COMFYUI_MODELS, 'vae')),
-    await fs.realpath(path.join(config.comfyModels, 'VAE')),
+    await fs.realpath(path.join(config.comfyModels, 'vae')),
   );
   assert.equal(
     await fs.realpath(path.join(command.env.COMFYUI_MODELS, 'text_encoders')),
-    await fs.realpath(path.join(config.comfyModels, 'TextEncoder')),
+    await fs.realpath(path.join(config.comfyModels, 'text_encoders')),
   );
 });
 test('migration preserves model roots and private presets while moving logs/cache and keeping newer user settings', async (t) => {

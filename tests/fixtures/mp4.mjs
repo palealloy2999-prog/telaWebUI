@@ -41,6 +41,8 @@ export const metadataJob = {
     quant: { dit: 'auto' },
     loras: [{ file: 'adapter.safetensors', strength: 0.7 }],
     textEncoder: '',
+    videoVae: 'video.safetensors',
+    audioVae: 'audio.safetensors',
     platoKey: '',
     spark: true,
     extraFlags: ['--vram-budget', '12gb'],

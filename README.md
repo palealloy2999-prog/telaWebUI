@@ -64,32 +64,26 @@ npmキャッシュも `user/npm-cache/` に保存します。
 ```text
 telaWebUI/
   Models/
-    DiffusionModels/   # チェックポイント
-    TextEncoder/       # テキストエンコーダー
-    VAE/               # 動画・音声VAE
-    LoRA/              # LoRA
+    diffusion_models/  # チェックポイント
+    text_encoders/     # テキストエンコーダー
+    vae/               # 動画・音声VAE
+    loras/             # LoRA
+    plato_keys/        # Plato Key（任意）
 ```
 
-動画VAEは `minimax_h3_video_vae_int8_convrot.safetensors`、音声VAEは `minimax_h3_audio_vae_fp32.safetensors` を `Models/VAE/` に配置します。エンコード用の `minimax_h3_video_vae_fp16.safetensors` は任意で、ない場合はINT8版に含まれるエンコーダーを使用します。
+動画VAEは `minimax_h3_video_vae_int8_convrot.safetensors`、音声VAEは `minimax_h3_audio_vae_fp32.safetensors` を `Models/vae/` に配置します。エンコード用の `minimax_h3_video_vae_fp16.safetensors` は任意で、ない場合はINT8版に含まれるエンコーダーを使用します。
+
+Qwen3-VLの小型エンコーダー（2B・4B・8B）を使用する場合は、対応するPlato Keyの `.safetensors` を `Models/plato_keys/` に配置し、設定画面の `plato-key` で選択します。Qwen3-VL-32Bを使用する場合は通常不要です。
 
 1. `start-ui-only.cmd` をダブルクリックします。
 2. ブラウザで **http://127.0.0.1:5174** を開き、「設定」を選択します。
 3. 「既存モデルルート」は初期状態でWebUI直下の `Models/` を参照します。別の場所にあるモデルを使用する場合は変更してください。成果物の保存先もここで指定できます。
-4. プリセットのチェックポイント、テキストエンコーダー、必要なLoRAを選択します。付属プリセットは例なので、所有モデルに合わせて変更してください。
+4. プリセットでチェックポイント、テキストエンコーダー、映像VAE、音声VAE、必要なLoRAを選択します。映像VAEはエンコード・デコード共通で使用し、VAEを未指定にするとtela既定値を使います。付属プリセットは例なので、所有モデルに合わせて変更してください。
 5. 設定を保存し、設定画面のtela再起動操作で起動します。Readyになるまで待ちます。
 
 初回起動時に共有用テンプレートから `user/launcher.config.json` と `user/presets/` を作成します。量子化の初期値は `auto` で、手動指定を優先します。Steps・CFG・Samplerの既定値は設定画面で変更でき、Samplerの初期値は `lcm` です。
 
-「設定 → モデルフォルダの対応」の初期値です。別の配置を使用する場合は、モデルルートからの相対フォルダを指定してください。
-
-```json
-{
-  "diffusion_models": "DiffusionModels",
-  "text_encoders": "TextEncoder",
-  "vae": "VAE",
-  "loras": "LoRA"
-}
-```
+既定ではtela標準のフォルダ名をそのまま使用します。別の配置を使用する場合は「設定 → モデルフォルダの対応」に、モデルルートからの相対フォルダを指定してください。
 
 `user/model-view/` には既存モデルへのディレクトリ参照リンクを作成します。同名モデルが複数見つかった場合は起動前に選択を拒否します。
 

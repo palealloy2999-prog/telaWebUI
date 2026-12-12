@@ -22,6 +22,8 @@ test('MP4 META round trip preserves media bytes, unicode prompt, settings, model
   assert.equal(saved.prompt, metadataJob.prompt);
   assert.deepEqual(saved.params, metadataJob.params);
   assert.equal(saved.preset.loras[0].strength, 0.7);
+  assert.equal(saved.preset.videoVae, 'video.safetensors');
+  assert.equal(saved.preset.audioVae, 'audio.safetensors');
   assert.equal(saved.refs[0].name, 'reference.png');
   assert.ok(!JSON.stringify(saved).includes('private'));
   assert.equal(await readMetadata(source), null);

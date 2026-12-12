@@ -72,7 +72,7 @@ export async function initializeUserData(root) {
   let changed = false;
   if (config.comfyModels && !path.isAbsolute(config.comfyModels)) {
     if (config.comfyModels === 'Models') {
-      for (const name of ['DiffusionModels', 'TextEncoder', 'VAE', 'LoRA'])
+      for (const name of ['diffusion_models', 'text_encoders', 'vae', 'loras', 'plato_keys'])
         await fs.mkdir(path.join(root, 'Models', name), { recursive: true });
     }
     config.comfyModels = path.resolve(root, config.comfyModels);

@@ -5,6 +5,8 @@
   "quant": { "dit": "auto", "text": "auto", "vae-video-dec": "auto" },
   "loras": [],
   "textEncoder": "",
+  "videoVae": "",
+  "audioVae": "",
   "platoKey": "",
   "spark": true,
   "extraFlags": ["--vram-budget", "12gb"],

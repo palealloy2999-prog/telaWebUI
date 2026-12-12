@@ -30,6 +30,20 @@ test('preset validation rejects traversal, CLI binding overrides and invalid qua
     assert.throws(() => bare(name));
   assert.throws(() => validatePreset({ ...preset, extraFlags: ['--listen=0.0.0.0:1234'] }));
   assert.throws(() => validatePreset({ ...preset, quant: { dit: 'bad' } }));
+  assert.throws(() => validatePreset({ ...preset, videoVae: '../outside.safetensors' }));
+  assert.throws(() => validatePreset({ ...preset, audioVae: 'C:\\outside.safetensors' }));
+  assert.throws(
+    () =>
+      validatePreset({
+        ...preset,
+        videoVae: 'video.safetensors',
+        extraFlags: ['--video-vae-decode', 'other.safetensors'],
+      }),
+    /extraFlags/,
+  );
+  assert.doesNotThrow(() =>
+    validatePreset({ ...preset, extraFlags: ['--video-vae', 'legacy.safetensors'] }),
+  );
   assert.throws(() =>
     validatePreset({ ...preset, loras: [{ file: 'l.safetensors', strength: NaN }] }),
   );

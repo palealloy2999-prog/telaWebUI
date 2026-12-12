@@ -78,6 +78,8 @@ export function generationMetadata(job) {
       label: String(p.label || 'Imported META'),
       checkpoint: baseName(p.checkpoint),
       textEncoder: baseName(p.textEncoder),
+      ...(p.videoVae !== undefined ? { videoVae: baseName(p.videoVae) } : {}),
+      ...(p.audioVae !== undefined ? { audioVae: baseName(p.audioVae) } : {}),
       platoKey: baseName(p.platoKey),
       quant: Object.fromEntries(
         Object.entries(p.quant).filter(([, value]) => typeof value === 'string'),
