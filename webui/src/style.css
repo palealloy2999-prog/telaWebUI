@@ -232,6 +232,31 @@ summary {
   box-shadow: 0 0 10px #8ed9ae33;
 }
 
+.status-dot.loading {
+  background: #e6b969;
+  animation: engine-loading-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes engine-loading-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    box-shadow: 0 0 2px #e6b96933;
+  }
+
+  50% {
+    opacity: 1;
+    box-shadow: 0 0 10px 3px #e6b96966;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status-dot.loading {
+    animation: none;
+    box-shadow: 0 0 6px #e6b96966;
+  }
+}
+
 main {
   max-width: 1800px;
   padding: 18px 16px 310px;

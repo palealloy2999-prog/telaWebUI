@@ -559,6 +559,7 @@ export default function App() {
   }
   const warnings = refWarnings(prompt, refs);
   const launchError = status?.lastError || initError;
+  const engineState = status?.busy ? 'loading' : health?.ready ? 'online' : '';
   const gpuMemory =
     status?.memory?.gpu ??
     (health
@@ -718,8 +719,12 @@ export default function App() {
         </div>
         <div className="header-right">
           <div className="top-meta">
-            <span className={`status-dot ${health?.ready ? 'online' : ''}`} />
-            {health?.ready ? 'READY TO CREATE' : status?.busy ? 'LOADING ENGINE' : 'ENGINE OFFLINE'}
+            <span className={`status-dot ${engineState}`} />
+            {engineState === 'loading'
+              ? 'LOADING ENGINE'
+              : engineState === 'online'
+                ? 'READY TO CREATE'
+                : 'ENGINE OFFLINE'}
           </div>
           <div className="memory-usage" title="システム全体の使用量 / 搭載量">
             <div>
@@ -1138,8 +1143,14 @@ export default function App() {
       <footer className="engine-bar">
         <div className="engine-overview">
           <div>
-            <span className={`status-dot ${health?.ready ? 'online' : ''}`} />
-            <strong>{health?.ready ? 'Ready' : status?.busy ? 'Loading' : 'Offline'}</strong>
+            <span className={`status-dot ${engineState}`} />
+            <strong>
+              {engineState === 'loading'
+                ? 'Loading'
+                : engineState === 'online'
+                  ? 'Ready'
+                  : 'Offline'}
+            </strong>
             <span>{health?.gpu || 'tela engine'}</span>
             <span>
               Queue {jobs.filter((j) => j.status === 'queued').length} · Active{' '}
