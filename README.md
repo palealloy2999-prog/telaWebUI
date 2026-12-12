@@ -125,6 +125,6 @@ WebUIは既定で `127.0.0.1:5174`、telaは `127.0.0.1:8765` に限定して待
 
 ## ライセンス
 
-このWebUI・ランチャーは **[Apache License 2.0](LICENSE)** を適用します。
+このWebUI・ランチャーは **[MIT License](LICENSE)** を適用します。
 
 tela本体は別製品で、[上流のライセンス](https://github.com/sfumato-ai/tela/blob/v0.5.19/LICENSE)に従います。Node.js、FFmpeg、npm依存パッケージ、モデルにもそれぞれのライセンスが適用されます。これらのバイナリとモデルを本リポジトリから再配布しません。[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)も参照してください。

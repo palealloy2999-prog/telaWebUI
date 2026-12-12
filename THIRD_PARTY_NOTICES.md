@@ -1,6 +1,6 @@
 # Third-party components
 
-The independent WebUI and launcher are licensed under Apache-2.0; see LICENSE.
+The independent WebUI and launcher are licensed under MIT; see LICENSE.
 This license does not replace the licenses of external programs or model weights.
 
 - **tela:** https://github.com/sfumato-ai/tela — executed as a separate process and not distributed here. The v0.5.19 engine license is available at https://github.com/sfumato-ai/tela/blob/v0.5.19/LICENSE. The generated sampler-name list records supported API identifiers from that version's `native/src/models/common/sampler.h`; upstream engine implementation is not included.
