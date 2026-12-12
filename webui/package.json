@@ -10,7 +10,7 @@
     "predev": "node ../scripts/generate-samplers.mjs",
     "prebuild": "node ../scripts/generate-samplers.mjs",
     "build": "tsc -b config/tsconfig.json && vite build --config config/vite.config.mjs",
-    "test": "node --test ../tests/browser.test.mjs ../tests/core.test.mjs ../tests/server.test.mjs ../tests/save.test.mjs ../tests/errors.test.mjs ../tests/model-format.test.mjs ../tests/memory.test.mjs ../tests/generation.test.mjs ../tests/persistence.test.mjs ../tests/save-output.test.mjs ../tests/user-data.test.mjs ../tests/lifecycle.test.mjs ../tests/mp4-metadata.test.mjs ../tests/saved-videos.test.mjs ../tests/presets.test.mjs ../tests/queue.test.mjs ../tests/queue-server.test.mjs",
+    "test": "node --test ../tests/clipboard.test.mjs ../tests/browser.test.mjs ../tests/core.test.mjs ../tests/server.test.mjs ../tests/save.test.mjs ../tests/errors.test.mjs ../tests/model-format.test.mjs ../tests/memory.test.mjs ../tests/generation.test.mjs ../tests/persistence.test.mjs ../tests/save-output.test.mjs ../tests/user-data.test.mjs ../tests/lifecycle.test.mjs ../tests/mp4-metadata.test.mjs ../tests/saved-videos.test.mjs ../tests/presets.test.mjs ../tests/queue.test.mjs ../tests/queue-server.test.mjs",
     "lint": "cd .. && eslint --config webui/config/eslint.config.mjs . && stylelint --config webui/config/stylelint.config.json \"webui/src/**/*.css\"",
     "format": "cd .. && prettier --config webui/config/prettier.config.json --write webui/src webui/config launcher shared scripts tests defaults docs README.md",
     "check": "npm run build && npm run lint && npm test"

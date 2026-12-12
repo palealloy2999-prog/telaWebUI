@@ -601,6 +601,11 @@ export default function App() {
             <span>生成時間：{formatSeconds(elapsed)}</span>
           ) : job.status === 'failed' ? (
             <span>実行時間：{formatSeconds(elapsed)}</span>
+          ) : status?.busy && job.status === 'submitting' ? (
+            <span>
+              <span className="status-dot loading" aria-hidden="true" />
+              tela起動中
+            </span>
           ) : (
             <span>生成待ち</span>
           )}
@@ -984,7 +989,7 @@ export default function App() {
                 ))}
               </details>
             </aside>
-            <References notify={notify} onMetadata={importMetadata} />
+            <References notify={notify} onMetadata={importMetadata} active={tab === 'generate'} />
             <section className="panel prompt-panel">
               <div className="section-title">
                 <h2>シーンプロンプト</h2>

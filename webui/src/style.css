@@ -401,6 +401,11 @@ nav button.selected {
   margin-bottom: 12px;
 }
 
+.references:focus {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .dropzone strong {
   font-size: 12px;
   font-weight: 500;

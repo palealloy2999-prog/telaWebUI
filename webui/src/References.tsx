@@ -1,22 +1,17 @@
 import { useEffect, useRef } from 'react';
+import { pastedMedia, referenceKind } from './clipboard';
 import { readMetadata } from '../../shared/mp4-metadata.mjs';
 import { numbered } from './request.mjs';
 import { useForm, useRefs } from './store';
-import type { RefItem, RefKind, ImportedMetadata } from './types';
-
-const infer = (file: File): RefKind | undefined => {
-  if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|bmp)$/i.test(file.name))
-    return 'picture';
-  if (file.type.startsWith('video/') || /\.(mp4|mov|webm|mkv)$/i.test(file.name)) return 'video';
-  if (file.type.startsWith('audio/') || /\.(wav|mp3|flac|ogg|m4a)$/i.test(file.name))
-    return 'audio';
-};
+import type { RefItem, ImportedMetadata } from './types';
 export function References({
   notify,
   onMetadata,
+  active = true,
 }: {
   notify: (s: string) => void;
   onMetadata: (metadata: ImportedMetadata) => void;
+  active?: boolean;
 }) {
   const { items, set } = useRefs(),
     { params, setParams } = useForm();
@@ -43,7 +38,7 @@ export function References({
           continue;
         }
       }
-      const kind = infer(file);
+      const kind = referenceKind(file);
       if (!kind) {
         notify(`未対応の形式: ${file.name}`);
         continue;
@@ -102,13 +97,36 @@ export function References({
     };
   });
   return (
-    <aside className="panel references">
+    <aside
+      className="panel references"
+      tabIndex={0}
+      aria-label="参照メディア（クリックしてCtrl+Vで貼り付け）"
+      onPointerDown={(event) => {
+        if (
+          event.target instanceof Element &&
+          event.target.closest(
+            'input, textarea, select, button, a, summary, video, audio, [contenteditable]',
+          )
+        )
+          return;
+        event.currentTarget.focus();
+      }}
+      onPaste={(event) => {
+        if (!active || event.defaultPrevented || document.activeElement !== event.currentTarget)
+          return;
+        const files = pastedMedia(event.clipboardData);
+        if (!files.length) return;
+        event.preventDefault();
+        void add(files);
+      }}
+    >
       <div className="section-title">
         <h2>参照メディア</h2>
         <span className="counter">{items.filter((r) => r.enabled).length} active</span>
       </div>
       <div
         className="dropzone"
+        aria-label="参照メディアをドロップまたは貼り付け"
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
           e.preventDefault();
@@ -117,7 +135,7 @@ export function References({
         }}
       >
         <span className="drop-symbol">＋</span>
-        <strong>ここへドロップ</strong>
+        <strong>ここへドロップ / クリックしてCtrl+V</strong>
         <small>画像・動画・音声 / META付きMP4で設定を復元</small>
         <button onClick={() => input.current?.click()}>ファイルを選択</button>
         <input
