@@ -11,7 +11,7 @@ import {
   saveGeneration,
   readUserJson,
 } from '../launcher/user-data.mjs';
-import { initializeUserState } from '../src/user-state.mjs';
+import { initializeUserState } from '../webui/src/user-state.mjs';
 import { commandFor, prepareModelView, validateConfig } from '../launcher/core.mjs';
 
 async function temporary(t) {
@@ -21,9 +21,10 @@ async function temporary(t) {
 }
 test('fresh defaults resolve local Models folders independently of the current working directory', async (t) => {
   const root = await temporary(t);
+  await fs.mkdir(path.join(root, 'defaults'), { recursive: true });
   await fs.copyFile(
-    new URL('../launcher.config.example.json', import.meta.url),
-    path.join(root, 'launcher.config.example.json'),
+    new URL('../defaults/launcher.config.example.json', import.meta.url),
+    path.join(root, 'defaults', 'launcher.config.example.json'),
   );
   await fs.mkdir(path.join(root, 'defaults', 'presets'), { recursive: true });
   await fs.copyFile(

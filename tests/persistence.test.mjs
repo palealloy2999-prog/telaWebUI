@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import { captureGeneration, restoreGenerationRefs } from '../src/persistence.mjs';
-import { formDefaults } from '../src/generation.mjs';
+import { captureGeneration, restoreGenerationRefs } from '../webui/src/persistence.mjs';
+import { formDefaults } from '../webui/src/generation.mjs';
 import { parseSamplerNames } from '../scripts/generate-samplers.mjs';
 
 test('generation input survives structured cloning with reference bytes, order, identity and enabled state', async (t) => {
@@ -78,7 +78,7 @@ test('sampler dropdown data matches the native sampler_names table when source i
       throw error;
     });
   const generated = JSON.parse(
-    await fs.readFile(new URL('../src/generated/samplers.json', import.meta.url), 'utf8'),
+    await fs.readFile(new URL('../webui/src/generated/samplers.json', import.meta.url), 'utf8'),
   );
   if (native !== null) assert.deepEqual(generated, parseSamplerNames(native));
   assert.deepEqual(

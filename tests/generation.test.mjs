@@ -8,8 +8,8 @@ import {
   nextSeed,
   formatSeconds,
   remainingSeconds,
-} from '../src/generation.mjs';
-import { buildRequest } from '../src/request.mjs';
+} from '../webui/src/generation.mjs';
+import { buildRequest } from '../webui/src/request.mjs';
 import { inferGenerationDefaults } from '../launcher/generation-defaults.mjs';
 
 test('all supplied aspect ratios and megapixels produce aligned dimensions near the requested area', () => {

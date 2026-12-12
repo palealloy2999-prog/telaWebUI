@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { readMetadata } from '../shared/mp4-metadata.mjs';
+import { readMetadata } from '../../shared/mp4-metadata.mjs';
 import { numbered } from './request.mjs';
 import { useForm, useRefs } from './store';
 import type { RefItem, RefKind, ImportedMetadata } from './types';

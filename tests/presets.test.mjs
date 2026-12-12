@@ -6,7 +6,7 @@ import {
   newPresetDraft,
   presetDisplayName,
   presetSuggestions,
-} from '../src/presets.mjs';
+} from '../webui/src/presets.mjs';
 
 const source = {
   name: 'legacy-id',

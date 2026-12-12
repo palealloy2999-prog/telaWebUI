@@ -1,5 +1,5 @@
 // ISO BMFF private UUID extension. Media samples and their offsets remain unchanged.
-import { advancedKeys } from '../src/request.mjs';
+import { advancedKeys } from '../webui/src/request.mjs';
 const uuid = Uint8Array.from([
   0x74, 0x65, 0x6c, 0x61, 0x57, 0x65, 0x42, 0x55, 0x89, 0x5e, 0xa2, 0x31, 0x69, 0x02, 0x51, 0x01,
 ]);

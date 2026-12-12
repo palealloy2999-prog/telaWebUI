@@ -11,7 +11,7 @@
 ## 仕様上の選択と差分
 
 - WebUIは5174、telaは8765、いずれも127.0.0.1。履歴・直近生成時のフォーム・参照データ・自動保存設定はuser配下。旧ブラウザ保存先ハンドルのみIndexedDB。自動保存は既定ON。
-- リクエストの許可キーは `src/request.mjs` に集約。SSEは `progress/completed/failed` のJSONをそのまま解釈し、再接続に加えてジョブ単体GETで補完する。
+- リクエストの許可キーは `webui/src/request.mjs` に集約。SSEは `progress/completed/failed` のJSONをそのまま解釈し、再接続に加えてジョブ単体GETで補完する。
 - 既存モデルの配置に応じ、区分ごとのディレクトリジャンクションを `user/model-view` に置き、それをCOMFYUI_MODELSに設定。モデルルートはuser/launcher.config.jsonに保持する。起動用モデルはランチャーで実在・一意性を確認して絶対パスに解決する。
 - モデル書き込み領域はuser内に分離。`--models` は使わない。参照ジャンクションを消すときもリンク自体だけを解除し、モデルフォルダを再帰削除しない。
 - LoRAは初期値なし。存在しないPikaアダプターのダウンロードや既存ファイルの量子化は実行しない。Steps・CFG・Samplerのフォーム既定値はプリセットのdefaultsで設定し、設定画面の専用欄から編集する。未設定時のSamplerはlcm。一覧はnativeヘッダーのsampler_namesからprebuild/predevで生成する。

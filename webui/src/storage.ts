@@ -1,6 +1,6 @@
 import type { JobRecord } from './types';
-import { artifactStem } from '../shared/artifacts.mjs';
-import { embedMetadata } from '../shared/mp4-metadata.mjs';
+import { artifactStem } from '../../shared/artifacts.mjs';
+import { embedMetadata } from '../../shared/mp4-metadata.mjs';
 const db = () =>
   new Promise<IDBDatabase>((resolve, reject) => {
     const open = indexedDB.open('tela-local-studio', 1);

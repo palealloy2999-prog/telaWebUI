@@ -51,8 +51,10 @@ telaWebUI/
 
 ```powershell
 $env:Path = "$PWD\runtime\node;$env:Path"
-& .\runtime\node\npm.cmd ci
-& .\runtime\node\npm.cmd run build
+cd webui
+& ..\runtime\node\npm.cmd ci
+& ..\runtime\node\npm.cmd run build
+cd ..
 ```
 
 npmキャッシュも `user/npm-cache/` に保存します。
@@ -75,7 +77,7 @@ telaWebUI/
 
 Qwen3-VLの小型エンコーダー（2B・4B・8B）を使用する場合は、対応するPlato Keyの `.safetensors` を `Models/plato_keys/` に配置し、設定画面の `plato-key` で選択します。Qwen3-VL-32Bを使用する場合は通常不要です。
 
-1. `start-ui-only.cmd` をダブルクリックします。
+1. `start-ui.cmd` をダブルクリックします。
 2. ブラウザで **http://127.0.0.1:5174** を開き、「設定」を選択します。
 3. 「既存モデルルート」は初期状態でWebUI直下の `Models/` を参照します。別の場所にあるモデルを使用する場合は変更してください。成果物の保存先もここで指定できます。
 4. プリセットでチェックポイント、テキストエンコーダー、映像VAE、音声VAE、必要なLoRAを選択します。映像VAEはエンコード・デコード共通で使用し、VAEを未指定にするとtela既定値を使います。付属プリセットは例なので、所有モデルに合わせて変更してください。
@@ -89,9 +91,9 @@ Qwen3-VLの小型エンコーダー（2B・4B・8B）を使用する場合は、
 
 ## 起動・再起動・終了
 
-- **通常起動:** `start.cmd` をダブルクリックします。WebUIを起動し、telaは生成時に起動します。`start-ui-only.cmd` も同じ動作です。
+- **通常起動:** `start-ui.cmd` をダブルクリックします。WebUIの準備完了後、既定ブラウザで画面を開きます。telaは生成時に起動します。
 - **モデル設定の反映:** 設定を保存した後、生成画面でプリセットを選択すると反映します。ジョブの実行前に、必要に応じてtelaを自動で再起動します。
-- **ランチャー全体の再起動:** 必要な動画を保存してから `restart.cmd` を実行します。一時動画やジョブがある場合は確認を表示します。
+- **ランチャー全体の再起動:** 必要な動画を保存してから `scripts/restart.cmd` を実行します。一時動画がある場合は確認を表示します。実行中・待機中のジョブは先に中止してください。
 - **終了:** 起動したコンソールで **Ctrl+C** を押します。ランチャーと、そのランチャーが起動したtelaを終了します。
 - **telaのみ停止:** 画面下部の「tela停止」を使います。WebUIは動作を続けます。再起動する場合は隣の「tela再起動」を使います。
 
@@ -124,8 +126,35 @@ WebUIは既定で `127.0.0.1:5174`、telaは `127.0.0.1:8765` に限定して待
 
 履歴の設定は保持し、保存先に動画が残っている場合だけリロード後のサムネイルと再生を復元します。未保存動画のバックアップは作りません。ブラウザの保存先を使用する場合、自動保存にはWebUIを開いている必要があります。
 
+## フォルダ構成
+
+```text
+telaWebUI/
+  start-ui.cmd        # 起動
+  README.md
+  LICENSE
+  webui/
+    src/              # 画面・index.html
+    config/           # ビルド・開発設定
+    package.json
+    package-lock.json
+    node_modules/     # npmで導入（Git対象外）
+  launcher/           # telaの起動・キュー管理
+  shared/             # WebUIとランチャーの共通処理
+  defaults/           # 初期設定のテンプレート
+  scripts/            # check.cmd・doctor.cmd・restart.cmd
+  tests/
+  docs/licenses/      # NOTICE・外部コンポーネントの案内
+  dist/               # ビルドしたWebUI（Git対象外）
+  runtime/            # Node.js・tela・FFmpeg（Git対象外）
+  Models/             # モデル本体（Git対象外）
+  user/               # 個人設定・履歴・キャッシュ（Git対象外）
+```
+
+コードの確認は `scripts/check.cmd`、環境診断は `scripts/doctor.cmd` を使用します。
+
 ## ライセンス
 
 このWebUI・ランチャーは **[MIT License](LICENSE)** を適用します。
 
-tela本体は別製品で、[上流のライセンス](https://github.com/sfumato-ai/tela/blob/v0.5.19/LICENSE)に従います。Node.js、FFmpeg、npm依存パッケージ、モデルにもそれぞれのライセンスが適用されます。これらのバイナリとモデルを本リポジトリから再配布しません。[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)も参照してください。
+tela本体は別製品で、[上流のライセンス](https://github.com/sfumato-ai/tela/blob/v0.5.19/LICENSE)に従います。Node.js、FFmpeg、npm依存パッケージ、モデルにもそれぞれのライセンスが適用されます。これらのバイナリとモデルを本リポジトリから再配布しません。[THIRD_PARTY_NOTICES.md](docs/licenses/THIRD_PARTY_NOTICES.md)も参照してください。

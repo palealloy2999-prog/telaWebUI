@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { createQueue } from './queue.mjs';
+import { openBrowser } from './browser.mjs';
 import net from 'node:net';
 import os from 'node:os';
 import fs from 'node:fs/promises';
@@ -694,6 +695,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   launcher.server.listen(launcher.port, '127.0.0.1');
   await once(launcher.server, 'listening');
   console.log(`tela WebUI: http://127.0.0.1:${launcher.port}`);
+  if (process.argv.includes('--open-browser')) {
+    void openBrowser(launcher.port).catch((error) => console.error(error.message));
+  }
   let closing = false;
   const shutdown = async () => {
     if (closing) return;

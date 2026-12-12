@@ -18,7 +18,7 @@ import {
   numbered,
   refWarnings,
   requestPreview,
-} from '../src/request.mjs';
+} from '../webui/src/request.mjs';
 
 const preset = {
   name: 'test',

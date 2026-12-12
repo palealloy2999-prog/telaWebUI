@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { saveJob } from '../src/storage.ts';
+import { saveJob } from '../webui/src/storage.ts';
 import { readMetadata } from '../shared/mp4-metadata.mjs';
 import { mp4, metadataJob } from './fixtures/mp4.mjs';
 

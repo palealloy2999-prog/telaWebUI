@@ -13,7 +13,7 @@ export function parseSamplerNames(source) {
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-  const output = path.join(root, 'src/generated/samplers.json');
+  const output = path.join(root, 'webui/src/generated/samplers.json');
   let source;
   try {
     source = await fs.readFile(path.join(root, 'tela/native/src/models/common/sampler.h'), 'utf8');

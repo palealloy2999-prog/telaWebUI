@@ -20,7 +20,7 @@ export async function initializeUserData(root) {
   await fs.mkdir(presetsDir, { recursive: true });
   await fs.mkdir(path.join(userDir, 'references'), { recursive: true });
   await copyIfMissing(path.join(root, 'launcher.config.json'), configFile);
-  await copyIfMissing(path.join(root, 'launcher.config.example.json'), configFile);
+  await copyIfMissing(path.join(root, 'defaults', 'launcher.config.example.json'), configFile);
   for (const directory of [path.join(root, 'presets'), path.join(root, 'defaults', 'presets')]) {
     if (
       directory === path.join(root, 'defaults', 'presets') &&
