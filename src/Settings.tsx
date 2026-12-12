@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { PresetPicker } from './PresetPicker';
+import './settings.css';
 import { matchingPreset, newPreset, presetDisplayName } from './presets.mjs';
 import { api, request } from './api';
 import { formDefaults } from './generation.mjs';
@@ -7,6 +8,7 @@ import samplers from './generated/samplers.json';
 import type { Config, LauncherStatus, ModelFile, Preset } from './types';
 
 const json = (v: unknown) => JSON.stringify(v, null, 2);
+const restartHint = <span className="hint">tela再起動が必要</span>;
 export function Settings({
   config,
   presets,
@@ -69,7 +71,7 @@ export function Settings({
   useEffect(() => {
     let live = true;
     Promise.all(
-      ['diffusion_models', 'loras', 'text_encoders', 'plato_keys'].map(
+      ['diffusion_models', 'loras', 'text_encoders', 'vae', 'plato_keys'].map(
         async (dir) => [dir, await api.files(dir)] as const,
       ),
     )
@@ -181,6 +183,29 @@ export function Settings({
         </option>
       ))}
     </>
+  );
+  const quantField = (key: 'dit' | 'text' | 'vae-video-dec') => (
+    <label className="quant-inline">
+      quant
+      <select
+        aria-label={`quant · ${key}`}
+        value={preset.quant[key] || 'auto'}
+        onChange={(event) =>
+          setPreset({ ...preset, quant: { ...preset.quant, [key]: event.target.value } })
+        }
+      >
+        {(key === 'vae-video-dec'
+          ? ['auto', 'int8', 'int8:bf16', 'int4']
+          : key === 'dit'
+            ? ['auto', 'int8', 'w4a4', 'w4a8', 'nvfp4', 'nvfp4a8', 'bf16']
+            : ['auto', 'int8', 'int4', 'w4a8', 'nvfp4', 'nvfp4a8', 'bf16']
+        ).map((value) => (
+          <option key={value} value={value}>
+            {value}
+          </option>
+        ))}
+      </select>
+    </label>
   );
   return (
     <div className="settings-grid">
@@ -345,48 +370,56 @@ export function Settings({
             削除
           </button>
         </div>
-        <label>
-          チェックポイント
-          <select
-            value={preset.checkpoint}
-            onChange={(e) => setPreset({ ...preset, checkpoint: e.target.value })}
-          >
-            {options('diffusion_models', preset.checkpoint, '選択してください')}
-          </select>
-        </label>
-        <div className="two-col">
-          {['dit', 'text', 'vae-video-dec'].map((key) => (
-            <label key={key}>
-              quant · {key}
-              <select
-                value={preset.quant[key] || ''}
-                onChange={(e) => {
-                  const quant = { ...preset.quant };
-                  if (e.target.value) quant[key] = e.target.value;
-                  else delete quant[key];
-                  setPreset({ ...preset, quant });
-                }}
-              >
-                {(key === 'vae-video-dec'
-                  ? ['auto', 'int8', 'int8:bf16', 'int4']
-                  : key === 'dit'
-                    ? ['auto', 'int8', 'w4a4', 'w4a8', 'nvfp4', 'nvfp4a8', 'bf16']
-                    : ['auto', 'int8', 'int4', 'w4a8', 'nvfp4', 'nvfp4a8', 'bf16']
-                ).map((v) => (
-                  <option key={v} value={v}>
-                    {v === 'auto' ? 'auto · 自動' : v}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ))}
+        <div className="model-setting">
+          <h3 id="checkpoint-heading">チェックポイント {restartHint}</h3>
+          <div className="model-input-row">
+            <select
+              aria-labelledby="checkpoint-heading"
+              value={preset.checkpoint}
+              onChange={(e) => setPreset({ ...preset, checkpoint: e.target.value })}
+            >
+              {options('diffusion_models', preset.checkpoint, '選択してください')}
+            </select>
+            {quantField('dit')}
+          </div>
         </div>
-        <p className="hint">
-          autoは選択モデルから判別します。auto以外の指定を優先します。VAEのautoはtela既定値を使用します。
-        </p>
-        <h3>
-          LoRA <span className="hint">起動時に適用</span>
-        </h3>
+        <div className="model-setting">
+          <h3 id="text-encoder-heading">テキストエンコーダー {restartHint}</h3>
+          <div className="model-input-row">
+            <select
+              aria-labelledby="text-encoder-heading"
+              value={preset.textEncoder}
+              onChange={(event) => setPreset({ ...preset, textEncoder: event.target.value })}
+            >
+              {options('text_encoders', preset.textEncoder)}
+            </select>
+            {quantField('text')}
+          </div>
+        </div>
+        <div className="model-setting">
+          <h3 id="video-vae-heading">VAE 映像 {restartHint}</h3>
+          <div className="model-input-row">
+            <select
+              aria-labelledby="video-vae-heading"
+              value={preset.videoVae || ''}
+              onChange={(event) => setPreset({ ...preset, videoVae: event.target.value })}
+            >
+              {options('vae', preset.videoVae || '', 'tela既定')}
+            </select>
+            {quantField('vae-video-dec')}
+          </div>
+        </div>
+        <div className="model-setting">
+          <h3 id="audio-vae-heading">VAE 音声 {restartHint}</h3>
+          <select
+            aria-labelledby="audio-vae-heading"
+            value={preset.audioVae || ''}
+            onChange={(event) => setPreset({ ...preset, audioVae: event.target.value })}
+          >
+            {options('vae', preset.audioVae || '', 'tela既定')}
+          </select>
+        </div>
+        <h3>LoRA {restartHint}</h3>
         {preset.loras.map((l, i) => (
           <div className="lora-row" key={i}>
             <select
@@ -455,24 +488,16 @@ export function Settings({
         >
           ＋ LoRAを追加
         </button>
-        <label>
-          text-encoder
+        <div className="model-setting">
+          <h3 id="plato-key-heading">plato-key {restartHint}</h3>
           <select
-            value={preset.textEncoder}
-            onChange={(e) => setPreset({ ...preset, textEncoder: e.target.value })}
-          >
-            {options('text_encoders', preset.textEncoder)}
-          </select>
-        </label>
-        <label>
-          plato-key
-          <select
+            aria-labelledby="plato-key-heading"
             value={preset.platoKey}
             onChange={(e) => setPreset({ ...preset, platoKey: e.target.value })}
           >
             {options('plato_keys', preset.platoKey)}
           </select>
-        </label>
+        </div>
         <label className="check">
           <input
             type="checkbox"

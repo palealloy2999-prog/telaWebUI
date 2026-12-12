@@ -1,0 +1,24 @@
+.model-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.model-input-row > select {
+  flex: 1;
+  min-width: 0;
+}
+
+.quant-inline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.quant-inline select {
+  flex: none;
+  width: 110px;
+  margin: 0;
+}

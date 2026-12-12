@@ -47,8 +47,20 @@ const template = [
 const active = (j: JobRecord) => ['submitting', 'queued', 'in_progress'].includes(j.status);
 const engineKey = (preset?: Preset | null) =>
   JSON.stringify(
-    ['checkpoint', 'quant', 'loras', 'textEncoder', 'platoKey', 'spark', 'extraFlags'].map(
-      (key) => preset?.[key as keyof Preset],
+    [
+      'checkpoint',
+      'quant',
+      'loras',
+      'textEncoder',
+      'videoVae',
+      'audioVae',
+      'platoKey',
+      'spark',
+      'extraFlags',
+    ].map((key) =>
+      ['videoVae', 'audioVae'].includes(key)
+        ? preset?.[key as keyof Preset] || ''
+        : preset?.[key as keyof Preset],
     ),
   );
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));

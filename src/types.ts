@@ -73,6 +73,8 @@ export interface Preset {
   quant: Record<string, string>;
   loras: { file: string; strength: number; mode?: string }[];
   textEncoder: string;
+  videoVae?: string;
+  audioVae?: string;
   platoKey: string;
   spark: boolean;
   extraFlags: string[];
