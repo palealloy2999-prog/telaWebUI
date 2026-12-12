@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { PresetPicker } from './PresetPicker';
 import './settings.css';
-import { matchingPreset, newPreset, presetDisplayName } from './presets.mjs';
+import { matchingPreset, newPreset, newPresetDraft, presetDisplayName } from './presets.mjs';
 import { api, request } from './api';
 import { formDefaults } from './generation.mjs';
 import samplers from './generated/samplers.json';
@@ -95,7 +95,7 @@ export function Settings({
   }
   async function createPreset() {
     if (!canCreate) return;
-    const next = newPreset(parsed(), presetQuery, duplicating) as Preset;
+    const next = newPreset(parsed(), presetQuery) as Preset;
     await api.savePreset(next);
     await onRefresh();
     select(next);
@@ -143,7 +143,7 @@ export function Settings({
   async function save() {
     const next = { ...draft, folderSources: JSON.parse(mapping) };
     if (!canSave) throw new Error('プリセット名を入力するか、既存のプリセットを選択してください');
-    const p = selected ? parsed() : (newPreset(parsed(), presetQuery, duplicating) as Preset);
+    const p = selected ? parsed() : (newPreset(parsed(), presetQuery) as Preset);
     await api.savePreset(p);
     await api.saveConfig(next);
     setDraft(next);
@@ -331,6 +331,7 @@ export function Settings({
             onChange={changePresetQuery}
             onSelect={select}
             onNew={() => {
+              setPreset(newPresetDraft(preset));
               setPresetQuery('');
               setDuplicating(false);
               setEditRequest((value) => value + 1);
@@ -541,7 +542,7 @@ export function Settings({
               ))}
             </select>
           </label>
-          <p className="hint">プリセット読み込み時はSTEP・CFG・Samplerを反映します。</p>
+          <p className="hint">生成画面でプリセットを選択するとSTEP・CFG・Samplerを反映します。</p>
         </fieldset>
         <details>
           <summary>Extra Flags / Form Defaults</summary>

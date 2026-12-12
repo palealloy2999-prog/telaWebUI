@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   matchingPreset,
   newPreset,
+  newPresetDraft,
   presetDisplayName,
   presetSuggestions,
 } from '../src/presets.mjs';
@@ -35,9 +36,23 @@ test('creating and copying support one Japanese name while preserving existing p
   copied.loras[0].strength = 0.2;
   assert.equal(source.loras[0].strength, 0.8);
   const created = newPreset(source, '新しい設定');
-  assert.deepEqual(created.loras, []);
-  assert.equal(created.quant.dit, 'auto');
+  assert.deepEqual(created.loras, source.loras);
+  assert.equal(created.quant.dit, 'int8');
   assert.equal(source.name, 'legacy-id');
   assert.throws(() => newPreset(source, '   '), /プリセット名/);
   assert.throws(() => newPreset(source, 'あ'.repeat(81)), /80文字/);
+});
+
+test('a new draft resets before editing; saving preserves subsequently added LoRAs, weights, modes and quant', () => {
+  const draft = newPresetDraft(source);
+  assert.deepEqual(draft.loras, []);
+  assert.equal(draft.quant.dit, 'auto');
+  draft.loras.push({ file: 'new-adapter.safetensors', strength: 0.65, mode: 'branch' });
+  draft.quant.dit = 'bf16';
+  const saved = newPreset(draft, '新規編集');
+  assert.deepEqual(saved.loras, draft.loras);
+  assert.deepEqual(saved.quant, draft.quant);
+  saved.loras[0].strength = 1;
+  assert.equal(draft.loras[0].strength, 0.65);
+  assert.deepEqual(source.loras, [{ file: 'adapter.safetensors', strength: 0.8 }]);
 });

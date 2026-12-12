@@ -388,23 +388,9 @@ export default function App() {
       notify('参照を送信中です。送信完了後に再起動してください');
       return;
     }
-    if (
-      !confirm(
-        `${preset.label}でtelaを再起動します。未保存の動画は再起動後に取得できなくなります。続けますか？`,
-      )
-    )
-      return;
-    let current: Health | undefined;
-    try {
-      current = await api.health();
-    } catch {
-      /* stopped */
-    }
-    const hasJobs = !!current && (current.jobs_queued > 0 || current.jobs_in_progress > 0);
-    if (hasJobs && !confirm('実行中・待機中のジョブを中止して再起動しますか？')) return;
     setSwitching(true);
     try {
-      setStatus(await api.restart(preset, hasJobs));
+      setStatus(await api.restart(preset, false));
       setImportedPreset(undefined);
       notify('telaの準備が完了しました');
     } finally {
@@ -783,7 +769,10 @@ export default function App() {
                 <select
                   aria-label="適用するプリセット"
                   value={selectedPreset}
-                  onChange={(e) => setSelectedPreset(e.target.value)}
+                  onChange={(e) => {
+                    const preset = presets.find((p) => p.name === e.target.value);
+                    if (preset) loadPreset(preset);
+                  }}
                 >
                   <option value="" disabled>
                     プリセットを選択
@@ -795,15 +784,6 @@ export default function App() {
                   ))}
                 </select>
                 <div className="toolbar">
-                  <button
-                    disabled={!presets.some((p) => p.name === selectedPreset)}
-                    onClick={() => {
-                      const preset = presets.find((p) => p.name === selectedPreset);
-                      if (preset) loadPreset(preset);
-                    }}
-                  >
-                    Load
-                  </button>
                   <button
                     disabled={!presets.some((p) => p.name === selectedPreset)}
                     onClick={() => {
@@ -1184,6 +1164,7 @@ export default function App() {
                 status?.external ||
                 status?.busy ||
                 switching ||
+                (!status?.running && !generationPreset) ||
                 jobs.some((j) => active(j) || j.finishing)
               }
               onClick={() => {
@@ -1194,8 +1175,8 @@ export default function App() {
                       .then(setStatus)
                       .catch((e) => notify(errorMessage(e)));
                 } else {
-                  const p = presets.find((p) => p.name === config?.defaultPreset);
-                  if (p) restart(p).catch((e) => notify(errorMessage(e)));
+                  if (generationPreset)
+                    restart(generationPreset).catch((e) => notify(errorMessage(e)));
                 }
               }}
             >
@@ -1207,11 +1188,12 @@ export default function App() {
                 status.external ||
                 status.busy ||
                 switching ||
+                !generationPreset ||
                 jobs.some((j) => active(j) || j.finishing)
               }
               onClick={() => {
-                const preset = presets.find((p) => p.name === status?.presetName) || status?.preset;
-                if (preset) restart(preset).catch((e) => notify(errorMessage(e)));
+                if (generationPreset)
+                  restart(generationPreset).catch((e) => notify(errorMessage(e)));
               }}
             >
               tela再起動

@@ -8,13 +8,19 @@ export function presetSuggestions(presets, value) {
     normalized(presetDisplayName(preset)).includes(normalized(value)),
   );
 }
-export function newPreset(source, label, copy = false) {
+export function newPresetDraft(source) {
+  return {
+    ...structuredClone(source),
+    loras: [],
+    quant: { dit: 'auto', text: 'auto', 'vae-video-dec': 'auto' },
+  };
+}
+export function newPreset(source, label) {
   label = label.trim();
   if (!label || label.length > 80) throw new Error('プリセット名を80文字以内で入力してください');
   return {
     ...structuredClone(source),
     name: `preset-${crypto.randomUUID()}`,
     label,
-    ...(!copy ? { loras: [], quant: { dit: 'auto', text: 'auto', 'vae-video-dec': 'auto' } } : {}),
   };
 }
