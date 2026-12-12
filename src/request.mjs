@@ -80,6 +80,20 @@ export function buildRequest(prompt, p, refs) {
     if (p[key] !== undefined && p[key] !== '') result[key] = p[key];
   return result;
 }
+export function requestPreview(payload) {
+  return JSON.parse(
+    JSON.stringify({
+      ...payload,
+      refs: payload.refs.map((ref) => {
+        if (typeof ref !== 'string' || !ref.startsWith('data:')) return ref;
+        const comma = ref.indexOf(',');
+        return comma < 0
+          ? '[メディアデータ省略]'
+          : `${ref.slice(0, comma + 1)}[メディアデータ省略]`;
+      }),
+    }),
+  );
+}
 export function matchRefs(metadata, current) {
   return metadata.map((m) => {
     const ref = current.find(

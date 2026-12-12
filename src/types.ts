@@ -163,6 +163,7 @@ export interface JobRecord {
   params: GenerateParams;
   refs: RefMeta[];
   presetName: string;
+  requestParameters?: Record<string, unknown>;
   preset?: Preset;
   version?: string;
   result?: TelaVideo;

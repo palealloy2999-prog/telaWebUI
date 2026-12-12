@@ -11,7 +11,14 @@ import {
   listFiles,
   prepareModelView,
 } from '../launcher/core.mjs';
-import { advancedKeys, buildRequest, matchRefs, numbered, refWarnings } from '../src/request.mjs';
+import {
+  advancedKeys,
+  buildRequest,
+  matchRefs,
+  numbered,
+  refWarnings,
+  requestPreview,
+} from '../src/request.mjs';
 
 const preset = {
   name: 'test',
@@ -116,6 +123,35 @@ test('advanced option names match tela definitions, including underscore aliases
   assert.equal(new Set(advancedKeys).size, advancedKeys.length);
   for (const key of advancedKeys)
     assert.ok(native.includes(`"${key.replaceAll('_', '-')}"`), `Unknown tela option: ${key}`);
+});
+
+test('sent request preview preserves actual values and options without persisting reference data', () => {
+  const payload = buildRequest(
+    'data:text/plain,keep this prompt',
+    {
+      model: 'model.safetensors',
+      size: '736x1024',
+      frames: 124,
+      seed: 0,
+      audio: 'generate',
+      steps: 6,
+      cfg: 1.5,
+      sampler: 'lcm',
+      promptNeg: 'negative',
+      advanced: { shift: '3' },
+    },
+    ['data:image/png;base64,PRIVATE_IMAGE_BYTES', 'data:video/mp4;base64,PRIVATE_VIDEO_BYTES'],
+  );
+  const snapshot = requestPreview(payload);
+  assert.deepEqual({ ...snapshot, refs: payload.refs }, payload);
+  assert.equal(snapshot.seed, 0);
+  assert.equal(snapshot.prompt_neg, 'negative');
+  assert.equal(snapshot.prompt, 'data:text/plain,keep this prompt');
+  assert.match(snapshot.refs[0], /^data:image\/png;base64,/);
+  assert.ok(!JSON.stringify(snapshot).includes('PRIVATE_'));
+  payload.options.push('spark=off');
+  assert.deepEqual(snapshot.options, ['shift=3']);
+  assert.deepEqual(requestPreview({ ...payload, refs: [] }).refs, []);
 });
 test('replaying references preserves snapshot order and detects missing files', () => {
   const current = [

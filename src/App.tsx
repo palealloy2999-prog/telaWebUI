@@ -16,7 +16,14 @@ import {
   remainingSeconds,
   formDefaults,
 } from './generation.mjs';
-import { advancedKeys, buildRequest, matchRefs, numbered, refWarnings } from './request.mjs';
+import {
+  advancedKeys,
+  buildRequest,
+  matchRefs,
+  numbered,
+  refWarnings,
+  requestPreview,
+} from './request.mjs';
 import { initialParams, useForm, useJobs, useRefs } from './store';
 import { chooseDirectory, readState, saveJob } from './storage';
 import type { SaveDirectory } from './storage';
@@ -512,6 +519,7 @@ export default function App() {
         createdAt: Date.now(),
         prompt: inputPrompt,
         params: structuredClone(inputParams),
+        requestParameters: requestPreview(payload),
         refs: inputRefs.map((r) => ({
           id: r.id,
           name: r.name,
@@ -672,6 +680,14 @@ export default function App() {
               2,
             )}
           </pre>
+        </details>
+        <details>
+          <summary>telaへの送信パラメータ</summary>
+          {job.requestParameters ? (
+            <pre>{JSON.stringify(job.requestParameters, null, 2)}</pre>
+          ) : (
+            <p className="hint">送信内容の記録がありません。</p>
+          )}
         </details>
       </article>
     );
