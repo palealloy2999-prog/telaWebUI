@@ -45,6 +45,7 @@ export interface GenerateParams {
 }
 export interface SavedGeneration {
   version: number;
+  preset?: Preset;
   prompt: string;
   params: GenerateParams;
   refs: (Omit<RefItem, 'file' | 'thumbUrl'> & { file: Blob; lastModified: number; type: string })[];
@@ -153,6 +154,12 @@ export interface TelaVideo {
 }
 export interface JobRecord {
   localId: string;
+  managed?: boolean;
+  finishing?: boolean;
+  browserSavePending?: boolean;
+  embedMetadata?: boolean;
+  saveError?: string;
+  temporaryAvailable?: boolean;
   telaJobId?: string;
   status: 'submitting' | TelaVideo['status'];
   progress: number;

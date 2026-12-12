@@ -4,7 +4,7 @@ import type { JobRecord } from './types';
 import type { SaveDirectory } from './storage';
 
 export function JobVideo({ job, directory }: { job: JobRecord; directory?: SaveDirectory }) {
-  const temporary = job.telaJobId ? api.content(job.telaJobId) : '';
+  const temporary = job.telaJobId && job.temporaryAvailable ? api.content(job.telaJobId) : '';
   const [src, setSrc] = useState(temporary);
   const [unavailable, setUnavailable] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -39,18 +39,19 @@ export function JobVideo({ job, directory }: { job: JobRecord; directory?: SaveD
   }, [job.localId, job.savedPath, temporary, savedInBrowser, directory, retry]);
   return (
     <>
-      <video
-        controls
-        preload="metadata"
-        src={src || undefined}
-        onError={() => {
-          if (temporary && src !== temporary) setSrc(temporary);
-          else setUnavailable(true);
-        }}
-      />
-      {unavailable && (
+      {src && !unavailable && (
+        <video
+          controls
+          preload="metadata"
+          src={src || undefined}
+          onError={() => {
+            if (temporary && src !== temporary) setSrc(temporary);
+            else setUnavailable(true);
+          }}
+        />
+      )}
+      {(unavailable || !src) && savedInBrowser && directory && (
         <p className="hint">
-          動画を読み込めません。保存先のファイルを確認してください。
           {savedInBrowser && directory && (
             <button
               onClick={() => {

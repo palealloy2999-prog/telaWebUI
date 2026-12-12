@@ -8,13 +8,11 @@ import samplers from './generated/samplers.json';
 import type { Config, LauncherStatus, ModelFile, Preset } from './types';
 
 const json = (v: unknown) => JSON.stringify(v, null, 2);
-const restartHint = <span className="hint">tela再起動が必要</span>;
 export function Settings({
   config,
   presets,
   status,
   onRefresh,
-  onRestart,
   notify,
   dirtyChange,
   importedPreset,
@@ -23,7 +21,6 @@ export function Settings({
   presets: Preset[];
   status?: LauncherStatus;
   onRefresh: () => Promise<void>;
-  onRestart: (p: Preset) => Promise<void>;
   notify: (s: string) => void;
   dirtyChange: (b: boolean) => void;
   importedPreset?: Preset;
@@ -60,11 +57,6 @@ export function Settings({
     extra !== json(preset.extraFlags) ||
     defaults !== json(preset.defaults) ||
     mapping !== json(draft.folderSources);
-  const pending =
-    !status?.preset ||
-    json(status.preset) !== json(base) ||
-    json({ ...config, saveDirectory: undefined }) !==
-      json({ ...status.activeConfig, saveDirectory: undefined });
   useEffect(() => {
     dirtyChange(dirty);
   }, [dirty, dirtyChange]);
@@ -186,7 +178,7 @@ export function Settings({
   );
   const quantField = (key: 'dit' | 'text' | 'vae-video-dec') => (
     <label className="quant-inline">
-      quant
+      Quant
       <select
         aria-label={`quant · ${key}`}
         value={preset.quant[key] || 'auto'}
@@ -214,11 +206,9 @@ export function Settings({
           <h2>実行環境</h2>
           {dirty && <span className="badge">未保存</span>}
         </div>
-        <p className="hint">
-          モデル本体は既存のフォルダから参照します。設定変更後は保存してtelaを再起動してください。
-        </p>
+        <p className="hint">モデル本体は既存のフォルダから参照します。</p>
         <label>
-          成果物の保存先（フルパス）
+          Output Directory (Full Path)
           <div className="input-row">
             <input
               value={draft.saveDirectory || ''}
@@ -240,15 +230,15 @@ export function Settings({
           </div>
         </label>
         <p className="hint">
-          「保存」で設定ファイルに記録し、指定先へMP4を直接保存します。保存先の変更だけならtelaの再起動は不要です。空欄の場合はブラウザの保存先を使用します。
+          「保存」で設定ファイルに記録し、指定先へMP4を直接保存します。空欄の場合はブラウザの保存先を使用します。
         </p>
         {(['comfyModels', 'telaModels', 'telaPath'] as const).map((key) => (
           <label key={key}>
             {
               {
-                comfyModels: '既存モデルルート',
-                telaModels: 'tela補助データ領域（user配下）',
-                telaPath: 'telaバイナリ',
+                comfyModels: 'Model Root',
+                telaModels: 'tela Data Directory (under user/)',
+                telaPath: 'tela Executable',
               }[key]
             }
             <div className="input-row">
@@ -288,7 +278,7 @@ export function Settings({
         ))}
         {validation && <pre>{validation}</pre>}
         <details>
-          <summary>モデルフォルダの対応（Stability Matrix等）</summary>
+          <summary>Model Folder Mapping (Stability Matrix, etc.)</summary>
           <p className="hint">
             ルート配下の相対フォルダ。telaにはuser/model-viewの参照リンクを渡します。LoRA等の選択はサブフォルダも検索します。同名ファイルは曖昧になるため拒否します。
           </p>
@@ -297,7 +287,13 @@ export function Settings({
         <div className="two-col">
           {(['webPort', 'telaPort', 'readyTimeoutMs'] as const).map((key) => (
             <label key={key}>
-              {key}
+              {
+                {
+                  webPort: 'WebUI Port',
+                  telaPort: 'tela Port',
+                  readyTimeoutMs: 'Ready Timeout (ms)',
+                }[key]
+              }
               <input
                 type="number"
                 value={draft[key]}
@@ -306,7 +302,7 @@ export function Settings({
             </label>
           ))}
           <label>
-            既定プリセット
+            Default Preset
             <select
               value={draft.defaultPreset}
               onChange={(e) => setDraft({ ...draft, defaultPreset: e.target.value })}
@@ -325,8 +321,7 @@ export function Settings({
       </section>
       <section className="panel">
         <div className="section-title">
-          <h2>サーバプリセット</h2>
-          {pending && <span className="badge">未反映</span>}
+          <h2>プリセット</h2>
         </div>
         <div className="toolbar">
           <PresetPicker
@@ -371,7 +366,7 @@ export function Settings({
           </button>
         </div>
         <div className="model-setting">
-          <h3 id="checkpoint-heading">チェックポイント {restartHint}</h3>
+          <h3 id="checkpoint-heading">Checkpoint</h3>
           <div className="model-input-row">
             <select
               aria-labelledby="checkpoint-heading"
@@ -384,7 +379,7 @@ export function Settings({
           </div>
         </div>
         <div className="model-setting">
-          <h3 id="text-encoder-heading">テキストエンコーダー {restartHint}</h3>
+          <h3 id="text-encoder-heading">Text Encoder</h3>
           <div className="model-input-row">
             <select
               aria-labelledby="text-encoder-heading"
@@ -397,7 +392,7 @@ export function Settings({
           </div>
         </div>
         <div className="model-setting">
-          <h3 id="video-vae-heading">VAE 映像 {restartHint}</h3>
+          <h3 id="video-vae-heading">Video VAE</h3>
           <div className="model-input-row">
             <select
               aria-labelledby="video-vae-heading"
@@ -410,7 +405,7 @@ export function Settings({
           </div>
         </div>
         <div className="model-setting">
-          <h3 id="audio-vae-heading">VAE 音声 {restartHint}</h3>
+          <h3 id="audio-vae-heading">Audio VAE</h3>
           <select
             aria-labelledby="audio-vae-heading"
             value={preset.audioVae || ''}
@@ -419,7 +414,7 @@ export function Settings({
             {options('vae', preset.audioVae || '', 'tela既定')}
           </select>
         </div>
-        <h3>LoRA {restartHint}</h3>
+        <h3>LoRA</h3>
         {preset.loras.map((l, i) => (
           <div className="lora-row" key={i}>
             <select
@@ -489,7 +484,7 @@ export function Settings({
           ＋ LoRAを追加
         </button>
         <div className="model-setting">
-          <h3 id="plato-key-heading">plato-key {restartHint}</h3>
+          <h3 id="plato-key-heading">Plato Key</h3>
           <select
             aria-labelledby="plato-key-heading"
             value={preset.platoKey}
@@ -507,7 +502,7 @@ export function Settings({
           Spark
         </label>
         <fieldset className="form-defaults">
-          <legend>生成設定の既定値</legend>
+          <legend>Generation Defaults</legend>
           <div className="two-col">
             <label>
               STEPS
@@ -526,7 +521,7 @@ export function Settings({
               <input
                 type="number"
                 min="0"
-                step="0.1"
+                step="1"
                 value={defaultValues.cfg}
                 onChange={(e) =>
                   changeDefault('cfg', e.target.value === '' ? undefined : Number(e.target.value))
@@ -547,12 +542,10 @@ export function Settings({
               ))}
             </select>
           </label>
-          <p className="hint">
-            このプリセットの生成フォームに使用します。既定値だけの変更は「保存」で反映できます。
-          </p>
+          <p className="hint">プリセット読み込み時はSTEP・CFG・Samplerを反映します。</p>
         </fieldset>
         <details>
-          <summary>extraFlags / フォーム初期値</summary>
+          <summary>Extra Flags / Form Defaults</summary>
           <p className="hint">
             extraFlagsは引数ごとのJSON配列。自己責任で指定してください。シェル構文は使えません。
           </p>
@@ -563,7 +556,7 @@ export function Settings({
             onChange={(e) => setExtra(e.target.value)}
           />
           <label>
-            defaults（生成フォーム初期値）
+            Form Defaults (JSON)
             <textarea rows={5} value={defaults} onChange={(e) => setDefaults(e.target.value)} />
           </label>
         </details>
@@ -613,25 +606,13 @@ export function Settings({
           >
             保存
           </button>
-          <button
-            className="primary"
-            disabled={!canSave || working || status?.external || status?.busy}
-            onClick={() =>
-              run(async () => {
-                const p = await save();
-                await onRestart(p);
-              })
-            }
-          >
-            保存してtela再起動
-          </button>
         </div>
       </section>
       {browse && (
         <div className="modal-backdrop">
           <section className="modal panel">
             <div className="section-title">
-              <h2>フォルダ参照</h2>
+              <h2>Folder Browser</h2>
               <button onClick={() => setBrowse(null)}>閉じる</button>
             </div>
             <p className="hint">

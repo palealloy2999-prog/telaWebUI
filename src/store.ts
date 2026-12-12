@@ -3,9 +3,9 @@ import type { GenerateParams, JobRecord, RefItem } from './types';
 import { resolutionFor, framesForSeconds, formDefaults } from './generation.mjs';
 export const initialParams = (): GenerateParams => ({
   model: '',
-  size: resolutionFor('16:9', 1.5),
+  size: resolutionFor('16:9', 0.6),
   aspectRatio: '16:9',
-  megapixels: 1.5,
+  megapixels: 0.6,
   durationS: 5,
   frames: framesForSeconds(5),
   seed: Math.floor(Math.random() * 2147483647),

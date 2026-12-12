@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { createQueue } from './queue.mjs';
 import net from 'node:net';
 import os from 'node:os';
 import fs from 'node:fs/promises';
@@ -280,6 +281,94 @@ export async function createLauncher(
     res.on('close', () => upstream.destroy());
     req.pipe(upstream);
   }
+  async function nativeRequest(route, method = 'GET', data) {
+    const response = await fetch(`http://127.0.0.1:${activeConfig.telaPort}${route}`, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: data === undefined ? undefined : JSON.stringify(data),
+      signal: AbortSignal.timeout(30000),
+    });
+    const value = await response.json();
+    if (!response.ok)
+      throw new Error(value.error?.message || value.error || 'telaへの通信に失敗しました');
+    return value;
+  }
+  const browserSaves = new Map();
+  let historyWrites = Promise.resolve();
+  const mergeHistory = (records) => {
+    const merged = new Map(records.map((record) => [record.localId, record]));
+    for (const record of queue.list()) merged.set(record.localId, record);
+    return [...merged.values()].sort((a, b) => b.createdAt - a.createdAt);
+  };
+  const writeHistory = (records) => {
+    historyWrites = historyWrites
+      .catch(() => {})
+      .then(async () => {
+        const previous = records || (await readUserJson(userDir, 'history.json')) || [];
+        await atomicJson(path.join(userDir, 'history.json'), mergeHistory(previous));
+      });
+    return historyWrites;
+  };
+  const queue = createQueue({
+    onChange: () => {
+      void writeHistory().catch((error) => log(error.message));
+    },
+    async prepare(preset) {
+      while (busy) await sleep(100);
+      const command = await commandFor(config, root, preset);
+      const same =
+        child &&
+        JSON.stringify(command) ===
+          JSON.stringify({
+            executable: applied?.executable,
+            argv: applied?.argv,
+            env: applied?.env,
+          }) &&
+        config.comfyModels === activeConfig.comfyModels &&
+        JSON.stringify(config.folderSources) === JSON.stringify(activeConfig.folderSources);
+      if (!same) await restart(preset);
+      return { serverGeneration: generation, version: (await getHealth())?.version };
+    },
+    submit: (payload) => nativeRequest('/v1/videos', 'POST', payload),
+    video: (id) => nativeRequest(`/v1/videos/${encodeURIComponent(id)}`),
+    cancel: (id) => nativeRequest(`/v1/videos/${encodeURIComponent(id)}`, 'DELETE'),
+    recover: () => stop(true),
+    async finish(job, options) {
+      if (!options.autoSave) return;
+      if (options.saveDirectory) {
+        const saved = await saveOutput(
+          options.saveDirectory,
+          job,
+          (id) =>
+            fetch(
+              `http://127.0.0.1:${activeConfig.telaPort}/v1/videos/${encodeURIComponent(id)}/content`,
+              { signal: AbortSignal.timeout(60000) },
+            ),
+          options.embedMetadata,
+        );
+        await savedVideos.register(job.localId, saved.savedPath);
+        job.savedPath = saved.savedPath;
+      } else {
+        // Give the connected browser time to save to its File System Access handle.
+        job.browserSavePending = true;
+        await new Promise((resolve) => {
+          const timer = setTimeout(() => {
+            browserSaves.delete(job.localId);
+            job.saveError = 'ブラウザでの自動保存を確認できませんでした';
+            resolve();
+          }, 60000);
+          browserSaves.set(job.localId, (savedPath, error) => {
+            clearTimeout(timer);
+            browserSaves.delete(job.localId);
+            if (savedPath) job.savedPath = savedPath;
+            if (error) job.saveError = error;
+            resolve();
+          });
+        });
+        job.browserSavePending = false;
+      }
+    },
+  });
   const server = http.createServer(async (req, res) => {
     try {
       // Loopback binding alone does not prevent malicious websites from calling localhost.
@@ -307,6 +396,65 @@ export async function createLauncher(
             error: { message: 'tela起動操作中です。準備完了後に送信してください' },
           });
         return proxy(req, res, url);
+      }
+      if (route === '/launcher/jobs' && method === 'GET')
+        return json(
+          res,
+          200,
+          queue.list().map((job) => ({
+            ...job,
+            temporaryAvailable: !!child && job.serverGeneration === generation,
+          })),
+        );
+      if (route === '/launcher/jobs' && method === 'POST') {
+        const b = await body(req, 256 * 1024 * 1024);
+        if (
+          !b.record ||
+          typeof b.record.localId !== 'string' ||
+          !/^[a-zA-Z0-9-]{1,80}$/.test(b.record.localId)
+        )
+          throw new Error('ジョブIDが不正です');
+        const preset = validatePreset(b.preset);
+        if (!b.payload || typeof b.payload.prompt !== 'string')
+          throw new Error('生成リクエストが不正です');
+        // Resolve auto quant against the checkpoint actually requested by this job.
+        if (b.payload.model) preset.checkpoint = b.payload.model;
+        await commandFor(config, root, preset);
+        const record = {
+          ...b.record,
+          managed: true,
+          preset: validatePreset(b.preset),
+          presetName: preset.name,
+          progress: 0,
+          elapsedS: 0,
+          telaJobId: undefined,
+          result: undefined,
+          savedPath: undefined,
+          error: undefined,
+          finishing: false,
+          browserSavePending: false,
+          saveError: undefined,
+          embedMetadata: b.embedMetadata === true,
+        };
+        return json(
+          res,
+          200,
+          queue.add(record, preset, b.payload, {
+            autoSave: b.autoSave === true,
+            embedMetadata: b.embedMetadata === true,
+            saveDirectory: config.saveDirectory,
+          }),
+        );
+      }
+      if (/^\/launcher\/jobs\/[^/]+\/saved$/.test(route) && method === 'POST') {
+        const id = route.split('/')[3];
+        const value = await body(req);
+        browserSaves.get(id)?.(value.savedPath, value.error);
+        return json(res, 200, { ok: true });
+      }
+      if (/^\/launcher\/jobs\/[^/]+$/.test(route) && method === 'DELETE') {
+        queue.cancel(decodeURIComponent(route.split('/')[3]));
+        return json(res, 200, { ok: true });
       }
       if (route === '/launcher/status' && method === 'GET') {
         if (!child && !busy) external = await portOpen(activeConfig.telaPort);
@@ -367,7 +515,11 @@ export async function createLauncher(
             readUserJson(userDir, name),
           ),
         );
-        return json(res, 200, { generation, history, preferences });
+        return json(res, 200, {
+          generation,
+          history: history === null && !queue.list().length ? null : mergeHistory(history || []),
+          preferences,
+        });
       }
       if (route.startsWith('/launcher/saved-videos/') && ['GET', 'HEAD'].includes(method)) {
         const file = await savedVideos.resolve(
@@ -399,7 +551,7 @@ export async function createLauncher(
       if (route === '/launcher/history' && method === 'PUT') {
         const value = await body(req, 16 * 1024 * 1024);
         if (!Array.isArray(value)) throw new Error('履歴の形式が不正です');
-        await atomicJson(path.join(userDir, 'history.json'), value);
+        await writeHistory(value);
         return json(res, 200, { ok: true });
       }
       if (route === '/launcher/preferences' && method === 'PUT') {
@@ -426,15 +578,17 @@ export async function createLauncher(
           embedMetadata === true,
         );
         await savedVideos.register(job.localId || job.telaJobId, saved.savedPath);
+        queue.saved(job.localId, saved.savedPath);
         return json(res, 200, saved);
       }
       if (route === '/launcher/restart' && method === 'POST') {
         const b = await body(req);
+        if (queue.active()) throw new Error('ジョブを実行中です');
         return json(res, 200, await restart(b.preset, b.force === true));
       }
       if (route === '/launcher/stop' && method === 'POST') {
-        if (busy) throw new Error('起動操作中');
         const b = await body(req);
+        if (busy || queue.active()) throw new Error('ジョブまたは起動操作中です');
         busy = true;
         try {
           await stop(b.force === true);
@@ -526,6 +680,9 @@ export async function createLauncher(
     status,
     port: webPort,
     async close() {
+      for (const done of browserSaves.values()) done(undefined, 'WebUIを終了しました');
+      await queue.close();
+      await historyWrites.catch(() => {});
       if (child) await stop(true);
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));
@@ -537,15 +694,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   launcher.server.listen(launcher.port, '127.0.0.1');
   await once(launcher.server, 'listening');
   console.log(`tela WebUI: http://127.0.0.1:${launcher.port}`);
-  if (!process.argv.includes('--no-tela')) {
-    launcher
-      .restart(
-        (await launcher.presets()).find(
-          (p) => p.name === launcher.status().activeConfig.defaultPreset,
-        ),
-      )
-      .catch((e) => console.error(`起動設定から修正してください: ${e.message}`));
-  }
   let closing = false;
   const shutdown = async () => {
     if (closing) return;

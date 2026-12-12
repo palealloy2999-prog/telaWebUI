@@ -4,7 +4,7 @@ import { createWriteStream } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { atomicJson, inside } from './core.mjs';
+import { atomicJson, inside, validatePreset } from './core.mjs';
 
 async function copyIfMissing(source, destination) {
   try {
@@ -171,7 +171,13 @@ export async function saveGeneration(userDir, value) {
       return { ...ref, storedPath: `references/${ref.storageKey}.bin` };
     }),
   );
-  const saved = { version: 1, prompt: value.prompt, params: value.params, refs };
+  const saved = {
+    version: 1,
+    prompt: value.prompt,
+    params: value.params,
+    refs,
+    ...(value.preset ? { preset: validatePreset(value.preset) } : {}),
+  };
   await atomicJson(path.join(userDir, 'generation.json'), saved);
   return saved;
 }

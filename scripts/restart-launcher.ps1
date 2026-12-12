@@ -14,6 +14,11 @@ if ($taskProcess.ExecutablePath -ne $taskExpected -or $taskProcess.CommandLine -
 }
 $taskBase = 'http://127.0.0.1:' + $taskConfig.webPort
 $taskState = Invoke-RestMethod ($taskBase + '/launcher/status') -TimeoutSec 5
+$taskJobs = @()
+try { $taskJobs = @(Invoke-RestMethod ($taskBase + '/launcher/jobs') -TimeoutSec 5) } catch { }
+if (@($taskJobs | Where-Object { $_.status -in @('queued', 'submitting', 'in_progress') -or $_.finishing }).Count -gt 0) {
+  throw 'Cancel queued/running jobs in the WebUI and wait for saving to finish before restarting.'
+}
 if ($taskState.busy) { throw 'The engine is starting. Retry after it finishes.' }
 $taskForce = $false
 $taskVideos = $null

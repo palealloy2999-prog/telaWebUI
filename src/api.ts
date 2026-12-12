@@ -51,6 +51,24 @@ async function uploadReference(file: Blob) {
   return upload;
 }
 export const api = {
+  jobs: () => request<JobRecord[]>('/launcher/jobs'),
+  enqueue: (
+    record: JobRecord,
+    preset: Preset,
+    payload: unknown,
+    autoSave: boolean,
+    embedMetadata: boolean,
+  ) =>
+    request<JobRecord>('/launcher/jobs', 'POST', {
+      record,
+      preset,
+      payload,
+      autoSave,
+      embedMetadata,
+    }),
+  cancelQueued: (id: string) => request(`/launcher/jobs/${encodeURIComponent(id)}`, 'DELETE'),
+  browserSaved: (id: string, savedPath?: string, error?: string) =>
+    request(`/launcher/jobs/${encodeURIComponent(id)}/saved`, 'POST', { savedPath, error }),
   userState: () => request<UserState>('/launcher/user-state'),
   saveHistory: (history: JobRecord[]) => {
     historyWrites = historyWrites
@@ -88,10 +106,23 @@ export const api = {
   health: () => request<Health>('/tela/health'),
   defaults: (model: string) =>
     request<GenerationDefaults>(`/launcher/defaults?model=${encodeURIComponent(model)}`),
-  models: async () =>
-    (await request<{ data: Model[] }>('/tela/v1/models')).data.filter(
-      (m) => m.capabilities?.video && !m.upscaler,
-    ),
+  models: async (): Promise<Model[]> => {
+    try {
+      return (await request<{ data: Model[] }>('/tela/v1/models')).data.filter(
+        (m) => m.capabilities?.video && !m.upscaler,
+      );
+    } catch {
+      const files = await request<ModelFile[]>('/launcher/files?dir=diffusion_models');
+      return files.map((file) => ({
+        id: file.name,
+        bytes: file.bytes,
+        format: 'safetensors',
+        upscaler: false,
+        capabilities: { video: true },
+        default_fps: 24,
+      }));
+    }
+  },
   status: () => request<LauncherStatus>('/launcher/status'),
   config: () => request<Config>('/launcher/config'),
   saveConfig: (config: Config) => request<Config>('/launcher/config', 'PUT', config),

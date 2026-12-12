@@ -16,7 +16,7 @@
     "sampler": "lcm",
     "audio": "generate",
     "aspectRatio": "16:9",
-    "megapixels": 1.5,
+    "megapixels": 0.6,
     "durationS": 5
   }
 }

@@ -1,0 +1,131 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createQueue } from '../launcher/queue.mjs';
+
+const deferred = () => {
+  let resolve;
+  const promise = new Promise((r) => {
+    resolve = r;
+  });
+  return { promise, resolve };
+};
+async function until(check) {
+  for (let i = 0; i < 200; i++) {
+    if (check()) return;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.fail('queue did not reach expected state');
+}
+const record = (id) => ({ localId: id, status: 'submitting', prompt: id, params: { seed: 1 } });
+
+test('FIFO owns immutable preset/payload snapshots and waits for saving before switching', async () => {
+  const saveGate = deferred();
+  const calls = [];
+  const queue = createQueue({
+    prepare: async (p) => {
+      calls.push(['prepare', p.loras[0].strength]);
+    },
+    submit: async (p) => {
+      calls.push(['submit', p.prompt, p.seed]);
+      return { id: p.prompt, status: 'completed' };
+    },
+    video: async () => {
+      throw new Error('unexpected poll');
+    },
+    cancel: async () => {},
+    finish: async (job) => {
+      if (job.localId === 'a') await saveGate.promise;
+      calls.push(['saved', job.localId]);
+    },
+  });
+  const preset = { loras: [{ strength: 1 }] };
+  const payload = { prompt: 'a', seed: 10 };
+  queue.add(record('a'), preset, payload, { autoSave: true });
+  queue.add(record('b'), { loras: [{ strength: 2 }] }, { prompt: 'b', seed: 20 }, {});
+  preset.loras[0].strength = 99;
+  payload.seed = 99;
+  await until(() => queue.list()[0].finishing);
+  assert.deepEqual(calls, [
+    ['prepare', 1],
+    ['submit', 'a', 10],
+  ]);
+  queue.list()[1].params.seed = 99;
+  assert.equal(queue.list()[1].params.seed, 1);
+  saveGate.resolve();
+  await until(() => !queue.active());
+  assert.deepEqual(calls, [
+    ['prepare', 1],
+    ['submit', 'a', 10],
+    ['saved', 'a'],
+    ['prepare', 2],
+    ['submit', 'b', 20],
+    ['saved', 'b'],
+  ]);
+  await queue.close();
+});
+
+test('cancelling pending and running jobs leaves other queued jobs intact and waits for recovery', async () => {
+  const gate = deferred();
+  const calls = [];
+  let polls = 0;
+  const queue = createQueue({
+    prepare: async () => {},
+    submit: async (p) => ({ id: p.prompt, status: p.prompt === 'a' ? 'in_progress' : 'completed' }),
+    video: async (id) => {
+      polls++;
+      return { id, status: 'in_progress' };
+    },
+    pause: () => new Promise((r) => setTimeout(r, 5)),
+    cancel: async (id) => {
+      calls.push(['cancel', id]);
+    },
+    recover: async () => {
+      calls.push(['recover']);
+      await gate.promise;
+    },
+    finish: async (job) => {
+      calls.push(['finished', job.localId]);
+    },
+  });
+  for (const id of ['a', 'b', 'c']) queue.add(record(id), {}, { prompt: id }, {});
+  await until(() => polls > 0);
+  queue.cancel('b');
+  queue.cancel('a');
+  await until(() => calls.some(([name]) => name === 'recover'));
+  assert.equal(queue.list()[2].status, 'queued');
+  gate.resolve();
+  await until(() => !queue.active());
+  assert.deepEqual(
+    queue.list().map((j) => j.status),
+    ['failed', 'failed', 'completed'],
+  );
+  assert.deepEqual(calls, [['cancel', 'a'], ['recover'], ['finished', 'c']]);
+  await queue.close();
+});
+
+test('startup failures and save failures are visible without losing following jobs; duplicate IDs do not resubmit', async () => {
+  let submitted = 0;
+  const queue = createQueue({
+    prepare: async (p) => {
+      if (p.bad) throw new Error('startup failed');
+    },
+    submit: async () => {
+      submitted++;
+      return { id: 'native', status: 'completed' };
+    },
+    video: async () => {},
+    cancel: async () => {},
+    finish: async () => {
+      throw new Error('disk full');
+    },
+  });
+  queue.add(record('a'), { bad: true }, {}, {});
+  queue.add(record('b'), {}, {}, {});
+  queue.add(record('b'), {}, {}, {});
+  await until(() => !queue.active());
+  assert.equal(queue.list()[0].error, 'startup failed');
+  assert.equal(queue.list()[1].status, 'completed');
+  assert.equal(queue.list()[1].saveError, 'disk full');
+  assert.equal(submitted, 1);
+  await queue.close();
+});

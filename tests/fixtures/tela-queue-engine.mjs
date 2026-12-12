@@ -1,0 +1,48 @@
+// Managed fake engine for queue tests. No models or GPU are loaded.
+import http from 'node:http';
+import { mp4 } from './mp4.mjs';
+const port = Number(process.argv[process.argv.indexOf('--listen') + 1].split(':')[1]);
+const jobs = new Map();
+const server = http.createServer(async (req, res) => {
+  res.setHeader('Content-Type', 'application/json');
+  const route = req.url;
+  if (route === '/health' || route === '/readyz') {
+    res.end(
+      JSON.stringify({
+        ready: true,
+        version: 'queue-test',
+        jobs_queued: 0,
+        jobs_in_progress: [...jobs.values()].filter((j) => j.status === 'in_progress').length,
+      }),
+    );
+  } else if (route === '/v1/videos' && req.method === 'POST') {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const payload = JSON.parse(Buffer.concat(chunks).toString());
+    const job = { id: payload.prompt, status: 'in_progress', progress: 10, elapsed_s: 0 };
+    jobs.set(job.id, job);
+    setTimeout(
+      () => {
+        if (jobs.has(job.id))
+          Object.assign(job, { status: 'completed', progress: 100, elapsed_s: 0.05 });
+      },
+      payload.prompt === 'slow' ? 10000 : 50,
+    );
+    res.end(JSON.stringify(job));
+  } else if (route.endsWith('/content')) {
+    res.setHeader('Content-Type', 'video/mp4');
+    res.end(Buffer.from(await mp4().arrayBuffer()));
+  } else {
+    const id = decodeURIComponent(route.split('/').at(-1));
+    const job = jobs.get(id);
+    if (!job) {
+      res.statusCode = 404;
+      res.end(JSON.stringify({ error: { message: 'video not found' } }));
+    } else if (req.method === 'DELETE') {
+      jobs.delete(id);
+      res.end('{}');
+    } else res.end(JSON.stringify(job));
+  }
+});
+server.listen(port, '127.0.0.1');
+process.on('SIGTERM', () => server.close(() => process.exit(0)));

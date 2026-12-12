@@ -209,7 +209,7 @@ summary {
   line-height: 1;
   border-right: 1px solid var(--line);
   padding-right: 22px;
-  padding-bottom:8px;
+  padding-bottom: 8px;
 }
 
 .top-meta {
@@ -540,11 +540,8 @@ nav button.selected {
   background: #1a2c20;
 }
 
-.preset-box strong {
-  display: block;
-  font-size: 11px;
-  font-weight: 500;
-  margin: 7px 0 12px;
+.preset-box .toolbar {
+  justify-content: flex-end;
 }
 
 .history {
@@ -645,6 +642,10 @@ nav button.selected {
 
 .parameters .hint {
   display: block;
+}
+
+.resolution-output {
+  text-align: right;
 }
 
 .compact-field {
@@ -920,4 +921,10 @@ nav button.selected {
 
 .folder-list button {
   text-align: left;
+}
+
+button.danger {
+  color: #ff9292;
+  border-color: #b84444;
+  background: #422020;
 }

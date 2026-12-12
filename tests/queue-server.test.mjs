@@ -1,0 +1,178 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { once } from 'node:events';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createLauncher } from '../launcher/server.mjs';
+import { metadataJob } from './fixtures/mp4.mjs';
+import { readMetadata } from '../shared/mp4-metadata.mjs';
+
+async function port() {
+  const server = http.createServer();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const value = server.address().port;
+  await new Promise((resolve) => server.close(resolve));
+  return value;
+}
+test('queued snapshots start lazily, reuse matching process, restart changed models/LoRA, save META and restore history', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tela-queue-test-'));
+  const config = {
+    telaPath: process.execPath,
+    webPort: await port(),
+    telaPort: await port(),
+    comfyModels: path.join(root, 'models'),
+    telaModels: 'user/data',
+    defaultPreset: 'test',
+    readyTimeoutMs: 5000,
+    folderSources: {},
+    saveDirectory: path.join(root, 'saved'),
+  };
+  async function model(dir, name, dtype = 'I8') {
+    await fs.mkdir(path.join(config.comfyModels, dir), { recursive: true });
+    const json = JSON.stringify({
+      'blocks.0.attn.qkv_proj.weight': { dtype, shape: [1], data_offsets: [0, 2] },
+    });
+    const header = Buffer.from(json.padEnd(Math.ceil(Buffer.byteLength(json) / 8) * 8));
+    const size = Buffer.alloc(8);
+    size.writeBigUInt64LE(BigInt(header.length));
+    await fs.writeFile(
+      path.join(config.comfyModels, dir, name),
+      Buffer.concat([size, header, Buffer.alloc(2)]),
+    );
+  }
+  await model('diffusion_models', 'model.safetensors');
+  await model('diffusion_models', 'second.safetensors', 'BF16');
+  await model('loras', 'adapter.safetensors');
+  await fs.writeFile(path.join(root, 'launcher.config.json'), JSON.stringify(config));
+  const spawned = [];
+  let app;
+  const create = () =>
+    createLauncher(root, {
+      readGpuMemory: async () => null,
+      spawnEngine(executable, argv, options) {
+        spawned.push(argv);
+        return spawn(
+          executable,
+          [
+            fileURLToPath(new URL('./fixtures/tela-queue-engine.mjs', import.meta.url)),
+            ...argv.slice(1),
+          ],
+          options,
+        );
+      },
+    });
+  app = await create();
+  t.after(async () => {
+    await app.close();
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  async function listen() {
+    app.server.listen(config.webPort, '127.0.0.1');
+    await once(app.server, 'listening');
+  }
+  await listen();
+  const base = `http://127.0.0.1:${config.webPort}`;
+  async function request(route, method = 'GET', data) {
+    const response = await fetch(base + route, {
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: data === undefined ? undefined : JSON.stringify(data),
+    });
+    const value = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(value));
+    return value;
+  }
+  const preset = {
+    ...metadataJob.preset,
+    quant: { dit: 'auto' },
+    loras: [],
+    videoVae: '',
+    audioVae: '',
+    extraFlags: [],
+  };
+  assert.equal(app.status().running, false);
+  async function enqueue(id, p = preset, model = '') {
+    return request('/launcher/jobs', 'POST', {
+      record: {
+        ...metadataJob,
+        localId: id,
+        createdAt: Date.now(),
+        params: { ...metadataJob.params, model },
+      },
+      preset: p,
+      payload: { prompt: id, ...metadataJob.params, model },
+      autoSave: true,
+      embedMetadata: true,
+    });
+  }
+  await enqueue('one');
+  await enqueue('two');
+  const changed = { ...preset, loras: [{ file: 'adapter.safetensors', strength: 0.4 }] };
+  await enqueue('three', changed, 'second.safetensors');
+  await enqueue('cancelled');
+  await request('/launcher/jobs/cancelled', 'DELETE');
+  // Saving a preset never changes already queued snapshots.
+  await request('/launcher/presets/test', 'PUT', { ...preset, label: 'Changed after enqueue' });
+  let jobs;
+  for (let i = 0; i < 200; i++) {
+    jobs = await request('/launcher/jobs');
+    if (jobs.every((j) => ['completed', 'failed'].includes(j.status) && !j.finishing)) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.deepEqual(
+    jobs.map((j) => j.status),
+    ['completed', 'completed', 'completed', 'failed'],
+  );
+  assert.equal(spawned.length, 2);
+  assert.ok(spawned[0].includes('dit=int8'));
+  assert.ok(spawned[1].includes('dit=bf16'));
+  assert.ok(spawned[1].some((arg) => arg.endsWith('adapter.safetensors:0.4')));
+  assert.equal(jobs[0].serverGeneration, jobs[1].serverGeneration);
+  assert.notEqual(jobs[1].serverGeneration, jobs[2].serverGeneration);
+  assert.equal(jobs[0].temporaryAvailable, false);
+  for (const job of jobs.slice(0, 3)) {
+    assert.ok(job.savedPath);
+    const metadata = await readMetadata(new Blob([await fs.readFile(job.savedPath)]));
+    assert.equal(metadata.prompt, job.prompt);
+    assert.equal(metadata.params.seed, job.params.seed);
+    assert.equal(metadata.preset.label, preset.label);
+  }
+  const savedUrl = base + '/launcher/saved-videos/one';
+  assert.equal((await fetch(savedUrl)).status, 200);
+  await fs.unlink(jobs[0].savedPath);
+  assert.equal((await fetch(savedUrl)).status, 404);
+  await app.close();
+  app = await create();
+  await listen();
+  const state = await request('/launcher/user-state');
+  assert.equal(state.history.length, 4);
+  assert.ok(state.history.some((j) => j.localId === 'one'));
+  assert.equal((await fetch(savedUrl)).status, 404);
+  assert.equal((await fetch(base + '/launcher/saved-videos/two')).status, 200);
+  assert.equal(app.status().running, false);
+  // A request received during a manual startup waits rather than failing busy.
+  const starting = app.restart(preset);
+  await enqueue('slow');
+  await starting;
+  for (let i = 0; i < 100; i++) {
+    jobs = await request('/launcher/jobs');
+    if (jobs.find((j) => j.localId === 'slow')?.status === 'in_progress') break;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.equal(jobs.find((j) => j.localId === 'slow').status, 'in_progress');
+  await enqueue('after-cancel');
+  await request('/launcher/jobs/slow', 'DELETE');
+  for (let i = 0; i < 150; i++) {
+    jobs = await request('/launcher/jobs');
+    if (jobs.find((j) => j.localId === 'after-cancel')?.savedPath) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.equal(jobs.find((j) => j.localId === 'slow').error, 'キャンセルしました');
+  assert.equal(jobs.find((j) => j.localId === 'after-cancel').status, 'completed');
+  assert.equal(spawned.length, 4);
+});

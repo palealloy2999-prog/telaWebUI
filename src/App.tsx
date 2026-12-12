@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, toDataUri } from './api';
 import { References } from './References';
 import { JobVideo } from './JobVideo';
+import { ModelSummary } from './ModelSummary';
 import { Settings } from './Settings';
 import samplers from './generated/samplers.json';
 import { captureGeneration, restoreGenerationRefs } from './persistence.mjs';
@@ -34,7 +35,6 @@ import type {
   Health,
   JobRecord,
   LauncherStatus,
-  Model,
   Preset,
   RefItem,
   ImportedMetadata,
@@ -52,24 +52,6 @@ const template = [
   .map((s) => `${s}:\n\n`)
   .join('\n');
 const active = (j: JobRecord) => ['submitting', 'queued', 'in_progress'].includes(j.status);
-const engineKey = (preset?: Preset | null) =>
-  JSON.stringify(
-    [
-      'checkpoint',
-      'quant',
-      'loras',
-      'textEncoder',
-      'videoVae',
-      'audioVae',
-      'platoKey',
-      'spark',
-      'extraFlags',
-    ].map((key) =>
-      ['videoVae', 'audioVae'].includes(key)
-        ? preset?.[key as keyof Preset] || ''
-        : preset?.[key as keyof Preset],
-    ),
-  );
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const statusNames = {
   submitting: '送信中',
@@ -86,7 +68,6 @@ export default function App() {
     [presets, setPresets] = useState<Preset[]>([]),
     [status, setStatus] = useState<LauncherStatus>();
   const [health, setHealth] = useState<Health>(),
-    [models, setModels] = useState<Model[]>([]),
     [logs, setLogs] = useState<string[]>([]),
     [showLogs, setShowLogs] = useState(false);
   const [sending, setSending] = useState(false),
@@ -105,12 +86,13 @@ export default function App() {
     jobs = useJobs((s) => s.items),
     loaded = useJobs((s) => s.loaded);
   const promptArea = useRef<HTMLTextAreaElement>(null),
-    appliedKey = useRef('');
-  const configuredDefaults = formDefaults(
-    presets.find((p) => p.name === status?.presetName)?.defaults || status?.preset?.defaults,
-  );
+    initializedPreset = useRef(false);
+  const [generationPreset, setGenerationPreset] = useState<Preset>();
+  const [selectedPreset, setSelectedPreset] = useState('');
+  const configuredDefaults = formDefaults(generationPreset?.defaults);
   const restoredInput = useRef(false),
     historyRestored = useRef(false);
+  const restoredCompleted = useRef(new Set<string>());
   const hasRunningJob = jobs.some((job) => job.status === 'in_progress');
   useEffect(() => {
     if (!hasRunningJob) return;
@@ -147,16 +129,19 @@ export default function App() {
           auto = value.auto as boolean,
           saved = value.saved as SavedGeneration | undefined;
         historyRestored.current = true;
+        restoredCompleted.current = new Set(
+          (records || []).filter((j) => !active(j)).map((j) => j.localId),
+        );
         useJobs.getState().load(
           (records || []).map((j) =>
-            j.status === 'submitting'
+            j.status === 'submitting' && !j.managed
               ? {
                   ...j,
                   status: 'failed',
                   error:
                     'ページ終了時に送信結果を確認できませんでした。重複送信を避けるためサーバログを確認してください。',
                 }
-              : j,
+              : { ...j, temporaryAvailable: false },
           ),
         );
         setDirectory(dir);
@@ -173,6 +158,10 @@ export default function App() {
             notify(`保存した入力の復元に失敗しました: ${errorMessage(e)}`);
           }
         }
+        if (saved?.preset) {
+          setGenerationPreset(saved.preset);
+          setSelectedPreset(saved.preset.name);
+        }
         setInputLoaded(true);
       })
       .catch((e) => {
@@ -188,16 +177,10 @@ export default function App() {
   useEffect(() => {
     let live = true;
     const poll = async () => {
-      const [s, h, m, l] = await Promise.allSettled([
-        api.status(),
-        api.health(),
-        api.models(),
-        api.logs(),
-      ]);
+      const [s, h, l] = await Promise.allSettled([api.status(), api.health(), api.logs()]);
       if (!live) return;
       if (s.status === 'fulfilled') setStatus(s.value);
       setHealth(h.status === 'fulfilled' ? h.value : undefined);
-      setModels(m.status === 'fulfilled' ? m.value : []);
       if (l.status === 'fulfilled') setLogs(l.value.lines);
     };
     void poll();
@@ -207,36 +190,26 @@ export default function App() {
       clearInterval(timer);
     };
   }, []);
-  useEffect(() => {
-    if (!inputLoaded || !presets.length || !status?.preset || status.external) return;
-    const savedPreset = presets.find((p) => p.name === status.presetName) || status.preset;
-    const defaults = savedPreset.defaults;
-    const key = JSON.stringify({
-      ...status.preset,
-      defaults: { ...defaults, ...formDefaults(defaults) },
+  function loadPreset(preset: Preset, keepInputs = false) {
+    setGenerationPreset(structuredClone(preset));
+    setSelectedPreset(preset.name);
+    if (keepInputs) return;
+    const { steps, cfg, sampler } = formDefaults(preset.defaults);
+    setParams({
+      ...useForm.getState().params,
+      steps,
+      cfg,
+      sampler,
+      model: '',
     });
-    if (appliedKey.current !== key) {
-      const first = appliedKey.current === '';
-      appliedKey.current = key;
-      if (first && restoredInput.current) return;
-      const aspectRatio = defaults.aspectRatio || '16:9';
-      const megapixels = defaults.megapixels ?? 1.5;
-      const durationS = defaults.durationS ?? 5;
-      setParams({
-        ...initialParams(),
-        ...defaults,
-        ...formDefaults(defaults),
-        aspectRatio,
-        megapixels,
-        durationS,
-        size: resolutionFor(aspectRatio, megapixels),
-        frames: framesForSeconds(durationS),
-        spark: status.preset.spark,
-        model: '',
-        advanced: defaults.advanced || {},
-      });
-    }
-  }, [status, presets, inputLoaded, setParams]);
+  }
+  useEffect(() => {
+    if (!inputLoaded || !presets.length || initializedPreset.current) return;
+    initializedPreset.current = true;
+    if (generationPreset) return;
+    const preset = presets.find((p) => p.name === config?.defaultPreset) || presets[0];
+    loadPreset(preset, restoredInput.current);
+  }, [inputLoaded, presets, config, generationPreset]);
   const monitors = useRef(new Map<string, () => void>());
   const saveContext = useRef({
     directory,
@@ -244,6 +217,7 @@ export default function App() {
     embedMetadata,
     saveDirectory: config?.saveDirectory,
   });
+  const browserSaving = useRef(new Set<string>());
   saveContext.current = {
     directory,
     autoSave,
@@ -256,7 +230,10 @@ export default function App() {
       setSaving(job.localId);
       try {
         let savedPath: string;
-        if (saveContext.current.saveDirectory) {
+        const embed = job.browserSavePending
+          ? job.embedMetadata === true
+          : saveContext.current.embedMetadata;
+        if (saveContext.current.saveDirectory && !job.browserSavePending) {
           savedPath = (await api.saveOutput(job, saveContext.current.embedMetadata)).savedPath;
         } else {
           let dir = saveContext.current.directory;
@@ -268,17 +245,13 @@ export default function App() {
             throw new Error(
               '設定画面で保存先のフルパスを指定するか、保存先フォルダを選択してください',
             );
-          savedPath = await saveJob(
-            job,
-            api.content(job.telaJobId),
-            dir,
-            interactive,
-            saveContext.current.embedMetadata,
-          );
+          savedPath = await saveJob(job, api.content(job.telaJobId), dir, interactive, embed);
         }
         useJobs.getState().update(job.localId, { savedPath });
+        if (job.browserSavePending) await api.browserSaved(job.localId, savedPath);
         notify('保存しました');
       } catch (e) {
+        if (job.browserSavePending) await api.browserSaved(job.localId, undefined, errorMessage(e));
         notify(`保存失敗: ${errorMessage(e)}`);
       } finally {
         setSaving(undefined);
@@ -287,8 +260,56 @@ export default function App() {
     [notify],
   );
   useEffect(() => {
+    if (!loaded) return;
+    let live = true;
+    let polling = false;
+    const poll = async () => {
+      if (polling) return;
+      polling = true;
+      try {
+        const records = await api.jobs();
+        if (!live) return;
+        for (const record of records) {
+          const existing = useJobs.getState().items.find((j) => j.localId === record.localId);
+          const temporaryAvailable =
+            record.temporaryAvailable && !restoredCompleted.current.has(record.localId);
+          if (existing)
+            useJobs.getState().update(record.localId, { ...record, temporaryAvailable });
+          else useJobs.getState().add({ ...record, temporaryAvailable });
+          if (record.browserSavePending && !browserSaving.current.has(record.localId)) {
+            browserSaving.current.add(record.localId);
+            void save(record, false);
+          }
+        }
+        for (const job of useJobs.getState().items) {
+          if (
+            job.managed &&
+            active(job) &&
+            !records.some((r) => r.localId === job.localId) &&
+            !sending
+          )
+            useJobs.getState().update(job.localId, {
+              status: 'failed',
+              error: 'WebUIの終了によりジョブが中断されました',
+            });
+        }
+      } catch {
+        /* Retry after a temporary launcher disconnect. */
+      } finally {
+        polling = false;
+      }
+    };
+    void poll();
+    const timer = setInterval(() => void poll(), 1000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [loaded, save, sending]);
+  useEffect(() => {
     for (const job of jobs) {
-      if (!job.telaJobId || !active(job) || monitors.current.has(job.localId)) continue;
+      if (job.managed || !job.telaJobId || !active(job) || monitors.current.has(job.localId))
+        continue;
       const id = job.localId,
         serverId = job.telaJobId;
       const update = (video: TelaVideo) => {
@@ -391,6 +412,7 @@ export default function App() {
     }
   }
   function restore(job: JobRecord): RefItem[] | null {
+    if (job.preset) loadPreset(job.preset, true);
     setPrompt(job.prompt);
     setParams(structuredClone(job.params));
     const matches = matchRefs(job.refs, useRefs.getState().items) as (RefItem | null)[];
@@ -416,6 +438,7 @@ export default function App() {
     return matched;
   }
   function importMetadata(metadata: ImportedMetadata) {
+    if (metadata.preset) loadPreset(metadata.preset, true);
     setPrompt(metadata.prompt);
     setParams({ ...initialParams(), ...metadata.params, seedMode: 'fix' });
     restoredInput.current = true;
@@ -438,7 +461,7 @@ export default function App() {
     );
     setTab('generate');
     notify(
-      `METAからプロンプト・設定を復元しました。${absent.length ? '不足する参照素材を追加してください。' : ''}${metadata.preset ? 'モデル・LoRAの起動設定は設定タブに復元しました。' : ''}`,
+      `METAからプロンプト・設定を復元しました。${absent.length ? '不足する参照素材を追加してください。' : ''}`,
     );
   }
   function metadataCheckbox() {
@@ -460,21 +483,12 @@ export default function App() {
   }
   async function submit(job?: JobRecord) {
     if (sending || !inputLoaded) return;
-    if (!job && importedPreset && engineKey(importedPreset) !== engineKey(status?.preset)) {
-      setTab('settings');
-      notify('METAのモデル・LoRA設定を保存して、telaを再起動してください。');
-      return;
-    }
     let inputRefs = refs,
       inputParams = params,
       inputPrompt = prompt;
     if (job) {
       const restored = restore(job);
       if (!restored) return;
-      if (!status?.preset || JSON.stringify(job.preset) !== JSON.stringify(status.preset)) {
-        notify('再実行前に履歴と同じサーバプリセットを適用してください');
-        return;
-      }
       inputRefs = restored;
       inputParams = job.params;
       inputPrompt = job.prompt;
@@ -506,7 +520,10 @@ export default function App() {
         !confirm('リクエストが上限256MBに近づいています。送信しますか？')
       )
         return;
-      await api.saveGeneration(captureGeneration(inputPrompt, inputParams, inputRefs));
+      await api.saveGeneration({
+        ...captureGeneration(inputPrompt, inputParams, inputRefs),
+        preset: job?.preset || generationPreset,
+      });
       const dataRefs = await Promise.all(enabled.map((r) => toDataUri(r.file)));
       const payload = buildRequest(inputPrompt, inputParams, dataRefs);
       if (new Blob([JSON.stringify(payload)]).size > 256 * 1024 * 1024)
@@ -532,18 +549,18 @@ export default function App() {
           height: r.height,
           durationS: r.durationS,
         })),
-        presetName: status?.external ? '外部起動・構成不明' : status?.presetName || '不明',
-        preset: status?.preset || undefined,
+        managed: true,
+        temporaryAvailable: true,
+        presetName: status?.external ? '外部起動・構成不明' : generationPreset?.name || '',
+        preset: structuredClone(job?.preset || generationPreset),
         version: health?.version,
         serverGeneration: status?.generation,
       };
       useJobs.getState().add(record);
-      const video = await api.submit(payload);
-      useJobs.getState().update(record.localId, {
-        telaJobId: video.id,
-        status: video.status,
-        progress: video.progress,
-      });
+      const preset = job?.preset || generationPreset;
+      if (!preset) throw new Error('サーバプリセットを読み込んでください');
+      const queued = await api.enqueue(record, preset, payload, autoSave, embedMetadata);
+      useJobs.getState().update(record.localId, queued);
       setMissing([]);
       notify('ジョブをキューに追加しました');
     } catch (e) {
@@ -609,9 +626,8 @@ export default function App() {
             <span>{Math.round(job.progress)}%</span>
           </div>
         )}
-        {job.status === 'completed' && !job.savedPath && (
-          <p className="hint">動画を保存すると、リロード後も履歴から再生できます。</p>
-        )}
+        {job.finishing && <p className="hint">自動保存中…</p>}
+        {job.saveError && <p className="inline-warning">保存失敗: {job.saveError}</p>}
         {job.error && <p className="inline-warning">{job.error}</p>}
         {job.connectionError && active(job) && <p className="hint">{job.connectionError}</p>}
         <p className="job-prompt">{job.prompt}</p>
@@ -636,32 +652,30 @@ export default function App() {
         )}
         <div className="toolbar">
           <button onClick={() => restore(job)}>フォームへ復元</button>
-          <button disabled={sending || !health?.ready} onClick={() => void submit(job)}>
+          <button disabled={sending || !inputLoaded} onClick={() => void submit(job)}>
             同じ条件で再実行
           </button>
           {job.status === 'completed' && (
             <>
-              <button disabled={saving === job.localId} onClick={() => void save(job)}>
+              <button
+                disabled={saving === job.localId || job.finishing}
+                onClick={() => void save(job)}
+              >
                 {saving === job.localId ? '保存中…' : '保存'}
               </button>
               {metadataCheckbox()}
             </>
           )}
-          {active(job) && job.telaJobId && (
+          {active(job) && (job.managed || job.telaJobId) && (
             <button
+              className="danger"
               onClick={() =>
-                api
-                  .cancel(job.telaJobId!)
-                  .then(() =>
-                    useJobs.getState().update(job.localId, {
-                      status: 'failed',
-                      error: 'キャンセルしました',
-                    }),
-                  )
+                (job.managed ? api.cancelQueued(job.localId) : api.cancel(job.telaJobId!))
+                  .then(() => notify('中止を要求しました'))
                   .catch((e) => notify(errorMessage(e)))
               }
             >
-              キャンセル
+              {job.status === 'queued' ? 'キューをキャンセル' : 'ジョブを中止'}
             </button>
           )}
         </div>
@@ -764,25 +778,54 @@ export default function App() {
                 <h2>生成設定</h2>
                 <span className="counter">VIDEO</span>
               </div>
-              <label>
-                チェックポイント
-                <select value={params.model} onChange={(e) => patch({ model: e.target.value })}>
-                  <option value="">サーバ既定：{status?.preset?.checkpoint || '未取得'}</option>
-                  {models.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.id} · {m.format} · {(m.bytes / 1e9).toFixed(1)} GB
+              <div className="preset-box">
+                <span className="eyebrow">PRESET</span>
+                <select
+                  aria-label="適用するプリセット"
+                  value={selectedPreset}
+                  onChange={(e) => setSelectedPreset(e.target.value)}
+                >
+                  <option value="" disabled>
+                    プリセットを選択
+                  </option>
+                  {presets.map((p) => (
+                    <option key={p.name} value={p.name}>
+                      {p.label}
                     </option>
                   ))}
                 </select>
-              </label>
+                <div className="toolbar">
+                  <button
+                    disabled={!presets.some((p) => p.name === selectedPreset)}
+                    onClick={() => {
+                      const preset = presets.find((p) => p.name === selectedPreset);
+                      if (preset) loadPreset(preset);
+                    }}
+                  >
+                    Load
+                  </button>
+                  <button
+                    disabled={!presets.some((p) => p.name === selectedPreset)}
+                    onClick={() => {
+                      const preset = presets.find((p) => p.name === selectedPreset);
+                      if (!preset) return;
+                      setImportedPreset(structuredClone(preset));
+                      setTab('settings');
+                    }}
+                  >
+                    Edit
+                  </button>
+                </div>
+              </div>
+              <ModelSummary preset={generationPreset} checkpoint={params.model} />
               <div className="two-col">
                 <label>
-                  比率
+                  Aspect Ratio
                   <select
                     value={params.aspectRatio || ''}
                     onChange={(e) => {
                       const aspectRatio = e.target.value,
-                        megapixels = params.megapixels ?? 1.5;
+                        megapixels = params.megapixels ?? 0.6;
                       patch({
                         aspectRatio,
                         megapixels,
@@ -829,12 +872,12 @@ export default function App() {
                   </select>
                 </label>
               </div>
-              <output className="hint" aria-label="計算後の幅と高さ">
+              <output className="hint resolution-output" aria-label="計算後の幅と高さ">
                 {params.size.replace('x', ' × ')} px
               </output>
               <div className="compact-field">
                 <label>
-                  時間（秒）
+                  Duration (s)
                   <input
                     type="number"
                     min="4"
@@ -848,8 +891,8 @@ export default function App() {
                     }}
                   />
                 </label>
-                <output className="hint" aria-label="フレーム数">
-                  {params.frames}フレーム
+                <output className="hint" aria-label="Frames">
+                  {params.frames} frames
                 </output>
               </div>
               <div className="compact-field">
@@ -883,7 +926,7 @@ export default function App() {
                     {key.toUpperCase()}
                     <input
                       type="number"
-                      step={key === 'cfg' ? '0.1' : '1'}
+                      step="1"
                       min={key === 'cfg' ? '0' : '1'}
                       value={params[key] ?? configuredDefaults[key]}
                       onChange={(e) =>
@@ -910,14 +953,14 @@ export default function App() {
                 </select>
               </label>
               <label>
-                音声
+                Audio
                 <select
                   value={params.audio}
                   onChange={(e) => patch({ audio: e.target.value as GenerateParams['audio'] })}
                 >
-                  <option value="generate">generate · 自動生成</option>
-                  <option value="forced">forced · 強制生成</option>
-                  <option value="none">none · なし</option>
+                  <option value="generate">generate</option>
+                  <option value="forced">forced</option>
+                  <option value="none">none</option>
                 </select>
               </label>
               <label className="check">
@@ -929,7 +972,7 @@ export default function App() {
                 Spark
               </label>
               <details>
-                <summary>詳細パラメータ</summary>
+                <summary>Advanced Parameters</summary>
                 {[
                   ...advancedKeys,
                   ...Object.keys(params.advanced).filter((key) => !advancedKeys.includes(key)),
@@ -955,30 +998,6 @@ export default function App() {
                   </div>
                 ))}
               </details>
-              <div className="preset-box">
-                <span className="eyebrow">SERVER PRESET</span>
-                <strong>
-                  {status?.external ? '外部起動・構成不明' : status?.preset?.label || '未起動'}
-                </strong>
-                <select
-                  aria-label="適用するプリセット"
-                  disabled={status?.external || status?.busy || switching}
-                  value={status?.presetName || ''}
-                  onChange={(e) => {
-                    const p = presets.find((p) => p.name === e.target.value);
-                    if (p) restart(p).catch((e) => notify(errorMessage(e)));
-                  }}
-                >
-                  <option value="" disabled>
-                    選択して起動
-                  </option>
-                  {presets.map((p) => (
-                    <option key={p.name} value={p.name}>
-                      {p.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
             </aside>
             <References notify={notify} onMetadata={importMetadata} />
             <section className="panel prompt-panel">
@@ -988,7 +1007,7 @@ export default function App() {
               </div>
               <div className="toolbar">
                 <button onClick={() => setPrompt(prompt ? `${prompt}\n\n${template}` : template)}>
-                  6節テンプレート
+                  テンプレート
                 </button>
                 <button disabled title="将来のLM Studio連携用">
                   翻訳・展開
@@ -1031,20 +1050,18 @@ export default function App() {
                 />
               </details>
               <div className="generate-actions">
-                <span className="hint">生成はサーバのキューで順番に実行されます。</span>
+                <span className="hint">生成はキューで順番に実行されます。</span>
                 <div className="toolbar">
                   <button
-                    disabled={!inputLoaded || !health?.ready || sending || switching}
-                    onClick={() => void submit()}
-                  >
-                    キューに追加
-                  </button>
-                  <button
                     className="primary"
-                    disabled={!inputLoaded || !health?.ready || sending || switching}
+                    disabled={!inputLoaded || !generationPreset || sending}
                     onClick={() => void submit()}
                   >
-                    {sending ? '送信中…' : '生成する ↗'}
+                    {sending
+                      ? 'Submitting…'
+                      : jobs.some((j) => active(j) || j.finishing)
+                        ? 'Add to Queue'
+                        : 'Run'}
                   </button>
                 </div>
               </div>
@@ -1131,7 +1148,6 @@ export default function App() {
               presets={presets}
               status={status}
               onRefresh={refresh}
-              onRestart={restart}
               notify={notify}
               dirtyChange={setDirty}
               importedPreset={importedPreset}
@@ -1146,13 +1162,14 @@ export default function App() {
             <strong>{health?.ready ? 'Ready' : status?.busy ? 'Loading' : 'Offline'}</strong>
             <span>{health?.gpu || 'tela engine'}</span>
             <span>
-              Queue {health?.jobs_queued ?? 0} · Active {health?.jobs_in_progress ?? 0}
+              Queue {jobs.filter((j) => j.status === 'queued').length} · Active{' '}
+              {jobs.filter((j) => j.status === 'in_progress' || j.status === 'submitting').length}
             </span>
             <span>{health?.version ? `v${health.version}` : ''}</span>
           </div>
           <div className="toolbar">
             <button
-              disabled={!health?.ready}
+              disabled={!health?.ready || activeJobs.length > 0}
               onClick={() =>
                 api
                   .free()
@@ -1163,7 +1180,12 @@ export default function App() {
               VRAM解放
             </button>
             <button
-              disabled={status?.external || status?.busy || switching}
+              disabled={
+                status?.external ||
+                status?.busy ||
+                switching ||
+                jobs.some((j) => active(j) || j.finishing)
+              }
               onClick={() => {
                 if (status?.running) {
                   if (confirm('telaを停止します。実行中のジョブも中止しますか？'))
@@ -1180,7 +1202,13 @@ export default function App() {
               {status?.running ? 'tela停止' : 'tela起動'}
             </button>
             <button
-              disabled={!status?.running || status.external || status.busy || switching}
+              disabled={
+                !status?.running ||
+                status.external ||
+                status.busy ||
+                switching ||
+                jobs.some((j) => active(j) || j.finishing)
+              }
               onClick={() => {
                 const preset = presets.find((p) => p.name === status?.presetName) || status?.preset;
                 if (preset) restart(preset).catch((e) => notify(errorMessage(e)));
