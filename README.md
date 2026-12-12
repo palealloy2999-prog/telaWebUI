@@ -1,4 +1,4 @@
-# taleWebUI
+# teleWebUI
 
 MiniMax-H3 / Ref2VA向けのローカルWebUIとWindows用ランチャーです。[tela](https://github.com/sfumato-ai/tela)を別プロセスで起動し、参照メディア・プロンプト・生成設定・キュー・履歴を操作できます。既存のモデルフォルダを参照して使います。
 
