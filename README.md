@@ -1,8 +1,10 @@
 # telaWebUI
 
-MiniMax-H3 / Ref2VA向けのローカルWebUIとWindows用ランチャーです。[tela](https://github.com/sfumato-ai/tela)を別プロセスで起動し、参照メディア・プロンプト・生成設定・キュー・履歴を操作できます。既存のモデルフォルダを参照して使います。
+MiniMax-H3 / Ref2VA向けのローカルWebUIとWindows用ランチャーです。[tela](https://github.com/sfumato-ai/tela)を別プロセスで起動し、参照メディア・プロンプト・生成設定・キュー・履歴を操作できます。
+ComfyUIなどで既にモデルを持っている場合は既存のモデルフォルダを参照できます。
 
-<img width="974" height="779" alt="image" src="https://github.com/user-attachments/assets/95dc0930-7ff2-475c-9c09-213d23da0c4f" />
+<img width="992" height="765" alt="image" src="https://github.com/user-attachments/assets/3865f4a5-3be6-4137-bf1d-531943ae012f" />
+
 
 ## 動作環境
 
