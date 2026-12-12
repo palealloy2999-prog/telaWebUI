@@ -11,7 +11,7 @@ import {
   listFiles,
   prepareModelView,
 } from '../launcher/core.mjs';
-import { buildRequest, matchRefs, numbered, refWarnings } from '../src/request.mjs';
+import { advancedKeys, buildRequest, matchRefs, numbered, refWarnings } from '../src/request.mjs';
 
 const preset = {
   name: 'test',
@@ -86,7 +86,36 @@ test('request allowlist keeps server-only settings out and preserves seed zero',
     options: ['spark=off', 'shift=3'],
   });
   assert.throws(() => buildRequest('scene', { ...p, advanced: { lora: 'bad' } }, []));
+  for (const key of ['latent-upscaler', 'controlnet'])
+    assert.throws(
+      () => buildRequest('scene', { ...p, advanced: { [key]: 'example' } }, []),
+      /未対応の詳細パラメータ/,
+    );
   assert.throws(() => buildRequest('scene', { ...p, size: '735x1024' }, []));
+});
+
+test('advanced option names match tela definitions, including underscore aliases', async (t) => {
+  let native;
+  try {
+    native = (
+      await Promise.all(
+        [
+          '../tela/native/src/engine/options.cpp',
+          '../tela/native/src/models/h3/options.cpp',
+          '../tela/native/apps/tela/render_spec.cpp',
+        ].map((file) => fs.readFile(new URL(file, import.meta.url), 'utf8')),
+      )
+    ).join('\n');
+  } catch (error) {
+    if (error.code === 'ENOENT') {
+      t.skip('Optional upstream source is not installed');
+      return;
+    }
+    throw error;
+  }
+  assert.equal(new Set(advancedKeys).size, advancedKeys.length);
+  for (const key of advancedKeys)
+    assert.ok(native.includes(`"${key.replaceAll('_', '-')}"`), `Unknown tela option: ${key}`);
 });
 test('replaying references preserves snapshot order and detects missing files', () => {
   const current = [

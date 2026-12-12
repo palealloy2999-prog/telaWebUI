@@ -339,6 +339,12 @@ export default function App() {
   function patch(patch: Partial<GenerateParams>) {
     setParams({ ...params, ...patch });
   }
+  function changeAdvanced(key: string, value: string) {
+    const advanced = { ...params.advanced };
+    if (value) advanced[key] = value;
+    else delete advanced[key];
+    patch({ advanced });
+  }
   function insert(text: string) {
     const textarea = promptArea.current,
       start = textarea?.selectionStart ?? prompt.length,
@@ -908,17 +914,29 @@ export default function App() {
               </label>
               <details>
                 <summary>詳細パラメータ</summary>
-                {advancedKeys.map((key) => (
-                  <label key={key}>
-                    {key}
-                    <input
-                      placeholder="未指定"
-                      value={params.advanced[key] || ''}
-                      onChange={(e) =>
-                        patch({ advanced: { ...params.advanced, [key]: e.target.value } })
-                      }
-                    />
-                  </label>
+                {[
+                  ...advancedKeys,
+                  ...Object.keys(params.advanced).filter((key) => !advancedKeys.includes(key)),
+                ].map((key) => (
+                  <div key={key}>
+                    <label>
+                      {key}
+                      <input
+                        placeholder="未指定"
+                        value={params.advanced[key] || ''}
+                        onChange={(e) => changeAdvanced(key, e.target.value)}
+                      />
+                    </label>
+                    {!advancedKeys.includes(key) && (
+                      <p className="hint">
+                        {' '}
+                        未対応{' '}
+                        <button type="button" onClick={() => changeAdvanced(key, '')}>
+                          削除
+                        </button>
+                      </p>
+                    )}
+                  </div>
                 ))}
               </details>
               <div className="preset-box">
