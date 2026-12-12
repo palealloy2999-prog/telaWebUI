@@ -206,7 +206,6 @@ export function Settings({
           <h2>実行環境</h2>
           {dirty && <span className="badge">未保存</span>}
         </div>
-        <p className="hint">モデル本体は既存のフォルダから参照します。</p>
         <label>
           Output Directory (Full Path)
           <div className="input-row">
