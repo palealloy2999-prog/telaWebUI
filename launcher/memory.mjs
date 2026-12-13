@@ -1,5 +1,32 @@
 import { execFile } from 'node:child_process';
+import { cpus } from 'node:os';
 import { promisify } from 'node:util';
+
+export function createCpuUsageReader(sample = cpus, now = Date.now) {
+  let previous;
+  let cached;
+  return () => {
+    const at = now();
+    if (previous && at - previous.at < 500) return cached;
+    const cores = sample();
+    let idle = 0,
+      total = 0;
+    for (const { times } of cores) {
+      idle += times.idle;
+      total += times.user + times.nice + times.sys + times.idle + times.irq;
+    }
+    const last = previous;
+    previous = { at, count: cores.length, idle, total };
+    cached = undefined;
+    if (last && last.count === cores.length) {
+      const elapsed = total - last.total;
+      const resting = idle - last.idle;
+      if (elapsed > 0 && resting >= 0 && resting <= elapsed)
+        cached = (100 * (elapsed - resting)) / elapsed;
+    }
+    return cached;
+  };
+}
 
 const run = promisify(execFile);
 async function queryGpu() {

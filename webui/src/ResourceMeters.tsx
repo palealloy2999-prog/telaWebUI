@@ -44,7 +44,7 @@ export function ResourceMeters({
   const used = gpu?.usedMiB ?? (health ? Math.max(0, total - health.vram_free_mb) : NaN);
   return (
     <div className="memory-usage">
-      <Meter label="VRAM" {...capacity(used / 1024, total / 1024)} />
+      <Meter label="CPU" value={memory?.cpuUsage} />
       <Meter
         label="RAM"
         {...capacity(
@@ -53,6 +53,7 @@ export function ResourceMeters({
         )}
       />
       <Meter label="GPU" value={gpu?.utilization} />
+      <Meter label="VRAM" {...capacity(used / 1024, total / 1024)} />
       <Meter label="Temp" value={gpu?.temperatureC} />
     </div>
   );

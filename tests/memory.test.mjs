@@ -1,6 +1,30 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGpuMemoryReader } from '../launcher/memory.mjs';
+import { createCpuUsageReader, createGpuMemoryReader } from '../launcher/memory.mjs';
+
+test('CPU usage measures all cores between samples and shares rapid polls', () => {
+  let at = 0;
+  const core = (user, idle) => ({ times: { user, idle, sys: 0, nice: 0, irq: 0 } });
+  let cores = [core(10, 90), core(30, 70)];
+  const read = createCpuUsageReader(
+    () => cores,
+    () => at,
+  );
+  assert.equal(read(), undefined);
+  at += 1000;
+  cores = [core(60, 140), core(30, 170)];
+  assert.equal(read(), 25);
+  assert.equal(read(), 25);
+  at += 1000;
+  cores = [core(60, 240), core(30, 270)];
+  assert.equal(read(), 0);
+  at += 1000;
+  cores = [core(160, 240), core(130, 270)];
+  assert.equal(read(), 100);
+  at += 1000;
+  cores = [];
+  assert.equal(read(), undefined);
+});
 
 test('GPU telemetry keeps available readings when individual sensors are missing', async () => {
   const read = (csv) => createGpuMemoryReader(async () => csv)();

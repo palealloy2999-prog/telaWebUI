@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { startupFailure } from './errors.mjs';
-import { createGpuMemoryReader } from './memory.mjs';
+import { createCpuUsageReader, createGpuMemoryReader } from './memory.mjs';
 import { generationDefaults } from './generation-defaults.mjs';
 import { saveOutput } from './save-output.mjs';
 import { createSavedVideos, streamSavedVideo } from './saved-videos.mjs';
@@ -40,6 +40,8 @@ export async function createLauncher(
   { readGpuMemory = createGpuMemoryReader(), spawnEngine = spawn } = {},
 ) {
   const { userDir, configFile, presetsDir } = await initializeUserData(root);
+  const readCpuUsage = createCpuUsageReader();
+  readCpuUsage();
   const savedVideos = await createSavedVideos(userDir);
   let config = validateConfig(JSON.parse(await fs.readFile(configFile, 'utf8')), root);
   const webPort = config.webPort;
@@ -237,7 +239,7 @@ export async function createLauncher(
       generation,
       activeConfig,
       launcherRestartRequired: config.webPort !== webPort,
-      memory: { ramUsedBytes, ramTotalBytes },
+      memory: { ramUsedBytes, ramTotalBytes, cpuUsage: readCpuUsage() },
     };
   }
   async function presets() {

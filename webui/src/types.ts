@@ -106,6 +106,7 @@ export interface LauncherStatus {
   activeConfig: Config;
   launcherRestartRequired: boolean;
   memory?: {
+    cpuUsage?: number;
     ramUsedBytes: number;
     ramTotalBytes: number;
     gpu?: {

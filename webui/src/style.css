@@ -302,6 +302,10 @@ main {
   box-shadow: inset 0 0 5px #0005;
 }
 
+.resource-meter[data-resource="CPU"] i {
+  background: #e4960e;
+}
+
 .resource-meter[data-resource="RAM"] i {
   background: #129929;
 }
