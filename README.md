@@ -1,6 +1,6 @@
 # telaWebUI
 
-MiniMax-H3 / Ref2VA向けのローカルWebUIとWindows用ランチャーです。[tela](https://github.com/sfumato-ai/tela)を別プロセスで起動し、参照メディア・プロンプト・生成設定・キュー・履歴を操作できます。
+MiniMax-H3向けのローカルWebUIとWindows用ランチャーです。[tela](https://github.com/sfumato-ai/tela)を使って、テキストからの動画生成、開始・終了画像を指定した動画生成、画像・動画・音声を参照した動画生成ができます。
 ComfyUIなどで既にモデルを持っている場合は既存のモデルフォルダを参照できます。
 
 <img width="992" height="765" alt="image" src="https://github.com/user-attachments/assets/3865f4a5-3be6-4137-bf1d-531943ae012f" />
@@ -76,9 +76,25 @@ telaWebUI/
     plato_keys/        # Plato Key（任意）
 ```
 
-動画VAEは `minimax_h3_video_vae_int8_convrot.safetensors`、音声VAEは `minimax_h3_audio_vae_fp32.safetensors` を `Models/vae/` に配置します。エンコード用の `minimax_h3_video_vae_fp16.safetensors` は任意で、ない場合はINT8版に含まれるエンコーダーを使用します。
+#### モデルのダウンロード
+
+チェックポイントは使いたい生成方式に合わせて選びます。T2VA・I2VA・FL2VAは同じFL2VAファイルを使います。両方のチェックポイントを使う場合も、テキストエンコーダーとVAEは共通です。
+
+| 種類 | ダウンロード（Hugging Face） | 配置先 |
+|---|---|---|
+| T2VA・I2VA・FL2VA | [minimax_h3_fl2va_pruned_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors) | `Models/diffusion_models/` |
+| Ref2VA | [minimax_h3_ref2va_pruned_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors) | `Models/diffusion_models/` |
+| テキストエンコーダー | [qwen3vl_32b_minimax_h3_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors) | `Models/text_encoders/` |
+| 映像VAE | [minimax_h3_video_vae_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_video_vae_int8_convrot.safetensors) | `Models/vae/` |
+| 音声VAE | [minimax_h3_audio_vae_fp32.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_audio_vae_fp32.safetensors) | `Models/vae/` |
+| 映像エンコード用（任意） | [minimax_h3_video_vae_fp16.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_video_vae_fp16.safetensors) | `Models/vae/` |
+| LoRA（任意） | [FL2V・Ref2V用LoRA一覧](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/loras) | `Models/loras/` |
+
+映像エンコード用のFP16版がない場合はINT8版に含まれるエンコーダーを使用します。
 
 Qwen3-VLの小型エンコーダー（2B・4B・8B）を使用する場合は、対応するPlato Keyの `.safetensors` を `Models/plato_keys/` に配置し、設定画面の `plato-key` で選択します。Qwen3-VL-32Bを使用する場合は通常不要です。
+
+#### 起動設定
 
 1. `start-ui.cmd` をダブルクリックします。
 2. ブラウザで **http://127.0.0.1:5174** を開き、「設定」を選択します。
@@ -104,7 +120,24 @@ WebUIは既定で `127.0.0.1:5174`、telaは `127.0.0.1:8765` に限定して待
 
 ## 使い方と保存
 
-参照メディアをドロップし、プロンプトと生成設定を入力して「Run」を押します。実行中はボタンが「Add to Queue」に変わります。各ジョブは追加時の設定で順番に実行され、モデルやLoRAの設定が異なる場合は自動でtelaを再起動します。プリセットの選択変更では各モデル・LoRAとSTEP・CFG・Samplerだけを反映し、Seed・解像度・比率などの生成設定やプロンプト・参照素材は維持します。
+### 生成方式の選択
+
+「生成設定」の **PRESET** でモデル構成を選び、**Mode** で生成方式を選びます。付属プリセットはRef2VA用です。FL2VAを使うには、設定画面でプリセットを複製し、CheckpointをFL2VAに変更して保存します。LoRAもチェックポイントに対応するものを選んでください。
+
+| Mode | チェックポイントの例 | 入力と使い方 |
+|---|---|---|
+| T2VA | FL2VA | テキストだけで生成できます。画像・動画は送信しません。 |
+| I2VA | FL2VA | 有効な画像の1枚目を開始フレーム（First）に使います。 |
+| FL2VA | FL2VA | 有効な画像の1枚目を開始（First）、2枚目を終了（Last）に使います。 |
+| Ref2VA | Ref2VA | 有効な画像・動画・音声を参照します。プロンプトに `<Picture 1>` などを挿入して素材を指定できます。 |
+
+画像の順番は参照メディア内でドラッグして変更できます。I2VA・FL2VAでは画像の順番と出力フレーム数から `pins` が自動で決まります。余分な画像と動画は「対象外」と表示され、素材を残したままModeを切り替えられます。有効な音声はどのModeでも送信します。
+
+どのチェックポイントでも4種類のModeを選べます。使うモデルの対応方式に合わせて選択してください。モデル構成が同じならModeを切り替えてもtelaの再起動は不要です。
+
+### 生成とキュー
+
+プロンプトと生成設定を入力して「Run」を押します。実行中はボタンが「Add to Queue」に変わります。各ジョブは追加時の設定で順番に実行され、モデルやLoRAの設定が異なる場合は自動でtelaを再起動します。プリセットの選択変更では各モデル・LoRAとSteps・CFG・Samplerを反映し、Seed・解像度・比率・プロンプト・参照素材は維持します。Modeもそのまま引き継ぎます。
 
 クリップボードの画像などは、参照メディア内のドロップエリアをクリックしてアクティブにしてからCtrl+Vで追加できます。他の場所がアクティブなときは参照として取り込みません。
 

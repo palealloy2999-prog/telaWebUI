@@ -1,5 +1,5 @@
 // ISO BMFF private UUID extension. Media samples and their offsets remain unchanged.
-import { advancedKeys } from '../webui/src/request.mjs';
+import { advancedKeys, generationModes } from '../webui/src/request.mjs';
 const uuid = Uint8Array.from([
   0x74, 0x65, 0x6c, 0x61, 0x57, 0x65, 0x42, 0x55, 0x89, 0x5e, 0xa2, 0x31, 0x69, 0x02, 0x51, 0x01,
 ]);
@@ -7,6 +7,7 @@ const limit = 2 * 1024 * 1024;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 const fields = [
+  'mode',
   'model',
   'size',
   'frames',
@@ -50,6 +51,8 @@ export function generationMetadata(job) {
     )
       throw new Error(`METAの${key}が不正です`);
   }
+  if (params.mode !== undefined && !generationModes.includes(params.mode))
+    throw new Error('METAの生成方式が不正です');
   params.advanced = Object.fromEntries(
     Object.entries(job.params.advanced || {}).filter(
       ([key, value]) => advancedKeys.includes(key) && typeof value === 'string',

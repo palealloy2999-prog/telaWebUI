@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { pastedMedia, referenceKind } from './clipboard';
-import { numbered } from './request.mjs';
+import { modeRefs, numbered } from './request.mjs';
 import { useForm, useRefs } from './store';
 import type { RefItem } from './types';
 export function References({
@@ -79,11 +79,12 @@ export function References({
       window.removeEventListener('drop', drop);
     };
   });
+  const selected = modeRefs(items, params.mode);
   return (
     <aside className="panel references">
       <div className="section-title">
         <h2>参照メディア</h2>
-        <span className="counter">{items.filter((r) => r.enabled).length} active</span>
+        <span className="counter">{selected.filter((r: RefItem) => r.enabled).length} active</span>
       </div>
       <div
         className="dropzone"
@@ -135,7 +136,7 @@ export function References({
         </button>
       </div>
       <div className="ref-list">
-        {numbered(items).map((r: RefItem & { token: string }) => (
+        {numbered(selected).map((r: RefItem & { token: string; role: string }, i: number) => (
           <article
             key={r.id}
             className={`ref-card ${r.enabled ? '' : 'muted'}`}
@@ -172,12 +173,12 @@ export function References({
               <label className="check">
                 <input
                   type="checkbox"
-                  checked={r.enabled}
+                  checked={items[i].enabled}
                   onChange={() =>
                     set(items.map((v) => (v.id === r.id ? { ...v, enabled: !v.enabled } : v)))
                   }
                 />
-                <code>{r.token || r.kind}</code>
+                <code>{r.role || r.token || r.kind}</code>
               </label>
               <span className="filename" title={r.name}>
                 {r.name}
@@ -193,7 +194,7 @@ export function References({
           </article>
         ))}
       </div>
-      {!items.length && (
+      {!items.length && (!params.mode || params.mode === 'Ref2VA') && (
         <p className="hint">参照を有効にすると、プロンプト用の番号が表示されます。</p>
       )}
       <details>

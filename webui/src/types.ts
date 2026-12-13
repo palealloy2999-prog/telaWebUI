@@ -25,6 +25,7 @@ export interface RefMeta {
   durationS?: number;
 }
 export interface GenerateParams {
+  mode?: string;
   model: string;
   size: string;
   frames: number;

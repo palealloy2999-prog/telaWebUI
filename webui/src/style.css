@@ -327,7 +327,7 @@ nav button.selected {
   display: grid;
   grid-template-columns: 240px 220px minmax(300px, 1.2fr) minmax(300px, 1fr);
   gap: 17px;
-  align-items: stretch;
+  align-items: start;
 }
 
 .panel {

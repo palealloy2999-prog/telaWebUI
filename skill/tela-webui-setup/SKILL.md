@@ -97,7 +97,8 @@ cd ..
 3. 「プリセット」でCheckpoint、Text Encoder、Video VAE、Audio VAE、必要なLoRAを選択する。付属プリセットを所有モデルと搭載VRAMに合わせる。量子化は`auto`が初期値で、明示指定を優先する。
 4. `Generation Defaults`でSTEP・CFG・Samplerを設定して「保存」を押す。付属プリセットは6ステップ・CFG 0・Sampler `lcm`。`extraFlags`の`--vram-budget`も実機に合わせて調整する。
 5. 生成画面で使用する`PRESET`を選択する。選択変更で各モデル・LoRA、STEP・CFG・Samplerを反映する。初回設定で最初から選択中のプリセットを編集した場合は、生成前に画面をリロードして反映を確認する。生成後に既存プリセットを更新した場合は、一度別のプリセットを選んでから選び直す。Seed・比率・解像度・時間・プロンプト・参照素材は変更されない。
-6. 「Run」で生成を開始する。停止中ならtelaを起動し、起動構成が異なる場合は自動で再起動する。生成せず起動確認だけをする場合は、画面下部の「tela起動」で現在アクティブなプリセットを起動する。
+6. 生成設定のModeは常に4種類から選べる。使用モデルの対応方式に合わせて選択する。例えばFL2VAチェックポイントではT2VA（画像なし）、I2VA（開始画像）、FL2VA（開始・終了画像）から選ぶ。Ref2VAチェックポイントではRef2VAを使う。モデルのダウンロード先と入力方法は[README](../../README.md)を参照する。
+7. 「Run」で生成を開始する。停止中ならtelaを起動し、起動構成が異なる場合は自動で再起動する。生成せず起動確認だけをする場合は、画面下部の「tela起動」で現在アクティブなプリセットを起動する。
 
 Video VAEの選択はエンコード・デコード共通で使用する。VAEを未指定にするとtela既定値を使用する。
 自動保存は初期状態でON。保存先が空欄の場合はブラウザのフォルダ選択を使用する。
@@ -144,7 +145,7 @@ Video VAEの選択はエンコード・デコード共通で使用する。VAE�
 
 [Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3)から、手順2に示したRef2VAチェックポイント・テキストエンコーダー・映像VAE・音声VAEを取得する。
 
-FL2VAを使用する場合は`diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors`、LightX2Vの8ステップLoRAを使用する場合は`loras/minimax_h3_fl2v_turbo_8step_v1.0_768p_comfyui_bf16.safetensors`も同配布元から取得できる。
+T2VA・I2VA・FL2VAには[FL2VAチェックポイント](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors)を使用する。この3方式だけを使う場合はRef2VAチェックポイントを省略できる。必要に応じて[モデルに対応するLoRA](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/loras)を選ぶ。
 
 ### 任意モデル
 

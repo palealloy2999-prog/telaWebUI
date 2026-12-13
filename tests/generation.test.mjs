@@ -9,8 +9,42 @@ import {
   formatSeconds,
   remainingSeconds,
 } from '../webui/src/generation.mjs';
-import { buildRequest } from '../webui/src/request.mjs';
+import { buildRequest, generationModes, modeRefs } from '../webui/src/request.mjs';
 import { inferGenerationDefaults } from '../launcher/generation-defaults.mjs';
+
+test('all four modes are available regardless of checkpoint', () => {
+  assert.deepEqual(generationModes, ['T2VA', 'I2VA', 'FL2VA', 'Ref2VA']);
+});
+
+test('mode filters only the submitted media and derives pins from enabled order and actual frames', () => {
+  const refs = ['video', 'picture', 'picture', 'audio', 'picture', 'picture'].map((kind, i) =>
+    Object.freeze({ kind, enabled: i !== 1, id: String(i) }),
+  );
+  function request(mode, frames = 124, items = refs) {
+    const media = modeRefs(items, mode);
+    const params = { mode, size: '128x128', frames, seed: 1, advanced: { pins: 'none,5,6' } };
+    return buildRequest(
+      'prompt',
+      params,
+      media.filter((r) => r.enabled).map((r) => r.id),
+      media,
+    );
+  }
+  assert.deepEqual(request('T2VA').refs, ['3']);
+  assert.deepEqual(request('T2VA').options, []);
+  assert.deepEqual(request('I2VA').refs, ['2', '3']);
+  assert.deepEqual(request('I2VA').options, ['pins=0']);
+  assert.deepEqual(request('FL2VA').refs, ['2', '3', '4']);
+  assert.deepEqual(request('FL2VA').options, ['pins=0,123']);
+  assert.deepEqual(request('FL2VA', 22).options, ['pins=0,21']);
+  assert.deepEqual(request('FL2VA', 22, [...refs].reverse()).refs, ['5', '4', '3']);
+  assert.equal(modeRefs(refs, 'FL2VA')[4].role, 'Last');
+  assert.deepEqual(request('Ref2VA').refs, ['0', '2', '3', '4', '5']);
+  assert.deepEqual(request('Ref2VA').options, ['pins=none,5,6']);
+  assert.deepEqual(request(undefined), request('Ref2VA'));
+  assert.throws(() => request('I2VA', 22, []), /1枚/);
+  assert.throws(() => request('FL2VA', 22, refs.slice(0, 4)), /2枚/);
+});
 
 test('all supplied aspect ratios and megapixels produce aligned dimensions near the requested area', () => {
   assert.equal(aspectRatios.length, 9);

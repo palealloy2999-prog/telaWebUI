@@ -19,6 +19,29 @@ export const advancedKeys = [
   'remake',
   'facefix',
 ];
+const flModes = ['T2VA', 'I2VA', 'FL2VA'];
+export const generationModes = [...flModes, 'Ref2VA'];
+/**
+ * @template { { enabled: boolean, kind: string } } T
+ * @param {T[]} refs
+ * @param {string | undefined} mode
+ * @returns {(T & {role: string})[]}
+ */
+export function modeRefs(refs, mode) {
+  let index = 0;
+  return refs.map((ref) => {
+    let role = '';
+    if (ref.enabled && flModes.includes(mode) && ref.kind !== 'audio') {
+      role = '対象外';
+      if (ref.kind === 'picture' && mode !== 'T2VA') {
+        index++;
+        if (index === 1) role = 'First';
+        if (index === 2 && mode === 'FL2VA') role = 'Last';
+      }
+    }
+    return { ...ref, role, enabled: ref.enabled && role !== '対象外' };
+  });
+}
 export function numbered(refs) {
   const counts = { picture: 0, video: 0, audio: 0 };
   return refs.map((ref) => ({
@@ -41,7 +64,7 @@ export function refWarnings(prompt, refs) {
   if (tokens.size && !used.length) warnings.push('有効参照がプロンプト内で参照されていません');
   return warnings;
 }
-export function buildRequest(prompt, p, refs) {
+export function buildRequest(prompt, p, refs, media = []) {
   if (!prompt.trim()) throw new Error('プロンプトを入力してください');
   const match = /^(\d+)x(\d+)$/.exec(p.size);
   if (!match || match.slice(1).some((v) => +v < 32 || +v % 32))
@@ -51,6 +74,13 @@ export function buildRequest(prompt, p, refs) {
   if (!Number.isInteger(p.frames) || p.frames < 1)
     throw new Error('フレーム数は1以上の整数で指定してください');
   const options = [];
+  if (flModes.includes(p.mode)) {
+    const needed = { T2VA: 0, I2VA: 1, FL2VA: 2 }[p.mode];
+    if (media.filter((r) => r.enabled && r.kind === 'picture').length !== needed)
+      throw new Error(`${p.mode}には有効な画像が${needed}枚必要です`);
+    if (needed && p.frames < 5) throw new Error('キーフレームには5フレーム以上必要です');
+    if (needed) options.push(needed === 1 ? 'pins=0' : `pins=0,${p.frames - 1}`);
+  }
   if (p.spark !== undefined) options.push(`spark=${p.spark ? 'on' : 'off'}`);
   for (const [field, key] of [
     ['sheetMegapixels', 'sheet-megapixels'],
@@ -62,6 +92,7 @@ export function buildRequest(prompt, p, refs) {
     }
   }
   for (const [key, val] of Object.entries(p.advanced || {})) {
+    if (key === 'pins' && flModes.includes(p.mode)) continue;
     if (!advancedKeys.includes(key)) throw new Error(`未対応の詳細パラメータ: ${key}`);
     if (String(val).trim()) options.push(`${key}=${val}`);
   }

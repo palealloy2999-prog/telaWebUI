@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { createLauncher } from '../launcher/server.mjs';
 import { metadataJob } from './fixtures/mp4.mjs';
 import { readMetadata } from '../shared/mp4-metadata.mjs';
+import { buildRequest } from '../webui/src/request.mjs';
 
 async function port() {
   const server = http.createServer();
@@ -96,22 +97,25 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
     extraFlags: [],
   };
   assert.equal(app.status().running, false);
-  async function enqueue(id, p = preset, model = '') {
+  async function enqueue(id, p = preset, model = '', mode = 'I2VA') {
+    const params = { ...metadataJob.params, model, mode };
+    const refs = mode === 'T2VA' ? [] : metadataJob.refs;
     return request('/launcher/jobs', 'POST', {
       record: {
         ...metadataJob,
         localId: id,
         createdAt: Date.now(),
-        params: { ...metadataJob.params, model },
+        params,
+        refs,
       },
       preset: p,
-      payload: { prompt: id, ...metadataJob.params, model },
+      payload: buildRequest(id, params, refs.map((ref) => ref.name), refs),
       autoSave: true,
       embedMetadata: true,
     });
   }
   await enqueue('one');
-  await enqueue('two');
+  await enqueue('two', preset, '', 'T2VA');
   const changed = { ...preset, loras: [{ file: 'adapter.safetensors', strength: 0.4 }] };
   await enqueue('three', changed, 'second.safetensors');
   await enqueue('cancelled');
@@ -133,6 +137,8 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
   assert.ok(spawned[1].includes('dit=bf16'));
   assert.ok(spawned[1].some((arg) => arg.endsWith('adapter.safetensors:0.4')));
   assert.equal(jobs[0].serverGeneration, jobs[1].serverGeneration);
+  assert.equal(jobs[0].params.mode, 'I2VA');
+  assert.equal(jobs[1].params.mode, 'T2VA');
   assert.notEqual(jobs[1].serverGeneration, jobs[2].serverGeneration);
   assert.equal(jobs[0].temporaryAvailable, false);
   for (const job of jobs.slice(0, 3)) {
@@ -140,6 +146,7 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
     const metadata = await readMetadata(new Blob([await fs.readFile(job.savedPath)]));
     assert.equal(metadata.prompt, job.prompt);
     assert.equal(metadata.params.seed, job.params.seed);
+    assert.equal(metadata.params.mode, job.params.mode);
     assert.equal(metadata.preset.label, preset.label);
   }
   const savedUrl = base + '/launcher/saved-videos/one';

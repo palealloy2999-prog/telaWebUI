@@ -3,6 +3,19 @@ import assert from 'node:assert/strict';
 import { embedMetadata, readMetadata, generationMetadata } from '../shared/mp4-metadata.mjs';
 import { mp4, box, metadataJob } from './fixtures/mp4.mjs';
 
+test('META accepts all modes independently of checkpoint naming', async () => {
+  for (const checkpoint of ['ref2va.safetensors', 'fl2va.safetensors', 'custom.safetensors']) {
+    for (const mode of ['T2VA', 'I2VA', 'FL2VA', 'Ref2VA']) {
+      const video = await embedMetadata(mp4(), {
+        ...metadataJob,
+        params: { ...metadataJob.params, mode },
+        preset: { ...metadataJob.preset, checkpoint },
+      });
+      assert.equal((await readMetadata(video)).params.mode, mode);
+    }
+  }
+});
+
 test('MP4 META round trip preserves media bytes, unicode prompt, settings, model and LoRA without private paths', async () => {
   const source = mp4();
   const job = {

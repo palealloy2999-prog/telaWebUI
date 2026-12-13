@@ -3,6 +3,7 @@ import type { GenerateParams, JobRecord, RefItem } from './types';
 import { resolutionFor, framesForSeconds, formDefaults } from './generation.mjs';
 export const initialParams = (): GenerateParams => ({
   model: '',
+  mode: 'Ref2VA',
   size: resolutionFor('16:9', 0.6),
   aspectRatio: '16:9',
   megapixels: 0.6,

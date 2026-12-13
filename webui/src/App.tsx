@@ -20,6 +20,8 @@ import {
 } from './generation.mjs';
 import {
   advancedKeys,
+  generationModes,
+  modeRefs,
   buildRequest,
   matchRefs,
   numbered,
@@ -91,6 +93,8 @@ export default function App() {
   const [generationPreset, setGenerationPreset] = useState<Preset>();
   const [selectedPreset, setSelectedPreset] = useState('');
   const configuredDefaults = formDefaults(generationPreset?.defaults);
+  const mode = params.mode ?? 'Ref2VA';
+  const effectiveRefs = modeRefs(refs, mode);
   const restoredInput = useRef(false),
     historyRestored = useRef(false);
   const restoredCompleted = useRef(new Set<string>());
@@ -487,7 +491,8 @@ export default function App() {
     setSending(true);
     let record: JobRecord | undefined;
     try {
-      buildRequest(inputPrompt, inputParams, []);
+      const selected = modeRefs(inputRefs, inputParams.mode);
+      buildRequest(inputPrompt, inputParams, [], selected);
       if (!job) {
         inputParams = {
           ...inputParams,
@@ -496,7 +501,7 @@ export default function App() {
         };
         setParams(inputParams);
       }
-      const enabled = inputRefs.filter((r) => r.enabled);
+      const enabled = selected.filter((r) => r.enabled);
       const estimated =
         enabled.reduce((sum, r) => sum + Math.ceil(r.file.size / 3) * 4 + 200, 0) +
         inputPrompt.length * 4;
@@ -512,7 +517,7 @@ export default function App() {
         preset: job?.preset || generationPreset,
       });
       const dataRefs = await Promise.all(enabled.map((r) => toDataUri(r.file)));
-      const payload = buildRequest(inputPrompt, inputParams, dataRefs);
+      const payload = buildRequest(inputPrompt, inputParams, dataRefs, selected);
       if (new Blob([JSON.stringify(payload)]).size > 256 * 1024 * 1024)
         throw new Error('本文が256MBを超えています');
       record = {
@@ -524,7 +529,7 @@ export default function App() {
         prompt: inputPrompt,
         params: structuredClone(inputParams),
         requestParameters: requestPreview(payload),
-        refs: inputRefs.map((r) => ({
+        refs: selected.map((r) => ({
           id: r.id,
           name: r.name,
           kind: r.kind,
@@ -558,7 +563,8 @@ export default function App() {
       setSending(false);
     }
   }
-  const warnings = refWarnings(prompt, refs);
+  const promptRefs = effectiveRefs.filter((r) => !r.role);
+  const warnings = refWarnings(prompt, promptRefs);
   const launchError = status?.lastError || initError;
   const engineState = status?.busy ? 'loading' : health?.ready ? 'online' : '';
   const gpuMemory =
@@ -625,6 +631,7 @@ export default function App() {
         {job.connectionError && active(job) && <p className="hint">{job.connectionError}</p>}
         <p className="job-prompt">{job.prompt}</p>
         <div className="job-meta">
+          {job.params.mode && <span>{job.params.mode}</span>}
           <span>
             {job.params.size} · {job.params.frames}f
           </span>
@@ -828,8 +835,16 @@ export default function App() {
                     Edit
                   </button>
                 </div>
+                <ModelSummary preset={generationPreset} checkpoint={params.model} />
               </div>
-              <ModelSummary preset={generationPreset} checkpoint={params.model} />
+              <label>
+                Mode
+                <select value={mode} onChange={(e) => patch({ mode: e.target.value })}>
+                  {generationModes.map((name) => (
+                    <option key={name}>{name}</option>
+                  ))}
+                </select>
+              </label>
               <div className="two-col">
                 <label>
                   Aspect Ratio
@@ -986,7 +1001,7 @@ export default function App() {
               <details>
                 <summary>Advanced Parameters</summary>
                 {[
-                  ...advancedKeys,
+                  ...advancedKeys.filter((key) => key !== 'pins' || mode === 'Ref2VA'),
                   ...Object.keys(params.advanced).filter((key) => !advancedKeys.includes(key)),
                 ].map((key) => (
                   <div key={key}>
@@ -1034,7 +1049,7 @@ export default function App() {
                 onChange={(e) => setPrompt(e.target.value)}
               />
               <div className="tokens">
-                {(numbered(refs) as (RefItem & { token: string })[])
+                {(numbered(promptRefs) as (RefItem & { token: string })[])
                   .filter((r) => r.enabled)
                   .map((r) => (
                     <button key={r.id} onClick={() => insert(r.token)}>
