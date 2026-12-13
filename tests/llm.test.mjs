@@ -12,7 +12,7 @@ import { mp4, metadataJob } from './fixtures/mp4.mjs';
 
 test('PLaMo preserves H3 syntax, quoted literals and language-specific dialogue', async () => {
   const input =
-    'summary:\r\n<Picture 1> 風景 || <Video 2> "日本語" <Audio 1>\n<b>[japanese]また明日。</b><b>[english] 猫 </b><b>[ja]Hello</b><b>[unknown]犬</b>';
+    'summary:\r\n<Picture 1> 風景 || <Video 2> "日本語" <Audio 1>\n<d>[japanese]また明日。</d><d>[english] 猫 </d><d>[ja]Hello</d><d>[unknown]犬</d>';
   const calls = [];
   const out = await translateScene(input, async (text, target) => {
     calls.push([text, target]);

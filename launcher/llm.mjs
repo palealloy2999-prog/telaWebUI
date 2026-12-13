@@ -14,7 +14,7 @@ const defaults = {
   device: 'CPU',
   timeout: 300,
   systemPrompt:
-    'Translate the scene prompt into English. Return only the resulting prompt. Preserve all section headings, line breaks, <Picture N>, <Audio N>, <Video N> and || separators. For <b>[language]dialogue</b>, preserve the markup and write only the dialogue in the indicated language. Leave unknown tags unchanged.',
+    'Translate the scene prompt into English. Return only the resulting prompt. Preserve all section headings, line breaks, <Picture N>, <Audio N>, <Video N> and || separators. For <d>[language]dialogue</d>, preserve the markup and write only the dialogue in the indicated language. Leave unknown tags unchanged.',
 };
 function validate(c) {
   if (
@@ -76,14 +76,14 @@ export async function translateScene(source, translate) {
   }
   let output = '';
   const tokens =
-    /(<b>\[[^\]\r\n]*\][\s\S]*?<\/b>|"(?:\\.|[^"\\])*"|<(?:Picture|Audio|Video) \d+>|\|\||\r?\n)/gi;
+    /(<d>\[[^\]\r\n]*\][\s\S]*?<\/d>|"(?:\\.|[^"\\])*"|<(?:Picture|Audio|Video) \d+>|\|\||\r?\n)/gi;
   const pieces = source.split(tokens);
   for (const [i, chunk] of pieces.entries()) {
     if (i % 2 === 0) {
       const head = chunk.match(headings)?.[0] || '';
       output += head + (await part(chunk.slice(head.length), 'en'));
     } else {
-      const match = chunk.match(/^(<b>\[([^\]]*)\])([\s\S]*?)(<\/b>)$/i);
+      const match = chunk.match(/^(<d>\[([^\]]*)\])([\s\S]*?)(<\/d>)$/i);
       if (!match) {
         output += chunk;
         continue;
