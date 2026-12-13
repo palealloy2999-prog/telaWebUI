@@ -12,6 +12,20 @@
   border: 0;
 }
 
+.llm-settings legend {
+  color: var(--soft);
+  font-size: 12px;
+  padding: 0;
+}
+
+.llm-settings fieldset fieldset {
+  margin: 12px 0;
+}
+
+.llm-settings fieldset:disabled {
+  opacity: 0.6;
+}
+
 .model-input-row {
   display: flex;
   align-items: center;

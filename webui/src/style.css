@@ -76,7 +76,8 @@ button:focus-visible {
   outline: 2px solid #8ed9ae33;
 }
 
-input[type='checkbox'] {
+input[type='checkbox'],
+input[type='radio'] {
   width: 15px;
   height: 15px;
   accent-color: var(--accent);

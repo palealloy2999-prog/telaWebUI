@@ -126,7 +126,14 @@ Qwen3-VLの小型エンコーダー（2B・4B・8B）を使用する場合は、
 | Processing Mode | PLaMo専用の翻訳は **PLaMo Translate**、Qwenなどのチャットモデルは **Chat Completion** |
 | Device | CPU または CUDA。実行中にデバイスは自動変更されません。 |
 | Timeout (s) | 推論後にモデルを保持する秒数。既定は300秒、0は即時解放です。 |
-| System Prompt | Chat Completionで使う指示文。翻訳や描写の追加などを指定できます。 |
+| Context Size (tokens) | Chat Completionの入力と出力を合わせた上限です。既定は32,768です。モデルの対応長と空きメモリに合わせて16,384～131,072から選択できます。変更は次回のLLM実行時に反映されます。 |
+| System Prompt | Chat Completion用の指示文です。Autoは生成画面のModeに連動し、Customは全Modeで同じ入力欄を使います。 |
+
+**Auto** は [MiniMax H3 公式ガイド](https://github.com/MiniMax-AI/MiniMax-H3/tree/main/skills/h3-prompt-writing) のルールをMode別にまとめた `LLM/system_prompt/` 内の `T2VA.txt`、`I2VA.txt`、`FL2VA.txt`、`Ref2VA.txt` を使います。設定画面で内容を確認できます。ファイルの編集は次のLLM実行時に反映されます。**Custom** の入力内容はAutoに切り替えても保持されます。PLaMo TranslateではSystem Promptを使用しません。
+
+各ファイルには公式ガイドの共通記述規則と該当Modeの詳細規則・完成例が含まれます。Ref2VAには専用ガイド全文も収録しています。
+
+どちらの指示文でも `{{mode}}`、`{{duration}}`（フレーム数÷24の秒数、小数2桁）、`{{frames}}`、`{{width}}`、`{{height}}`、`{{aspect_ratio}}`、`{{audio}}`、`{{references}}` が実行時に置き換わります。参照素材についてLLMに渡すのは有効なラベルと開始・終了の役割だけです。素材の特徴はユーザー入力に記述してください。
 
 ## 起動・再起動・終了
 
@@ -157,11 +164,13 @@ WebUIは既定で `127.0.0.1:5174`、telaは `127.0.0.1:8765` に限定して待
 
 ### シーンプロンプト
 
+「テンプレート」は選択中のModeに合わせた書式を末尾に追加します。未記入の初期テンプレートはModeに連動します。T2VAは3節、I2VAとFL2VAは画像の位置指定と3節、Ref2VAは6節です。FL2VAの初期書式は1ショット用です。複数ショットの場合は冒頭のPicture 2に対応するShot番号を最後のショットに合わせてください。本文を編集した後に長さを変えた場合は終了時刻も確認してください。
+
 「ユーザー入力」に文章を書き、**LLM実行** を押すと、ローカルで処理した結果が「LLM」タブに表示されます。結果は自由に編集できます。**LLM再実行** も「ユーザー入力」を使います。タブの切り替えだけでは推論しません。
 
 **Runは選択中のタブの文章を送信します。** 生成時に両方の文章と選択タブをローカルに保存します。MP4のMETAには通常、送信した文章だけが入ります。「両タブの文章を含める」を選ぶと、未使用の文章もMP4に含まれます。
 
-PLaMo Translateでは地の文を英訳し、6節の見出し、参照トークン、`||`、半角の二重引用符で囲んだ文を維持します。セリフは `<d>[japanese]また明日。</d>` なら日本語、`<d>[english]また明日。</d>` なら英語にします。Chat CompletionではSystem Promptで指定します。
+PLaMo Translateでは地の文を英訳し、各節の見出し、ショット番号、参照トークン、`||`、半角の二重引用符で囲んだ文を維持します。セリフは `<d>[japanese]また明日。</d>` なら日本語、`<d>[english]また明日。</d>` なら英語にします。Chat CompletionではSystem Promptで指定します。
 
 動画の起動・生成・キュー待ち中はLLMを実行できません。LLM実行中は動画を送信できません。動画生成前にllama-serverを停止し、CUDAでLLMを使うときは起動中のtelaにVRAM解放を要求します。画面下部の「llama停止」でも読み込みや推論を中止してモデルを解放できます。
 

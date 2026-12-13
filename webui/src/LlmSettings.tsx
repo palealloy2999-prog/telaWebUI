@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { request } from './api';
+import type { promptContext } from './request.mjs';
 
 interface Configuration {
   roots: string[];
@@ -7,14 +8,18 @@ interface Configuration {
   device: string;
   mode: string;
   timeout: number;
+  contextSize: number;
   systemPrompt: string;
+  promptSource: 'auto' | 'custom';
 }
 const url = '/launcher/llm';
 export function LlmSettings({
+  context,
   notify,
   dirtyChange,
   onSaved,
 }: {
+  context?: ReturnType<typeof promptContext>;
   notify: (text: string) => void;
   dirtyChange: (dirty: boolean) => void;
   onSaved: (configured: boolean) => void;
@@ -25,6 +30,26 @@ export function LlmSettings({
   const [files, setFiles] = useState<string[]>([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [preview, setPreview] = useState('');
+  const [previewError, setPreviewError] = useState('');
+  const auto = draft?.promptSource === 'auto';
+  const chat = draft?.mode === 'chat';
+  useEffect(() => {
+    setPreview('');
+    setPreviewError('');
+    if (!context || !auto || !chat) return;
+    let live = true;
+    request<{ prompt: string }>(url + '/preview', 'POST', context)
+      .then(({ prompt }) => {
+        if (live) setPreview(prompt);
+      })
+      .catch((e) => {
+        if (live) setPreviewError(e.message);
+      });
+    return () => {
+      live = false;
+    };
+  }, [auto, chat, context]);
   const dirty =
     !!draft &&
     (JSON.stringify(draft) !== JSON.stringify(saved) || paths !== saved?.roots.join('\n'));
@@ -179,15 +204,48 @@ export function LlmSettings({
             </label>
           </div>
           <p className="hint">実行後のモデル保持時間。0で即解放します。</p>
-          <label>
-            System Prompt
+          {chat && (
+            <label>
+              Context Size (tokens)
+              <select
+                value={draft.contextSize}
+                onChange={(e) => setDraft({ ...draft, contextSize: Number(e.target.value) })}
+              >
+                {[16384, 32768, 65536, 131072].map((size) => (
+                  <option key={size} value={size}>
+                    {size.toLocaleString('en-US')}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <fieldset disabled={!chat}>
+            <legend>System Prompt</legend>
+            <div className="toolbar">
+              {(['auto', 'custom'] as const).map((source) => (
+                <label className="check" key={source}>
+                  <input
+                    type="radio"
+                    name="promptSource"
+                    checked={draft.promptSource === source}
+                    onChange={() => setDraft({ ...draft, promptSource: source })}
+                  />
+                  {source === 'auto' ? 'Auto' : 'Custom'}
+                </label>
+              ))}
+            </div>
+            {auto && chat && context && (
+              <p className="hint">LLM/system_prompt/{context.mode}.txt</p>
+            )}
+            {previewError && <p className="inline-warning">{previewError}</p>}
             <textarea
+              aria-label="System Prompt"
               rows={6}
-              value={draft.systemPrompt}
-              disabled={draft.mode === 'plamo'}
+              value={auto ? preview : draft.systemPrompt}
+              readOnly={auto}
               onChange={(e) => setDraft({ ...draft, systemPrompt: e.target.value })}
             />
-          </label>
+          </fieldset>
           <button className="primary" disabled={!dirty} onClick={() => void save()}>
             保存
           </button>

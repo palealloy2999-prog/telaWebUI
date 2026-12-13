@@ -13,11 +13,23 @@ const defaults = {
   mode: 'plamo',
   device: 'CPU',
   timeout: 300,
+  contextSize: 32768,
+  promptSource: 'auto',
   systemPrompt:
     'Translate the scene prompt into English. Return only the resulting prompt. Preserve all section headings, line breaks, <Picture N>, <Audio N>, <Video N> and || separators. For <d>[language]dialogue</d>, preserve the markup and write only the dialogue in the indicated language. Leave unknown tags unchanged.',
 };
 function validate(c) {
+  const contextSize = c?.contextSize ?? defaults.contextSize;
+  if (![16384, 32768, 65536, 131072].includes(contextSize))
+    throw new Error('Context Size の設定を確認してください');
+  const promptSource =
+    c?.promptSource === undefined
+      ? c?.mode === 'plamo' && c.systemPrompt === defaults.systemPrompt
+        ? 'auto'
+        : 'custom'
+      : c.promptSource;
   if (
+    !['auto', 'custom'].includes(promptSource) ||
     !Array.isArray(c?.roots) ||
     !c.roots.length ||
     c.roots.length > 16 ||
@@ -31,7 +43,43 @@ function validate(c) {
     c.timeout > 86400
   )
     throw new Error('LLM設定を確認してください（Timeout は0～86400秒）');
-  return Object.fromEntries(Object.keys(defaults).map((k) => [k, c[k]]));
+  return {
+    ...Object.fromEntries(Object.keys(defaults).map((k) => [k, c[k]])),
+    promptSource,
+    contextSize,
+  };
+}
+
+function contextLength(config) {
+  return config.mode === 'chat' ? config.contextSize : 8192;
+}
+
+function expandPrompt(template, context = {}) {
+  return template.replace(
+    /\{\{(mode|duration|frames|width|height|aspect_ratio|audio|references)\}\}/g,
+    (token, key) => {
+      const value = context[key];
+      return typeof value === 'string' || Number.isFinite(value) ? String(value) : token;
+    },
+  );
+}
+
+export async function autoPrompt(root, context) {
+  const mode = context?.mode;
+  if (!['T2VA', 'I2VA', 'FL2VA', 'Ref2VA'].includes(mode))
+    throw new Error('生成設定のModeを確認してください');
+  const relative = `LLM/system_prompt/${mode}.txt`;
+  const file = path.join(root, relative);
+  let template;
+  try {
+    const real = await fs.realpath(file);
+    if (!inside(path.dirname(file), real)) throw new Error();
+    template = (await fs.readFile(real, 'utf8')).trim();
+  } catch {
+    throw new Error(relative + ' を読み込めません');
+  }
+  if (!template) throw new Error(relative + ' が空です');
+  return expandPrompt(template, context);
 }
 async function models(root, roots) {
   const files = new Set();
@@ -59,11 +107,17 @@ const languages = new Set(
   ),
 );
 const headings =
-  /^(\s*(?:subject_definitions|summary|retention_analysis|detailed_description|overall_soundscape|non_diegetic_music):)/i;
+  /^(\s*(?:integrated_multimodal_description|subject_definitions|summary|retention_analysis|detailed_description|overall_soundscape|non_diegetic_music):)/i;
 export async function translateScene(source, translate) {
   if (source.includes('<|plamo:')) throw new Error('PLaMoの制御トークンは入力できません');
   async function part(text, target) {
     const core = text.trim();
+    if (
+      /^How the reference pictures align with the target video — Picture 1 .*mark of the target video\.$/.test(
+        core,
+      )
+    )
+      return text;
     if (!core || !/\p{L}/u.test(core) || !languages.has(target)) return text;
     const jp = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u.test(core);
     if (
@@ -76,7 +130,7 @@ export async function translateScene(source, translate) {
   }
   let output = '';
   const tokens =
-    /(<d>\[[^\]\r\n]*\][\s\S]*?<\/d>|"(?:\\.|[^"\\])*"|<(?:Picture|Audio|Video) \d+>|\|\||\r?\n)/gi;
+    /(<d>\[[^\]\r\n]*\][\s\S]*?<\/d>|"(?:\\.|[^"\\])*"|<(?:Picture|Audio|Video|Subject) \d+>|\[Shot \d+\]|\|\||\r?\n)/gi;
   const pieces = source.split(tokens);
   for (const [i, chunk] of pieces.entries()) {
     if (i % 2 === 0) {
@@ -102,7 +156,7 @@ async function infer(c, input, send) {
     const response = await send('/v1/chat/completions', {
       model: 'local',
       messages,
-      max_tokens: 4096,
+      max_tokens: Math.min(8192, c.contextSize / 4),
       chat_template_kwargs: { enable_thinking: false },
     });
     const choice = response.choices?.[0];
@@ -198,7 +252,7 @@ export async function createLlm(root, { beforeRun, launch = spawn }) {
       '-np',
       '1',
       '-c',
-      '8192',
+      String(contextLength(c)),
       '--fit',
       'off',
       '--device',
@@ -241,16 +295,26 @@ export async function createLlm(root, { beforeRun, launch = spawn }) {
     }
     throw new Error('llamaの起動がタイムアウトしました');
   }
-  async function run(input) {
+  async function run(input, context) {
     if (controller || stopping) throw new Error('LLMは処理中です');
     if (typeof input !== 'string' || !input.trim()) throw new Error('ユーザー入力が空です');
-    const c = config;
+    const c = { ...config };
     if (!c.model) throw new Error('設定画面でLLMモデルを選択してください');
     clearTimeout(timer);
     controller = new AbortController();
     const { signal } = controller;
     try {
-      if (engine && (engine.config.model !== c.model || engine.config.device !== c.device))
+      if (c.mode === 'chat')
+        c.systemPrompt =
+          c.promptSource === 'auto'
+            ? await autoPrompt(root, context)
+            : expandPrompt(c.systemPrompt, context);
+      if (
+        engine &&
+        (engine.config.model !== c.model ||
+          engine.config.device !== c.device ||
+          contextLength(engine.config) !== contextLength(c))
+      )
         await unload();
       if (!engine) {
         const selected = await fs.realpath(c.model);
@@ -293,6 +357,7 @@ export async function createLlm(root, { beforeRun, launch = spawn }) {
     }
   }
   return {
+    preview: (context) => autoPrompt(root, context),
     run,
     stop,
     status: () => ({

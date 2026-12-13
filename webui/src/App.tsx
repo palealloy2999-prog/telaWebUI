@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, request, toDataUri } from './api';
 import { References } from './References';
 import { readSettingsMetadata } from './metadata-drop';
@@ -22,6 +22,9 @@ import {
 import {
   advancedKeys,
   generationModes,
+  promptContext,
+  sceneTemplate,
+  switchTemplate,
   modeRefs,
   buildRequest,
   matchRefs,
@@ -46,16 +49,6 @@ import type {
   TelaVideo,
 } from './types';
 
-const template = [
-  'subject_definitions',
-  'summary',
-  'retention_analysis',
-  'detailed_description',
-  'overall_soundscape',
-  'non_diegetic_music',
-]
-  .map((s) => `${s}:\n\n`)
-  .join('\n');
 const active = (j: JobRecord) => ['submitting', 'queued', 'in_progress'].includes(j.status);
 const originalDraft = (original: string): PromptDraft => ({ original, output: '', useLlm: false });
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -87,6 +80,8 @@ export default function App() {
   const [initError, setInitError] = useState('');
   const [inputLoaded, setInputLoaded] = useState(false);
   const [clock, setClock] = useState(Date.now());
+  const { params, setParams } = useForm();
+  const template = sceneTemplate(params);
   const [storedDraft, setDraft] = useState(() => originalDraft(template));
   const llmConfigured = !!status?.llm?.configured;
   const llmHint = llmConfigured ? undefined : '設定 → LLM設定でモデルを選択して保存してください';
@@ -107,8 +102,7 @@ export default function App() {
       draft.useLlm ? { ...draft, output: value, edited: true } : { ...draft, original: value },
     );
   }
-  const { params, setParams } = useForm(),
-    refs = useRefs((s) => s.items),
+  const refs = useRefs((s) => s.items),
     jobs = useJobs((s) => s.items),
     loaded = useJobs((s) => s.loaded);
   const promptArea = useRef<HTMLTextAreaElement>(null),
@@ -118,6 +112,7 @@ export default function App() {
   const configuredDefaults = formDefaults(generationPreset?.defaults);
   const mode = params.mode ?? 'Ref2VA';
   const effectiveRefs = modeRefs(refs, mode);
+  const llmContext = useMemo(() => promptContext(params, refs), [params, refs]);
   const restoredInput = useRef(false),
     historyRestored = useRef(false);
   const restoredCompleted = useRef(new Set<string>());
@@ -177,7 +172,10 @@ export default function App() {
         if (saved) {
           try {
             const restoredRefs = restoreGenerationRefs(saved) as RefItem[];
-            setDraft(saved.draft ?? originalDraft(saved.prompt.trim() ? saved.prompt : template));
+            setDraft(
+              saved.draft ??
+                originalDraft(saved.prompt.trim() ? saved.prompt : sceneTemplate(saved.params)),
+            );
             setParams(saved.params);
             useRefs.getState().set(restoredRefs);
             restoredInput.current = true;
@@ -395,7 +393,14 @@ export default function App() {
     };
   }, []);
   function patch(patch: Partial<GenerateParams>) {
-    setParams({ ...params, ...patch });
+    const next = { ...params, ...patch };
+    if (patch.mode !== undefined || patch.frames !== undefined) {
+      setDraft((current) => ({
+        ...current,
+        original: switchTemplate(current.original, params, next),
+      }));
+    }
+    setParams(next);
   }
   function changeAdvanced(key: string, value: string) {
     const advanced = { ...params.advanced };
@@ -605,7 +610,12 @@ export default function App() {
     }
   }
   const promptRefs = effectiveRefs.filter((r) => !r.role);
-  const warnings = refWarnings(prompt, promptRefs);
+  const warnings = refWarnings(
+    mode === 'I2VA' && effectiveRefs.some((r) => r.role === 'First')
+      ? prompt.replaceAll('<Picture 1>', '')
+      : prompt,
+    promptRefs,
+  );
   const launchError = status?.lastError || initError;
   const engineState = status?.busy ? 'loading' : health?.ready ? 'online' : '';
   const activeJobs = jobs.filter(active).reverse();
@@ -625,6 +635,7 @@ export default function App() {
     try {
       const { output } = await request<{ output: string }>('/launcher/llm/run', 'POST', {
         input: draft.original,
+        context: llmContext,
       });
       setDraft((current) =>
         current.original === draft.original && current.output === draft.output
@@ -1284,6 +1295,7 @@ export default function App() {
         {config && presets.length > 0 && (
           <div hidden={tab !== 'settings'}>
             <Settings
+              llmContext={tab === 'settings' ? llmContext : undefined}
               config={config}
               presets={presets}
               status={status}

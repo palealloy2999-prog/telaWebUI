@@ -415,9 +415,11 @@ export async function createLauncher(
         return json(res, 200, await llm.save(await body(req)));
       if (route === '/launcher/llm/models' && method === 'POST')
         return json(res, 200, await llm.list((await body(req)).roots));
+      if (route === '/launcher/llm/preview' && method === 'POST')
+        return json(res, 200, { prompt: await llm.preview(await body(req)) });
       if (route === '/launcher/llm/run' && method === 'POST') {
-        const { input } = await body(req);
-        return json(res, 200, await llm.run(input));
+        const { input, context } = await body(req);
+        return json(res, 200, await llm.run(input, context));
       }
       if (route === '/launcher/llm/stop' && method === 'POST') {
         await llm.stop();

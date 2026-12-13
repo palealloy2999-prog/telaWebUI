@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { PresetPicker } from './PresetPicker';
 import { LlmSettings } from './LlmSettings';
+import type { promptContext } from './request.mjs';
 import './settings.css';
 import { matchingPreset, newPreset, newPresetDraft, presetDisplayName } from './presets.mjs';
 import { api, request } from './api';
@@ -10,6 +11,7 @@ import type { Config, LauncherStatus, ModelFile, Preset } from './types';
 
 const json = (v: unknown) => JSON.stringify(v, null, 2);
 export function Settings({
+  llmContext,
   config,
   presets,
   status,
@@ -19,6 +21,7 @@ export function Settings({
   dirtyChange,
   importedPreset,
 }: {
+  llmContext?: ReturnType<typeof promptContext>;
   config: Config;
   presets: Preset[];
   status?: LauncherStatus;
@@ -325,7 +328,12 @@ export function Settings({
             WebUIポート変更はランチャー自体の再起動後に反映。telaは127.0.0.1に固定。
           </p>
         </section>
-        <LlmSettings notify={notify} dirtyChange={setLlmDirty} onSaved={onLlmSaved} />
+        <LlmSettings
+          context={llmContext}
+          notify={notify}
+          dirtyChange={setLlmDirty}
+          onSaved={onLlmSaved}
+        />
       </div>
       <section className="panel">
         <div className="section-title">

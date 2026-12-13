@@ -51,6 +51,51 @@ export function numbered(refs) {
       : '',
   }));
 }
+const durationText = (frames) => (frames / 24).toFixed(2);
+export function sceneTemplate({ mode = 'Ref2VA', frames }) {
+  const sound = 'overall_soundscape:\n\n\nnon_diegetic_music:\n\n';
+  if (!flModes.includes(mode))
+    return (
+      ['subject_definitions', 'summary', 'retention_analysis', 'detailed_description']
+        .map((key) => key + ':\n\n\n')
+        .join('') + sound
+    );
+  const body = 'integrated_multimodal_description: [Shot 1] \n\n' + sound;
+  if (mode === 'I2VA')
+    return (
+      'For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.\n\n' +
+      body
+    );
+  if (mode === 'FL2VA')
+    return (
+      `How the reference pictures align with the target video — Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the ${durationText(frames)}-second mark of the target video.\n\n` +
+      body
+    );
+  return body;
+}
+export function switchTemplate(original, previous, next) {
+  if (original === sceneTemplate(previous) || (!original.trim() && previous.mode !== next.mode))
+    return sceneTemplate(next);
+  return original;
+}
+export function promptContext(params, refs) {
+  const mode = params.mode ?? 'Ref2VA';
+  const [width, height] = params.size.split('x').map(Number);
+  const references = numbered(modeRefs(refs, mode))
+    .filter((r) => r.enabled)
+    .map((r) => (r.role ? `${r.token} (${r.role})` : r.token))
+    .join(', ');
+  return {
+    mode,
+    width,
+    height,
+    aspect_ratio: params.aspectRatio || `${width}:${height}`,
+    frames: params.frames,
+    duration: durationText(params.frames),
+    audio: params.audio,
+    references: references || 'none',
+  };
+}
 export function refWarnings(prompt, refs) {
   const tokens = new Set(
     numbered(refs)
