@@ -1372,23 +1372,6 @@ export default function App() {
             >
               {status?.running ? 'tela停止' : 'tela起動'}
             </button>
-            <button
-              disabled={
-                llmBusy ||
-                !status?.running ||
-                status.external ||
-                status.busy ||
-                switching ||
-                !generationPreset ||
-                jobs.some((j) => active(j) || j.finishing)
-              }
-              onClick={() => {
-                if (generationPreset)
-                  restart(generationPreset).catch((e) => notify(errorMessage(e)));
-              }}
-            >
-              tela再起動
-            </button>
             <button onClick={() => setShowLogs(!showLogs)}>ログ {showLogs ? '▾' : '▴'}</button>
           </div>
         </div>
