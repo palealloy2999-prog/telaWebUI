@@ -64,7 +64,7 @@ test('FIFO owns immutable preset/payload snapshots and waits for saving before s
   await queue.close();
 });
 
-test('cancelling pending and running jobs leaves other queued jobs intact and waits for recovery', async () => {
+test('failed native cancellation waits for recovery before continuing the queue', async () => {
   const gate = deferred();
   const calls = [];
   let polls = 0;
@@ -78,6 +78,7 @@ test('cancelling pending and running jobs leaves other queued jobs intact and wa
     pause: () => new Promise((r) => setTimeout(r, 5)),
     cancel: async (id) => {
       calls.push(['cancel', id]);
+      throw new Error('DELETE failed');
     },
     recover: async () => {
       calls.push(['recover']);
@@ -100,6 +101,40 @@ test('cancelling pending and running jobs leaves other queued jobs intact and wa
     ['failed', 'failed', 'completed'],
   );
   assert.deepEqual(calls, [['cancel', 'a'], ['recover'], ['finished', 'c']]);
+  await queue.close();
+});
+
+test('accepted DELETE keeps the engine and waits for acknowledgement before the next job', async () => {
+  const gate = deferred();
+  const calls = [];
+  const queue = createQueue({
+    prepare: async () => {},
+    submit: async ({ prompt }) => {
+      calls.push('submit ' + prompt);
+      return { id: prompt, status: prompt === 'a' ? 'queued' : 'completed' };
+    },
+    pause: () => new Promise((resolve) => setTimeout(resolve, 5)),
+    video: async (id) => ({ id, status: 'queued' }),
+    cancel: async (id) => {
+      calls.push('delete ' + id);
+      await gate.promise;
+    },
+    recover: async () => calls.push('stop'),
+    finish: async (job) => calls.push('save ' + job.localId),
+  });
+  for (const id of ['a', 'b', 'c']) queue.add(record(id), {}, { prompt: id }, {});
+  await until(() => queue.list()[0].telaJobId === 'a');
+  queue.cancel('b');
+  queue.cancel('a');
+  await until(() => calls.includes('delete a'));
+  assert.equal(queue.list()[2].status, 'queued');
+  gate.resolve();
+  await until(() => !queue.active());
+  assert.deepEqual(calls, ['submit a', 'delete a', 'submit c', 'save c']);
+  assert.deepEqual(
+    queue.list().map((j) => j.status),
+    ['failed', 'failed', 'completed'],
+  );
   await queue.close();
 });
 

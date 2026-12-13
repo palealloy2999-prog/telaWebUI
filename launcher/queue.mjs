@@ -29,12 +29,11 @@ export function createQueue({
           let result = await submit(entry.payload);
           entry.record.telaJobId = result.id;
           while (true) {
-            if ((entry.cancelled || closed) && !entry.cancelSent) {
+            if (entry.cancelled || closed) {
+              // The native worker serializes subsequent renders while cancellation finishes.
               await cancel(result.id);
-              entry.cancelSent = true;
-              // Native DELETE removes the record before its worker has finished.
-              // Recovery stops the owned process before advancing to another job.
-              throw new Error('キャンセルしました');
+              entry.cancelled = true;
+              break;
             }
             Object.assign(entry.record, {
               status: result.status,
@@ -47,7 +46,7 @@ export function createQueue({
             onChange();
             if (['completed', 'failed'].includes(result.status)) break;
             await pause(500);
-            result = await video(result.id);
+            if (!entry.cancelled && !closed) result = await video(result.id);
           }
           entry.record.completedAt = Date.now();
           if (entry.cancelled)
@@ -123,7 +122,7 @@ export function createQueue({
       if (!entry) throw new Error('ジョブが見つかりません');
       if (!['queued', 'submitting', 'in_progress'].includes(entry.record.status)) return;
       entry.cancelled = true;
-      if (entry.record.status === 'queued') {
+      if (entry.record.status === 'queued' && !entry.submissionStarted) {
         Object.assign(entry.record, {
           status: 'failed',
           error: 'キャンセルしました',

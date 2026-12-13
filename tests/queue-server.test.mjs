@@ -188,6 +188,8 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
   });
   assert.equal(denied.status, 400);
   assert.match((await denied.json()).error, /動画処理中/);
+  const originalPid = app.status().pid;
+  assert.ok(originalPid);
   await enqueue('after-cancel');
   await request('/launcher/jobs/slow', 'DELETE');
   for (let i = 0; i < 150; i++) {
@@ -197,5 +199,7 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
   }
   assert.equal(jobs.find((j) => j.localId === 'slow').error, 'キャンセルしました');
   assert.equal(jobs.find((j) => j.localId === 'after-cancel').status, 'completed');
-  assert.equal(spawned.length, 4);
+  assert.equal(spawned.length, 3);
+  assert.equal(app.status().pid, originalPid);
+  assert.equal((await fetch(base + '/tela/v1/videos/slow')).status, 404);
 });
