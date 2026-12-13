@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, toDataUri } from './api';
 import { References } from './References';
+import { readSettingsMetadata } from './metadata-drop';
 import { JobVideo } from './JobVideo';
 import { ModelSummary } from './ModelSummary';
 import { Settings } from './Settings';
@@ -769,7 +770,28 @@ export default function App() {
         )}
         <div hidden={tab !== 'generate'}>
           <div className="workspace" inert={!inputLoaded}>
-            <aside className="panel parameters">
+            <aside
+              className="panel parameters"
+              onDragOver={(event) => {
+                if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+              }}
+              onDrop={(event) => {
+                if (!event.dataTransfer.files.length) return;
+                event.preventDefault();
+                event.stopPropagation();
+                const files = Array.from(event.dataTransfer.files);
+                void (async () => {
+                  for (const file of files) {
+                    try {
+                      const metadata = await readSettingsMetadata(file);
+                      if (metadata) importMetadata(metadata);
+                    } catch (error) {
+                      notify(`META読込失敗（${file.name}）: ${errorMessage(error)}`);
+                    }
+                  }
+                })();
+              }}
+            >
               <div className="section-title">
                 <h2>生成設定</h2>
                 <span className="counter">VIDEO</span>
@@ -989,7 +1011,7 @@ export default function App() {
                 ))}
               </details>
             </aside>
-            <References notify={notify} onMetadata={importMetadata} active={tab === 'generate'} />
+            <References notify={notify} active={tab === 'generate'} />
             <section className="panel prompt-panel">
               <div className="section-title">
                 <h2>シーンプロンプト</h2>

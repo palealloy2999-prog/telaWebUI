@@ -401,14 +401,10 @@ nav button.selected {
   margin-bottom: 12px;
 }
 
-.references:focus {
-  outline: 1px solid var(--accent);
+.dropzone:focus {
+  border-color: #c1f4d1;
+  outline: 1px solid #c1f4d1;
   outline-offset: 2px;
-}
-
-.dropzone strong {
-  font-size: 12px;
-  font-weight: 500;
 }
 
 .dropzone button {
@@ -957,4 +953,10 @@ button.danger {
   color: #ff9292;
   border-color: #b84444;
   background: #422020;
+}
+
+button.danger:hover:not(:disabled) {
+  color: #ffc1c1;
+  border-color: #ec6a6a;
+  background: #652b2b;
 }
