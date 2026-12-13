@@ -69,9 +69,13 @@ export function validatePreset(p) {
     throw new Error('extraFlags は文字列配列で指定');
   // These would override loopback binding, read-only model roots, or server authentication.
   const blocked =
-    /^(?:--?)?(?:listen|host|port|models|checkpoint|lora|text-encoder|plato-key|api-key|cors-origin)(?:=|$)/i;
-  if (p.extraFlags.some((v) => blocked.test(v)))
-    throw new Error('extraFlagsでlisten/モデル/認証設定は上書きできません');
+    /^(?:listen|host|port|models|checkpoint|lora|text-encoder|plato-key|tokenizer|spill-dir|api-key|api-key-file|cors-origin|allow-local-paths|allow-legacy-render|work-dir|max-body-mb|max-work-mb|max-queue|job-ttl-s|reset|preset)$/i;
+  if (
+    p.extraFlags.some((v) =>
+      blocked.test(v.split('=', 1)[0].trim().replace(/^-+/, '').replaceAll('_', '-')),
+    )
+  )
+    throw new Error('extraFlagsで管理用設定・モデル・認証設定は上書きできません');
   if (
     (p.videoVae &&
       p.extraFlags.some((value) => /^(?:--?)?video-vae(?:-decode)?(?:=|$)/i.test(value))) ||

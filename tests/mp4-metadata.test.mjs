@@ -3,6 +3,25 @@ import assert from 'node:assert/strict';
 import { embedMetadata, readMetadata, generationMetadata } from '../shared/mp4-metadata.mjs';
 import { mp4, box, metadataJob } from './fixtures/mp4.mjs';
 
+test('legacy META flags are discarded without losing seed zero, prompts or model choices', async () => {
+  const data = generationMetadata(metadataJob);
+  assert(!JSON.stringify(data).includes('extraFlags'));
+  const legacy = {
+    ...data,
+    params: { ...data.params, seed: 0, promptNeg: 'negative' },
+    preset: { ...data.preset, extraFlags: ['--allow-local-paths', '--work-dir=C:/private'] },
+  };
+  const video = await embedMetadata(mp4(), metadataJob);
+  const header = new Uint8Array(await video.slice(mp4().size, mp4().size + 24).arrayBuffer());
+  const json = new TextEncoder().encode(JSON.stringify(legacy));
+  new DataView(header.buffer).setUint32(0, 24 + json.length);
+  const restored = await readMetadata(new Blob([mp4(), header, json]));
+  assert.deepEqual(restored.preset, { ...data.preset, defaults: legacy.params });
+  assert.equal(restored.params.seed, 0);
+  assert.equal(restored.params.promptNeg, 'negative');
+  assert.equal(restored.prompt, metadataJob.prompt);
+  assert(!JSON.stringify(restored).includes('extraFlags'));
+});
 test('META accepts all modes independently of checkpoint naming', async () => {
   for (const checkpoint of ['ref2va.safetensors', 'fl2va.safetensors', 'custom.safetensors']) {
     for (const mode of ['T2VA', 'I2VA', 'FL2VA', 'Ref2VA']) {

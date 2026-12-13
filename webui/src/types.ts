@@ -1,5 +1,6 @@
 export type RefKind = 'picture' | 'video' | 'audio';
 export interface RefItem {
+  hasAudio?: boolean | null;
   id: string;
   kind: RefKind;
   file: File;

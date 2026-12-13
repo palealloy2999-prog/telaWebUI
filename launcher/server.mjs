@@ -1,5 +1,8 @@
 import http from 'node:http';
 import { createQueue } from './queue.mjs';
+import { probeAudio } from './reference-audio.mjs';
+import { scheduledParams, validSeed } from '../webui/src/generation.mjs';
+import { requestPreview } from '../webui/src/request.mjs';
 import { createLlm } from './llm.mjs';
 import { openBrowser } from './browser.mjs';
 import net from 'node:net';
@@ -323,8 +326,15 @@ export async function createLauncher(
     historyWrites = historyWrites
       .catch(() => {})
       .then(async () => {
-        const previous = records || (await readUserJson(userDir, 'history.json')) || [];
-        await atomicJson(path.join(userDir, 'history.json'), mergeHistory(previous));
+        const previous = await readUserJson(userDir, 'history.json');
+        const managed = (previous || []).filter((r) => r.managed);
+        const input =
+          records && previous !== null
+            ? [...records.filter((r) => !r.managed), ...managed]
+            : (records ?? previous ?? []);
+        const next = mergeHistory(input);
+        if (JSON.stringify(previous) !== JSON.stringify(next))
+          await atomicJson(path.join(userDir, 'history.json'), next);
       });
     return historyWrites;
   };
@@ -389,6 +399,31 @@ export async function createLauncher(
       }
     },
   });
+  // A launcher restart cannot resume the previous process's in-memory FIFO.
+  const oldHistory = await readUserJson(userDir, 'history.json');
+  if (
+    oldHistory?.some(
+      (r) =>
+        r.managed && (r.finishing || ['queued', 'submitting', 'in_progress'].includes(r.status)),
+    )
+  ) {
+    for (const r of oldHistory) {
+      if (!r.managed) continue;
+      if (['queued', 'submitting', 'in_progress'].includes(r.status))
+        Object.assign(r, {
+          status: 'failed',
+          error: 'WebUIの終了によりジョブが中断されました',
+          completedAt: Date.now(),
+        });
+      if (r.finishing)
+        Object.assign(r, {
+          finishing: false,
+          browserSavePending: false,
+          saveError: 'WebUIの終了により保存が中断されました',
+        });
+    }
+    await atomicJson(path.join(userDir, 'history.json'), oldHistory);
+  }
   const server = http.createServer(async (req, res) => {
     try {
       // Loopback binding alone does not prevent malicious websites from calling localhost.
@@ -460,12 +495,41 @@ export async function createLauncher(
         const preset = validatePreset(b.preset);
         if (!b.payload || typeof b.payload.prompt !== 'string')
           throw new Error('生成リクエストが不正です');
+        validSeed(b.payload.seed);
+        if (b.payload.seed !== b.record.params?.seed)
+          throw new Error('送信Seedと履歴のSeedが一致しません');
+        const options = b.payload.options ?? [];
+        if (
+          !Array.isArray(options) ||
+          options.some((v) => typeof v !== 'string' || /^(?:--)?(?:seed|steps)=/i.test(v))
+        )
+          throw new Error('Seedとstepsは生成設定で指定してください');
+        const explicit = options.findLast((v) => v.startsWith('knots='));
+        const params = scheduledParams(
+          {
+            ...b.record.params,
+            advanced: {
+              ...b.record.params.advanced,
+              ...(explicit ? { knots: explicit.slice(6) } : {}),
+            },
+          },
+          preset,
+        );
+        if (params.advanced.knots?.trim()) {
+          delete b.payload.steps;
+          b.payload.options = [
+            ...options.filter((v) => !v.startsWith('knots=')),
+            'knots=' + params.advanced.knots,
+          ];
+        } else if (b.payload.steps !== undefined) params.steps = b.payload.steps;
         // Resolve auto quant against the checkpoint actually requested by this job.
         if (b.payload.model) preset.checkpoint = b.payload.model;
         await commandFor(config, root, preset);
         if (llm.status().busy) throw new Error('LLM処理中です');
         const record = {
           ...b.record,
+          params,
+          requestParameters: requestPreview({ ...b.payload, refs: b.payload.refs || [] }),
           managed: true,
           preset: validatePreset(b.preset),
           presetName: preset.name,
@@ -493,7 +557,10 @@ export async function createLauncher(
       if (/^\/launcher\/jobs\/[^/]+\/saved$/.test(route) && method === 'POST') {
         const id = route.split('/')[3];
         const value = await body(req);
-        browserSaves.get(id)?.(value.savedPath, value.error);
+        const pending = browserSaves.get(id);
+        if (pending) pending(value.savedPath, value.error);
+        else if (typeof value.savedPath === 'string' && value.savedPath)
+          queue.saved(id, value.savedPath);
         return json(res, 200, { ok: true });
       }
       if (/^\/launcher\/jobs\/[^/]+$/.test(route) && method === 'DELETE') {
@@ -574,6 +641,12 @@ export async function createLauncher(
         await streamSavedVideo(req, res, file);
         return;
       }
+      if (route === '/launcher/probe-audio' && method === 'POST') {
+        const bytes = Number(req.headers['content-length']);
+        if (!(bytes > 0 && bytes <= 256 * 1024 * 1024))
+          throw new Error('音声判定は256MiB以内の動画に対応しています');
+        return json(res, 200, { hasAudio: await probeAudio(root, req) });
+      }
       if (route === '/launcher/references' && method === 'POST')
         return json(res, 200, await storeReference(userDir, req));
       if (route.startsWith('/launcher/references/') && method === 'GET') {
@@ -605,7 +678,10 @@ export async function createLauncher(
           throw new Error('META設定の形式が不正です');
         await atomicJson(path.join(userDir, 'preferences.json'), {
           autoSave: value.autoSave,
-          embedMetadata: value.embedMetadata ?? true,
+          embedMetadata:
+            value.embedMetadata ??
+            (await readUserJson(userDir, 'preferences.json'))?.embedMetadata ??
+            false,
         });
         return json(res, 200, { ok: true });
       }

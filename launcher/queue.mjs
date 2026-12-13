@@ -7,9 +7,19 @@ export function createQueue({
   finish,
   recover = async () => {},
   onChange = () => {},
+  maxJobs = 16,
+  maxBytes = 512 * 1024 * 1024,
   pause = (ms) => new Promise((r) => setTimeout(r, ms)),
 }) {
   const entries = new Map();
+  let heldBytes = 0;
+  let heldJobs = 0;
+  function release(entry) {
+    if (entry.payload === null) return;
+    heldBytes -= entry.bytes;
+    heldJobs--;
+    entry.payload = null;
+  }
   let pumping = false;
   let closed = false;
   const snapshot = (entry) => structuredClone(entry.record);
@@ -35,6 +45,7 @@ export function createQueue({
               entry.cancelled = true;
               break;
             }
+            const changed = entry.lastStatus !== result.status;
             Object.assign(entry.record, {
               status: result.status,
               progress: result.progress,
@@ -43,7 +54,17 @@ export function createQueue({
               result,
               error: result.error?.message,
             });
-            onChange();
+            // Polling clients read live progress from list(). Persist transitions
+            // and occasional progress changes, never repeated identical polls.
+            if (
+              changed ||
+              (entry.lastProgress !== result.progress && Date.now() - entry.lastWrite >= 5000)
+            ) {
+              entry.lastWrite = Date.now();
+              entry.lastProgress = result.progress;
+              entry.lastStatus = result.status;
+              onChange();
+            }
             if (['completed', 'failed'].includes(result.status)) break;
             await pause(500);
             if (!entry.cancelled && !closed) result = await video(result.id);
@@ -74,7 +95,7 @@ export function createQueue({
                     error: recoveryError.message,
                     completedAt: Date.now(),
                   });
-                  pending.payload = null;
+                  release(pending);
                 }
               }
             }
@@ -87,7 +108,7 @@ export function createQueue({
           });
         } finally {
           // Release the large media body; only history metadata remains in memory.
-          entry.payload = null;
+          release(entry);
           onChange();
         }
       }
@@ -105,13 +126,25 @@ export function createQueue({
     add(record, preset, payload, options) {
       if (closed) throw new Error('WebUIを終了中です');
       if (entries.has(record.localId)) return snapshot(entries.get(record.localId));
+      if (heldJobs >= maxJobs)
+        throw new Error('キューの件数上限（実行中を含む' + maxJobs + '件）に達しました');
+      const bytes = Buffer.byteLength(JSON.stringify(payload));
+      if (heldBytes + bytes > maxBytes)
+        throw new Error(
+          'キューの合計容量上限（' +
+            Math.ceil(maxBytes / 1048576) +
+            ' MiB）を超えます。参照素材を減らすか、ジョブの完了をお待ちください',
+        );
       const entry = structuredClone({
+        bytes,
         record: { ...record, status: 'queued' },
         preset,
         payload,
         options,
       });
       entries.set(record.localId, entry);
+      heldBytes += bytes;
+      heldJobs++;
       onChange();
       const result = snapshot(entry);
       void pump();
@@ -128,7 +161,7 @@ export function createQueue({
           error: 'キャンセルしました',
           completedAt: Date.now(),
         });
-        entry.payload = null;
+        release(entry);
       }
       onChange();
     },
@@ -148,7 +181,7 @@ export function createQueue({
             error: 'WebUIを終了しました',
             completedAt: Date.now(),
           });
-          entry.payload = null;
+          release(entry);
         }
       }
       onChange();

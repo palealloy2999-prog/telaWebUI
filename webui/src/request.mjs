@@ -1,3 +1,4 @@
+import { scheduledParams, validSeed } from './generation.mjs';
 export const advancedKeys = [
   'spark-warmup',
   'shift',
@@ -27,10 +28,11 @@ export const generationModes = [...flModes, 'Ref2VA'];
  * @param {string | undefined} mode
  * @returns {(T & {role: string})[]}
  */
-export function modeRefs(refs, mode) {
+export function modeRefs(refs, mode, audio = 'generate', frames = 0) {
   let index = 0;
   return refs.map((ref) => {
     let role = '';
+    if (ref.enabled && ref.kind === 'audio' && (audio === 'none' || frames === 1)) role = '対象外';
     if (ref.enabled && flModes.includes(mode) && ref.kind !== 'audio') {
       role = '対象外';
       if (ref.kind === 'picture' && mode !== 'T2VA') {
@@ -42,14 +44,47 @@ export function modeRefs(refs, mode) {
     return { ...ref, role, enabled: ref.enabled && role !== '対象外' };
   });
 }
-export function numbered(refs) {
-  const counts = { picture: 0, video: 0, audio: 0 };
-  return refs.map((ref) => ({
-    ...ref,
-    token: ref.enabled
-      ? `<${ref.kind[0].toUpperCase() + ref.kind.slice(1)} ${++counts[ref.kind]}>`
-      : '',
-  }));
+export function numbered(refs, params = {}) {
+  const counts = { picture: 0, video: 0 };
+  const enabled = refs.filter((r) => r.enabled);
+  const videos = enabled.filter((r) => r.kind === 'video');
+  const singles = enabled.filter((r) => r.kind === 'audio');
+  const audio =
+    params.audio !== 'none' &&
+    params.frames !== 1 &&
+    !/^(1|true|on|yes)$/i.test(params.advanced?.remake || '');
+  // geometry.cpp attaches a single external forced track in place of the guide's own audio.
+  const replaced = params.audio === 'forced' && videos.length === 1 && singles.length === 1;
+  const tracks = new Map();
+  let index = 0,
+    uncertain = false;
+  if (audio && !replaced)
+    for (const r of videos) {
+      if (r.hasAudio === false) continue;
+      if (r.hasAudio !== true) uncertain = true;
+      tracks.set(r, uncertain ? '' : '<Audio ' + ++index + '>');
+    }
+  if (audio) for (const r of singles) tracks.set(r, uncertain ? '' : '<Audio ' + ++index + '>');
+  return refs.map((r) => {
+    const track = tracks.get(r) || '';
+    const token = !r.enabled
+      ? ''
+      : r.kind === 'audio'
+        ? track
+        : `<${r.kind[0].toUpperCase() + r.kind.slice(1)} ${++counts[r.kind]}>`;
+    return {
+      ...r,
+      token,
+      audioToken: r.kind === 'video' ? track : '',
+      uncertain: tracks.has(r) && !track,
+    };
+  });
+}
+/** @returns {string[]} */
+export function referenceTokens(refs, params = {}) {
+  return numbered(refs, params)
+    .flatMap((r) => [r.token, r.audioToken])
+    .filter(Boolean);
 }
 const durationText = (frames) => (frames / 24).toFixed(2);
 export function sceneTemplate({ mode = 'Ref2VA', frames }) {
@@ -81,9 +116,15 @@ export function switchTemplate(original, previous, next) {
 export function promptContext(params, refs) {
   const mode = params.mode ?? 'Ref2VA';
   const [width, height] = params.size.split('x').map(Number);
-  const references = numbered(modeRefs(refs, mode))
+  const references = numbered(modeRefs(refs, mode, params.audio, params.frames), params)
     .filter((r) => r.enabled)
-    .map((r) => (r.role ? `${r.token} (${r.role})` : r.token))
+    .map((r) =>
+      r.uncertain
+        ? (r.token + ' (audio index unknown)').trim()
+        : r.role
+          ? `${r.token} (${r.role})`
+          : [r.token, r.audioToken].filter(Boolean).join(' + '),
+    )
     .join(', ');
   return {
     mode,
@@ -96,26 +137,25 @@ export function promptContext(params, refs) {
     references: references || 'none',
   };
 }
-export function refWarnings(prompt, refs) {
-  const tokens = new Set(
-    numbered(refs)
-      .map((r) => r.token)
-      .filter(Boolean),
-  );
+export function refWarnings(prompt, refs, params = {}) {
+  const tokens = new Set(referenceTokens(refs, params));
+  const unknown = numbered(refs, params).some((r) => r.uncertain);
   const used = [...prompt.matchAll(/<(?:Picture|Video|Audio) \d+>/g)].map((m) => m[0]);
-  const warnings = [...new Set(used.filter((t) => !tokens.has(t)))].map(
-    (t) => `${t} の有効参照がありません`,
+  const warnings = [...new Set(used.filter((t) => !tokens.has(t)))].map((t) =>
+    unknown && t.startsWith('<Audio ')
+      ? `${t} の番号を確認できません`
+      : `${t} の有効参照がありません`,
   );
   if (tokens.size && !used.length) warnings.push('有効参照がプロンプト内で参照されていません');
   return warnings;
 }
-export function buildRequest(prompt, p, refs, media = []) {
+export function buildRequest(prompt, p, refs, media = [], preset = {}) {
+  p = scheduledParams(p, preset);
   if (!prompt.trim()) throw new Error('プロンプトを入力してください');
   const match = /^(\d+)x(\d+)$/.exec(p.size);
   if (!match || match.slice(1).some((v) => +v < 32 || +v % 32))
     throw new Error('サイズは32の倍数で指定してください');
-  if (!Number.isSafeInteger(p.seed) || p.seed < 0)
-    throw new Error('seedは0以上の整数で指定してください');
+  validSeed(p.seed);
   if (!Number.isInteger(p.frames) || p.frames < 1)
     throw new Error('フレーム数は1以上の整数で指定してください');
   const options = [];
@@ -152,7 +192,7 @@ export function buildRequest(prompt, p, refs, media = []) {
   };
   if (p.model) result.model = p.model;
   if (p.promptNeg) result.prompt_neg = p.promptNeg;
-  for (const key of ['steps', 'cfg', 'sampler'])
+  for (const key of p.advanced?.knots?.trim() ? ['cfg', 'sampler'] : ['steps', 'cfg', 'sampler'])
     if (p[key] !== undefined && p[key] !== '') result[key] = p[key];
   return result;
 }

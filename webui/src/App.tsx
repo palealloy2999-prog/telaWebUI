@@ -14,7 +14,10 @@ import {
   megapixelChoices,
   resolutionFor,
   framesForSeconds,
-  nextSeed,
+  submissionParams,
+  seedWarning,
+  schedule,
+  scheduledParams,
   formatSeconds,
   remainingSeconds,
   formDefaults,
@@ -28,7 +31,7 @@ import {
   modeRefs,
   buildRequest,
   matchRefs,
-  numbered,
+  referenceTokens,
   refWarnings,
   requestPreview,
 } from './request.mjs';
@@ -74,7 +77,7 @@ export default function App() {
     [missing, setMissing] = useState<JobRecord['refs']>([]);
   const [directory, setDirectory] = useState<SaveDirectory>(),
     [autoSave, setAutoSave] = useState(true),
-    [embedMetadata, setEmbedMetadata] = useState(true),
+    [embedMetadata, setEmbedMetadata] = useState(false),
     [saving, setSaving] = useState<string>();
   const [importedPreset, setImportedPreset] = useState<Preset>();
   const [initError, setInitError] = useState('');
@@ -110,11 +113,12 @@ export default function App() {
   const [generationPreset, setGenerationPreset] = useState<Preset>();
   const [selectedPreset, setSelectedPreset] = useState('');
   const configuredDefaults = formDefaults(generationPreset?.defaults);
+  const effectiveSchedule = schedule(params, generationPreset);
   const mode = params.mode ?? 'Ref2VA';
-  const effectiveRefs = modeRefs(refs, mode);
+  const effectiveRefs = modeRefs(refs, mode, params.audio, params.frames);
   const llmContext = useMemo(() => promptContext(params, refs), [params, refs]);
   const restoredInput = useRef(false),
-    historyRestored = useRef(false);
+    historyRestored = useRef<string | undefined>(undefined);
   const restoredCompleted = useRef(new Set<string>());
   const hasRunningJob = jobs.some((job) => job.status === 'in_progress');
   useEffect(() => {
@@ -150,7 +154,7 @@ export default function App() {
           dir = value.dir as SaveDirectory | undefined,
           auto = value.auto as boolean,
           saved = value.saved as SavedGeneration | undefined;
-        historyRestored.current = true;
+        historyRestored.current = JSON.stringify(records.filter((j) => !j.managed));
         restoredCompleted.current = new Set(
           (records || []).filter((j) => !active(j)).map((j) => j.localId),
         );
@@ -196,8 +200,12 @@ export default function App() {
       });
   }, [refresh, notify, setParams]);
   useEffect(() => {
-    if (loaded && historyRestored.current)
-      api.saveHistory(jobs).catch((e) => notify(`履歴保存失敗: ${errorMessage(e)}`));
+    if (!loaded || historyRestored.current === undefined) return;
+    const legacy = jobs.filter((job) => !job.managed);
+    const key = JSON.stringify(legacy);
+    if (historyRestored.current === key) return;
+    historyRestored.current = key;
+    api.saveHistory(legacy).catch((e) => notify(`履歴保存失敗: ${errorMessage(e)}`));
   }, [jobs, loaded, notify]);
   useEffect(() => {
     let live = true;
@@ -276,7 +284,8 @@ export default function App() {
           savedPath = await saveJob(job, api.content(job.telaJobId), dir, interactive, embed);
         }
         useJobs.getState().update(job.localId, { savedPath });
-        if (job.browserSavePending) await api.browserSaved(job.localId, savedPath);
+        if (job.browserSavePending || (job.managed && !saveContext.current.saveDirectory))
+          await api.browserSaved(job.localId, savedPath);
         notify('保存しました');
       } catch (e) {
         if (job.browserSavePending) await api.browserSaved(job.localId, undefined, errorMessage(e));
@@ -301,9 +310,11 @@ export default function App() {
           const existing = useJobs.getState().items.find((j) => j.localId === record.localId);
           const temporaryAvailable =
             record.temporaryAvailable && !restoredCompleted.current.has(record.localId);
-          if (existing)
-            useJobs.getState().update(record.localId, { ...record, temporaryAvailable });
-          else useJobs.getState().add({ ...record, temporaryAvailable });
+          if (existing) {
+            const next = { ...existing, ...record, temporaryAvailable };
+            if (JSON.stringify(existing) !== JSON.stringify(next))
+              useJobs.getState().update(record.localId, next);
+          } else useJobs.getState().add({ ...record, temporaryAvailable });
           if (record.browserSavePending && !browserSaving.current.has(record.localId)) {
             browserSaving.current.add(record.localId);
             void save(record, false);
@@ -475,11 +486,6 @@ export default function App() {
         .items.filter((ref) => !ids.has(ref.id))
         .map((ref) => ({ ...ref, enabled: false })),
     ]);
-    setImportedPreset(
-      metadata.preset
-        ? { ...metadata.preset, defaults: { ...metadata.params, seedMode: 'fix' } }
-        : undefined,
-    );
     setTab('generate');
     notify(
       `METAからプロンプト・設定を復元しました。${absent.length ? '不足する参照素材を追加してください。' : ''}`,
@@ -501,6 +507,11 @@ export default function App() {
           />
           META情報を埋め込む
         </label>
+        <span className="hint">
+          {embedMetadata
+            ? 'プロンプト（ネガティブ含む）・モデル名・参照ファイル名を含みます'
+            : '共有用 · 動画のみ（METAなし）'}
+        </span>
         {embedMetadata && (
           <label className="check">
             <input
@@ -534,16 +545,12 @@ export default function App() {
     setSending(true);
     let record: JobRecord | undefined;
     try {
-      const selected = modeRefs(inputRefs, inputParams.mode);
+      const selected = modeRefs(inputRefs, inputParams.mode, inputParams.audio, inputParams.frames);
+      const preset = job?.preset || generationPreset;
+      if (!preset) throw new Error('サーバプリセットを読み込んでください');
+      const formParams = submissionParams(inputParams, configuredDefaults, !!job);
+      inputParams = scheduledParams(formParams, preset);
       buildRequest(inputPrompt, inputParams, [], selected);
-      if (!job) {
-        inputParams = {
-          ...inputParams,
-          ...formDefaults(inputParams, configuredDefaults),
-          seed: nextSeed(inputParams.seed, inputParams.seedMode || 'fix'),
-        };
-        setParams(inputParams);
-      }
       const enabled = selected.filter((r) => r.enabled);
       const estimated =
         enabled.reduce((sum, r) => sum + Math.ceil(r.file.size / 3) * 4 + 200, 0) +
@@ -556,7 +563,7 @@ export default function App() {
       )
         return;
       await api.saveGeneration({
-        ...captureGeneration(inputPrompt, inputParams, inputRefs),
+        ...captureGeneration(inputPrompt, formParams, inputRefs),
         draft: inputDraft,
         preset: job?.preset || generationPreset,
       });
@@ -595,9 +602,12 @@ export default function App() {
         serverGeneration: status?.generation,
       };
       useJobs.getState().add(record);
-      const preset = job?.preset || generationPreset;
-      if (!preset) throw new Error('サーバプリセットを読み込んでください');
       const queued = await api.enqueue(record, preset, payload, autoSave, embedMetadata);
+      if (!job) {
+        const latest = useForm.getState().params;
+        if (latest.seed === params.seed && latest.seedMode === params.seedMode)
+          setParams({ ...latest, seed: formParams.seed });
+      }
       useJobs.getState().update(record.localId, queued);
       setMissing([]);
       notify('ジョブをキューに追加しました');
@@ -615,6 +625,7 @@ export default function App() {
       ? prompt.replaceAll('<Picture 1>', '')
       : prompt,
     promptRefs,
+    params,
   );
   const launchError = status?.lastError || initError;
   const engineState = status?.busy ? 'loading' : health?.ready ? 'online' : '';
@@ -722,7 +733,15 @@ export default function App() {
           <span>
             {job.params.size} · {job.params.frames}f
           </span>
-          <span>seed {job.params.seed}</span>
+          <span>
+            seed {job.params.seed}
+            {job.params.seed === 0 && '（再現不可）'}
+          </span>
+          {job.params.steps != null && (
+            <span title={job.params.advanced?.knots}>
+              {job.params.steps} steps{job.params.advanced?.knots && ' · knots'}
+            </span>
+          )}
           <span>{job.preset?.label || job.presetName}</span>
         </div>
         {job.result?.tela && (
@@ -741,7 +760,11 @@ export default function App() {
           <button disabled={executing} onClick={() => restore(job)}>
             フォームへ復元
           </button>
-          <button disabled={sending || !inputLoaded || llmBusy} onClick={() => void submit(job)}>
+          <button
+            disabled={sending || !inputLoaded || llmBusy || job.params.seed === 0}
+            title={job.params.seed === 0 ? seedWarning : undefined}
+            onClick={() => void submit(job)}
+          >
             同じ条件で再実行
           </button>
           {job.status === 'completed' && (
@@ -888,6 +911,9 @@ export default function App() {
                   <option value="" disabled>
                     プリセットを選択
                   </option>
+                  {generationPreset && !presets.some((p) => p.name === generationPreset.name) && (
+                    <option value={generationPreset.name}>{generationPreset.label}</option>
+                  )}
                   {presets.map((p) => (
                     <option key={p.name} value={p.name}>
                       {p.label}
@@ -999,7 +1025,7 @@ export default function App() {
                   Seed
                   <input
                     type="number"
-                    min="0"
+                    min="1"
                     max="4294967295"
                     step="1"
                     value={params.seed}
@@ -1019,6 +1045,7 @@ export default function App() {
                   <option value="fix">fix</option>
                 </select>
               </div>
+              {params.seed === 0 && <p className="inline-warning">{seedWarning}</p>}
               <div className="two-col">
                 {(['steps', 'cfg'] as const).map((key) => (
                   <label key={key}>
@@ -1027,7 +1054,12 @@ export default function App() {
                       type="number"
                       step="1"
                       min={key === 'cfg' ? '0' : '1'}
-                      value={params[key] ?? configuredDefaults[key]}
+                      disabled={key === 'steps' && !!effectiveSchedule.knots}
+                      value={
+                        key === 'steps' && effectiveSchedule.knots
+                          ? (effectiveSchedule.steps ?? '')
+                          : (params[key] ?? configuredDefaults[key])
+                      }
                       onChange={(e) =>
                         patch({ [key]: e.target.value ? +e.target.value : undefined })
                       }
@@ -1035,6 +1067,11 @@ export default function App() {
                   </label>
                 ))}
               </div>
+              {effectiveSchedule.knots && (
+                <p className={effectiveSchedule.error ? 'inline-warning' : 'hint'}>
+                  {effectiveSchedule.error || 'knots · ' + effectiveSchedule.knots}
+                </p>
+              )}
               <label>
                 Sampler
                 <select
@@ -1169,13 +1206,11 @@ export default function App() {
                 onChange={(e) => setPrompt(e.target.value)}
               />
               <div className="tokens">
-                {(numbered(promptRefs) as (RefItem & { token: string })[])
-                  .filter((r) => r.enabled)
-                  .map((r) => (
-                    <button key={r.id} disabled={executing} onClick={() => insert(r.token)}>
-                      {r.token}
-                    </button>
-                  ))}
+                {referenceTokens(promptRefs, params).map((token) => (
+                  <button key={token} disabled={executing} onClick={() => insert(token)}>
+                    {token}
+                  </button>
+                ))}
               </div>
               {warnings.map((w) => (
                 <p key={w} className="inline-warning">
@@ -1190,6 +1225,9 @@ export default function App() {
               )}
               <details>
                 <summary>ネガティブプロンプト</summary>
+                {(params.cfg ?? configuredDefaults.cfg) <= 1 && (
+                  <p className="hint">CFGが1以下のときはネガティブプロンプトが効きません。</p>
+                )}
                 <textarea
                   rows={3}
                   value={params.promptNeg || ''}

@@ -98,7 +98,7 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
   };
   assert.equal(app.status().running, false);
   async function enqueue(id, p = preset, model = '', mode = 'I2VA') {
-    const params = { ...metadataJob.params, model, mode };
+    const params = { ...metadataJob.params, model, mode, steps: 4 };
     const refs = mode === 'T2VA' ? [] : metadataJob.refs;
     return request('/launcher/jobs', 'POST', {
       record: {
@@ -120,7 +120,7 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
     });
   }
   await enqueue('one');
-  await enqueue('two', preset, '', 'T2VA');
+  await enqueue('two', { ...preset, defaults: { advanced: { knots: '1,0.65,0' } } }, '', 'T2VA');
   const changed = { ...preset, loras: [{ file: 'adapter.safetensors', strength: 0.4 }] };
   await enqueue('three', changed, 'second.safetensors');
   await enqueue('cancelled');
@@ -144,6 +144,10 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
   assert.equal(jobs[0].serverGeneration, jobs[1].serverGeneration);
   assert.equal(jobs[0].params.mode, 'I2VA');
   assert.equal(jobs[1].params.mode, 'T2VA');
+  assert.equal(jobs[0].requestParameters.steps, 4);
+  assert.equal(jobs[1].params.steps, 2);
+  assert.equal(jobs[1].requestParameters.steps, undefined);
+  assert.ok(jobs[1].requestParameters.options.includes('knots=1,0.65,0'));
   assert.notEqual(jobs[1].serverGeneration, jobs[2].serverGeneration);
   assert.equal(jobs[0].temporaryAvailable, false);
   for (const job of jobs.slice(0, 3)) {
@@ -151,6 +155,9 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
     const metadata = await readMetadata(new Blob([await fs.readFile(job.savedPath)]));
     assert.equal(metadata.prompt, job.prompt);
     assert.equal(metadata.params.seed, job.params.seed);
+    assert.equal(metadata.params.seed, job.requestParameters.seed);
+    assert.equal(metadata.params.steps, job.params.steps);
+    assert.equal(metadata.params.advanced.knots, job.params.advanced.knots);
     assert.equal(metadata.params.mode, job.params.mode);
     assert.equal(metadata.preset.label, preset.label);
   }
@@ -163,6 +170,16 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
   await listen();
   const state = await request('/launcher/user-state');
   assert.equal(state.history.length, 4);
+  const historyFile = path.join(root, 'user', 'history.json');
+  const before = await fs.stat(historyFile, { bigint: true });
+  for (let i = 0; i < 3; i++) await request('/launcher/jobs');
+  await request(
+    '/launcher/history',
+    'PUT',
+    state.history.map((r) => ({ ...r, status: 'queued' })),
+  );
+  assert.equal((await fs.stat(historyFile, { bigint: true })).mtimeNs, before.mtimeNs);
+  assert.deepEqual((await request('/launcher/user-state')).history, state.history);
   assert.ok(state.history.some((j) => j.localId === 'one'));
   assert.equal((await fetch(savedUrl)).status, 404);
   assert.equal((await fetch(base + '/launcher/saved-videos/two')).status, 200);

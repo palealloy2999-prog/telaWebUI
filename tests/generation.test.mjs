@@ -1,4 +1,9 @@
 import { test } from 'node:test';
+import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { Readable } from 'node:stream';
+import { probeAudio } from '../launcher/reference-audio.mjs';
 import assert from 'node:assert/strict';
 import {
   aspectRatios,
@@ -6,10 +11,21 @@ import {
   resolutionFor,
   framesForSeconds,
   nextSeed,
+  validSeed,
+  submissionParams,
+  scheduledParams,
   formatSeconds,
   remainingSeconds,
 } from '../webui/src/generation.mjs';
-import { buildRequest, generationModes, modeRefs } from '../webui/src/request.mjs';
+import {
+  buildRequest,
+  generationModes,
+  modeRefs,
+  numbered,
+  promptContext,
+  referenceTokens,
+  refWarnings,
+} from '../webui/src/request.mjs';
 import { inferGenerationDefaults } from '../launcher/generation-defaults.mjs';
 
 test('all four modes are available regardless of checkpoint', () => {
@@ -82,7 +98,14 @@ test('seed modes honor fix, wrap uint32 boundaries and leave the request snapsho
   assert.equal(nextSeed(42, 'fix'), 42);
   assert.equal(nextSeed(42, 'increment'), 43);
   assert.equal(nextSeed(42, 'decrement'), 41);
-  assert.equal(nextSeed(4294967295, 'increment'), 0);
+  assert.equal(nextSeed(4294967295, 'increment'), 1);
+  assert.equal(nextSeed(1, 'decrement'), 4294967295);
+  assert.equal(
+    nextSeed(42, 'random', () => 0),
+    1,
+  );
+  assert.throws(() => nextSeed(0, 'fix'), /乱数/);
+  assert.throws(() => validSeed(0), /再現/);
   assert.equal(nextSeed(0, 'decrement'), 4294967295);
   assert.equal(
     nextSeed(42, 'random', () => 7),
@@ -124,4 +147,125 @@ test('known H3 server defaults reflect startup overrides while unknown presets s
   assert.equal(inferGenerationDefaults(header, ['--knots', '1,0.5,0']).steps, 2);
   assert.equal(inferGenerationDefaults(header, ['--sampler=piflow']).steps, 4);
   assert.equal(inferGenerationDefaults(header, ['--preset=external.txt']).steps, null);
+});
+
+test('replay always uses the recorded seed, including random and increment modes', () => {
+  for (const seedMode of ['random', 'increment', 'decrement', 'fix']) {
+    const previous = Object.freeze({ seed: 42, seedMode });
+    assert.deepEqual(submissionParams(previous, {}, true), previous);
+    const legacy = Object.freeze({ seed: 0, seedMode });
+    assert.throws(() => submissionParams(legacy, {}, true), /再現/);
+    assert.equal(legacy.seed, 0);
+  }
+  assert.equal(submissionParams({ seed: 42, seedMode: 'increment' }, {}).seed, 43);
+  assert.equal(submissionParams({ seed: 1 }, {}).steps, 4);
+});
+
+test('knots supersede form steps and survive history replay without changing ordinary steps', () => {
+  const params = {
+    size: '128x128',
+    frames: 22,
+    seed: 33,
+    steps: 4,
+    seedMode: 'increment',
+    advanced: {},
+  };
+  const request = (p, preset) => buildRequest('scene', p, [], [], preset);
+  assert.equal(request(params).steps, 4);
+  for (const preset of [
+    { extraFlags: ['--knots', '1,0.6,0'] },
+    { extraFlags: ['--knots=1,0.6,0'] },
+    { defaults: { advanced: { knots: '1,0.6,0' } } },
+    { defaults: { knots: '1,0.6,0' } },
+  ]) {
+    const snapshot = scheduledParams(params, preset);
+    assert.equal(snapshot.steps, 2);
+    const payload = request(params, preset);
+    assert(!('steps' in payload));
+    assert.deepEqual(payload.options, ['knots=1,0.6,0']);
+    assert.deepEqual(request(snapshot), payload);
+    assert.equal(request(snapshot).seed, 33);
+    assert.deepEqual(request({ ...params, advanced: { knots: '1,0' } }, preset).options, [
+      'knots=1,0',
+    ]);
+  }
+  assert.equal(request(params, { extraFlags: ['--knots=1,0', '--steps=6'] }).steps, 4);
+  for (const knots of ['1,1,0', '1,,0', '-1,0', '1.2,0', '1', 'abc,0', '1,0,0.1'])
+    assert.throws(() => request({ ...params, advanced: { knots } }), /knots/);
+  assert.throws(() => request({ ...params, seed: 0 }), /再現/);
+  assert.deepEqual(params.advanced, {});
+});
+
+test('Ref2VA audio numbering matches mixed H3 guide and standalone token order', () => {
+  const params = { mode: 'Ref2VA', audio: 'generate', frames: 124, size: '1024x576' };
+  const wav = { kind: 'audio', enabled: true };
+  const video = { kind: 'video', enabled: true, hasAudio: true };
+  const silent = { ...video, hasAudio: false };
+  const refs = [wav, video, silent, { ...video, enabled: false }, { ...video }];
+  const mapped = numbered(refs, params);
+  assert.deepEqual(
+    mapped.map((r) => r.audioToken),
+    ['', '<Audio 1>', '', '', '<Audio 2>'],
+  );
+  assert.equal(mapped[0].token, '<Audio 3>');
+  assert.deepEqual(refWarnings('<Audio 3> <Video 2> <Audio 1>', refs, params), []);
+  assert.equal(
+    promptContext(params, refs).references,
+    '<Audio 3>, <Video 1> + <Audio 1>, <Video 2>, <Video 3> + <Audio 2>',
+  );
+  assert.deepEqual(referenceTokens([silent, video, wav], params), [
+    '<Video 1>',
+    '<Video 2>',
+    '<Audio 1>',
+    '<Audio 2>',
+  ]);
+  assert.deepEqual(referenceTokens([video, wav], { ...params, audio: 'forced' }), [
+    '<Video 1>',
+    '<Audio 1>',
+  ]);
+  assert.deepEqual(referenceTokens([video, wav], { ...params, audio: 'none' }), ['<Video 1>']);
+  assert.equal(modeRefs([wav], 'Ref2VA', 'none')[0].enabled, false);
+  assert.deepEqual(referenceTokens([video, wav], { ...params, advanced: { remake: 'on' } }), [
+    '<Video 1>',
+  ]);
+  assert.deepEqual(referenceTokens([video, wav], { ...params, frames: 1 }), ['<Video 1>']);
+  const unknown = [{ ...video, hasAudio: null }, video, wav];
+  assert.deepEqual(referenceTokens(unknown, params), ['<Video 1>', '<Video 2>']);
+  assert.match(refWarnings('<Audio 1>', unknown, params)[0], /確認/);
+  assert(!promptContext(params, unknown).references.includes('<Audio'));
+});
+
+test('bundled ffprobe distinguishes silent audio streams, absent tracks and unreadable media', async (t) => {
+  const root = path.resolve(import.meta.dirname, '..');
+  const exe = path.join(root, 'runtime', 'tools', 'ffmpeg.exe');
+  if (!existsSync(exe) || !existsSync(path.join(root, 'runtime', 'tools', 'ffprobe.exe')))
+    return t.skip('optional Windows FFmpeg runtime missing');
+  for (const audio of [false, true]) {
+    const bytes = execFileSync(
+      exe,
+      [
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'color=size=64x64:rate=24',
+        ...(audio ? ['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo'] : []),
+        '-t',
+        '0.5',
+        '-c:v',
+        'mpeg4',
+        '-c:a',
+        'aac',
+        '-movflags',
+        'frag_keyframe+empty_moov',
+        '-f',
+        'mp4',
+        'pipe:1',
+      ],
+      { windowsHide: true },
+    );
+    assert.equal(await probeAudio(root, Readable.from([bytes])), audio);
+  }
+  assert.equal(await probeAudio(root, Readable.from(['not a video'])), null);
 });

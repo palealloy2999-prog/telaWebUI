@@ -74,8 +74,7 @@ export function generationMetadata(job) {
   let preset;
   if (job.preset) {
     const p = job.preset;
-    if (!record(p.quant) || !Array.isArray(p.loras) || !Array.isArray(p.extraFlags))
-      throw new Error('METAのプリセットが不正です');
+    if (!record(p.quant) || !Array.isArray(p.loras)) throw new Error('METAのプリセットが不正です');
     preset = {
       name: String(p.name || 'imported'),
       label: String(p.label || 'Imported META'),
@@ -93,9 +92,6 @@ export function generationMetadata(job) {
         mode: lora.mode,
       })),
       spark: !!p.spark,
-      extraFlags: p.extraFlags.filter(
-        (value) => typeof value === 'string' && !/(?:^|=)(?:[A-Za-z]:[\\/]|\\\\|\/)/.test(value),
-      ),
       defaults: params,
     };
   }

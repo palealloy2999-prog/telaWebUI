@@ -14,7 +14,7 @@ export const megapixelChoices = [
 ];
 export function formDefaults(defaults = {}, fallback = {}) {
   return {
-    steps: defaults.steps ?? fallback.steps ?? 6,
+    steps: defaults.steps ?? fallback.steps ?? 4,
     cfg: defaults.cfg ?? fallback.cfg ?? 0,
     sampler: defaults.sampler || fallback.sampler || 'lcm',
   };
@@ -33,11 +33,72 @@ export function framesForSeconds(seconds) {
   const frames = Math.max(5, Math.round(seconds * 24));
   return frames + ((5 - (frames % 17) + 17) % 17);
 }
-export function nextSeed(seed, mode, random = () => crypto.getRandomValues(new Uint32Array(1))[0]) {
-  if (mode === 'increment') return (seed + 1) % 4294967296;
-  if (mode === 'decrement') return (seed + 4294967295) % 4294967296;
-  if (mode === 'random') return random();
+export const seedWarning =
+  'Seed 0はtelaが乱数に置き換えるため再現できません。正の整数を指定してください。';
+export function validSeed(seed) {
+  if (seed === 0) throw new Error(seedWarning);
+  if (!Number.isSafeInteger(seed) || seed < 1) throw new Error('Seedは正の整数で指定してください');
   return seed;
+}
+export function nextSeed(seed, mode, random = () => crypto.getRandomValues(new Uint32Array(1))[0]) {
+  if (mode === 'random') return validSeed(random() || 1);
+  if (mode === 'fix') return validSeed(seed);
+  if (seed !== 0) validSeed(seed);
+  if (mode === 'increment') return seed >= 4294967295 ? 1 : seed + 1;
+  if (mode === 'decrement') return seed <= 1 ? 4294967295 : seed - 1;
+  return validSeed(seed);
+}
+
+export function submissionParams(params, defaults, replay = false) {
+  if (replay) {
+    validSeed(params.seed);
+    return structuredClone(params);
+  }
+  return {
+    ...params,
+    ...formDefaults(params, defaults),
+    seed: nextSeed(params.seed, params.seedMode || 'fix'),
+  };
+}
+
+export function schedule(params, preset = {}) {
+  const flags = preset?.extraFlags || [];
+  let startup = '';
+  for (const [i, flag] of flags.entries()) {
+    if (/^--steps(?:=|$)/.test(flag)) startup = '';
+    if (/^--knots(?:=|$)/.test(flag)) startup = flag === '--knots' ? flags[i + 1] : flag.slice(8);
+  }
+  const knots = [
+    params.advanced?.knots,
+    preset?.defaults?.advanced?.knots,
+    preset?.defaults?.knots,
+    startup,
+  ]
+    .find((v) => typeof v === 'string' && v.trim())
+    ?.split(',')
+    .map((v) => v.trim())
+    .join(',');
+  if (!knots) return { steps: params.steps, knots: '', error: '' };
+  const values = knots
+    .split(',')
+    .map((v) =>
+      /^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?$/i.test(v) ? Math.fround(Number(v)) : NaN,
+    );
+  if (
+    values.length < 2 ||
+    values.some((v, i) => !Number.isFinite(v) || v < 0 || v > 1 || (i > 0 && v >= values[i - 1]))
+  )
+    return {
+      steps: undefined,
+      knots,
+      error: 'knotsは0～1の値を大きい順に2つ以上、重複なく指定してください',
+    };
+  return { steps: values.length - 1, knots, error: '' };
+}
+export function scheduledParams(params, preset = {}) {
+  const { steps, knots, error } = schedule(params, preset);
+  if (error) throw new Error(error);
+  return knots ? { ...params, steps, advanced: { ...params.advanced, knots } } : params;
 }
 export function formatSeconds(seconds) {
   return typeof seconds === 'number' && Number.isFinite(seconds)

@@ -537,6 +537,11 @@ nav button.selected {
   font-size: 10px;
 }
 
+.ref-info code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .filename {
   display: block;
   white-space: nowrap;

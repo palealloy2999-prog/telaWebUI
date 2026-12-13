@@ -16,6 +16,9 @@ test('META MP4 remains an unchanged video reference, including clipboard imports
   const restored = await readSettingsMetadata(file);
   assert.equal(restored.prompt, metadataJob.prompt);
   assert.equal(restored.params.seed, metadataJob.params.seed);
+  assert.deepEqual(restored.preset.extraFlags, []);
+  assert.notEqual(restored.preset.name, metadataJob.preset.name);
+  assert.deepEqual(metadataJob.preset.extraFlags, ['--vram-budget', '12gb']);
 });
 
 test('settings drop ignores non-MP4 and untagged video; corrupt META reports an error', async () => {

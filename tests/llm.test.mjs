@@ -33,6 +33,7 @@ test('H3 templates, reference labels and official prompt files match each genera
     kind,
     enabled: true,
     name: 'secret',
+    hasAudio: false,
   }));
   refs.unshift({ kind: 'picture', enabled: false, name: 'private' });
   for (const mode of generationModes) {

@@ -18,6 +18,63 @@ async function until(check) {
 }
 const record = (id) => ({ localId: id, status: 'submitting', prompt: id, params: { seed: 1 } });
 
+test('queue admission limits count and UTF-8 bytes, returns capacity on all exits', async () => {
+  const gate = deferred();
+  const bytes = Buffer.byteLength(JSON.stringify({ prompt: '猫' }));
+  const q = createQueue({
+    maxJobs: 2,
+    maxBytes: 2 * bytes,
+    prepare: async () => gate.promise,
+    submit: async (p) => ({ id: p.prompt, status: p.prompt === '犬' ? 'failed' : 'completed' }),
+    finish: async () => {},
+  });
+  const add = (id, prompt = '猫') => q.add(record(id), {}, { prompt }, {});
+  add('a');
+  assert.throws(() => add('large', '猫猫'), /合計容量/);
+  add('b');
+  assert.throws(() => add('c'), /件数/);
+  assert.equal(q.list().length, 2);
+  q.cancel('b');
+  add('c', '犬');
+  gate.resolve();
+  await until(() => !q.active());
+  add('d');
+  add('e');
+  await until(() => !q.active());
+  assert.deepEqual(
+    q.list().map((j) => j.status),
+    ['completed', 'failed', 'failed', 'completed', 'completed'],
+  );
+});
+
+test('unchanged polls do not request history writes, completion and saved path do', async () => {
+  let polls = 0,
+    writes = 0;
+  const q = createQueue({
+    onChange: () => writes++,
+    prepare: async () => {},
+    submit: async () => ({ id: 'x', status: 'in_progress', progress: 1 }),
+    pause: async () => {},
+    video: async () => {
+      polls++;
+      return {
+        id: 'x',
+        status: polls < 8 ? 'in_progress' : 'completed',
+        progress: 1,
+        elapsed_s: polls,
+      };
+    },
+    finish: async (j) => {
+      j.savedPath = 'saved.mp4';
+    },
+  });
+  q.add(record('x'), {}, {}, {});
+  await until(() => !q.active());
+  assert.equal(polls, 8);
+  assert.equal(writes, 5);
+  assert.equal(q.list()[0].savedPath, 'saved.mp4');
+});
+
 test('FIFO owns immutable preset/payload snapshots and waits for saving before switching', async () => {
   const saveGate = deferred();
   const calls = [];

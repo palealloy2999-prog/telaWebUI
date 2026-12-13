@@ -9,7 +9,7 @@ export const initialParams = (): GenerateParams => ({
   megapixels: 0.6,
   durationS: 5,
   frames: framesForSeconds(5),
-  seed: Math.floor(Math.random() * 2147483647),
+  seed: 1 + Math.floor(Math.random() * 2147483647),
   seedMode: 'fix',
   ...formDefaults(),
   audio: 'generate',

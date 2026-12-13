@@ -3,6 +3,21 @@ import { pastedMedia, referenceKind } from './clipboard';
 import { modeRefs, numbered } from './request.mjs';
 import { useForm, useRefs } from './store';
 import type { RefItem } from './types';
+const probes = new WeakMap<File, Promise<boolean | null>>();
+function probe(file: File) {
+  let promise = probes.get(file);
+  if (!promise) {
+    promise = fetch('/launcher/probe-audio', { method: 'POST', body: file })
+      .then(async (response) => {
+        if (!response.ok) return null;
+        const result = await response.json();
+        return typeof result.hasAudio === 'boolean' ? (result.hasAudio as boolean) : null;
+      })
+      .catch(() => null);
+    probes.set(file, promise);
+  }
+  return promise;
+}
 export function References({
   notify,
   active = true,
@@ -79,7 +94,23 @@ export function References({
       window.removeEventListener('drop', drop);
     };
   });
-  const selected = modeRefs(items, params.mode);
+  useEffect(() => {
+    if (params.audio === 'none' || (params.mode ?? 'Ref2VA') !== 'Ref2VA') return;
+    // Probe one file at a time even when a whole group is dropped or restored.
+    const item = items.find((r) => r.enabled && r.kind === 'video' && r.hasAudio === undefined);
+    if (!item) return;
+    let live = true;
+    void probe(item.file).then((hasAudio) => {
+      if (!live) return;
+      const current = useRefs.getState();
+      if (current.items.some((r) => r.file === item.file && r.hasAudio === undefined))
+        current.set(current.items.map((r) => (r.file === item.file ? { ...r, hasAudio } : r)));
+    });
+    return () => {
+      live = false;
+    };
+  }, [items, params.audio, params.mode]);
+  const selected = modeRefs(items, params.mode, params.audio, params.frames);
   return (
     <aside className="panel references">
       <div className="section-title">
@@ -136,63 +167,72 @@ export function References({
         </button>
       </div>
       <div className="ref-list">
-        {numbered(selected).map((r: RefItem & { token: string; role: string }, i: number) => (
-          <article
-            key={r.id}
-            className={`ref-card ${r.enabled ? '' : 'muted'}`}
-            draggable
-            onDragStart={(e) => {
-              dragging.current = r.id;
-              e.dataTransfer.setData('text/plain', r.id);
-            }}
-            onDragEnd={() => {
-              dragging.current = null;
-            }}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              if (e.dataTransfer.files.length) return;
-              const from = items.findIndex((v) => v.id === dragging.current),
-                to = items.findIndex((v) => v.id === r.id);
-              if (from < 0 || to < 0) return;
-              const next = [...items];
-              next.splice(to, 0, next.splice(from, 1)[0]);
-              set(next);
-            }}
-          >
-            <div className="ref-preview">
-              {r.kind === 'picture' ? (
-                <img src={r.thumbUrl} alt={r.name} />
-              ) : r.kind === 'video' ? (
-                <video src={r.thumbUrl} muted preload="metadata" />
-              ) : (
-                <span>♫</span>
-              )}
-            </div>
-            <div className="ref-info">
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={items[i].enabled}
-                  onChange={() =>
-                    set(items.map((v) => (v.id === r.id ? { ...v, enabled: !v.enabled } : v)))
-                  }
-                />
-                <code>{r.role || r.token || r.kind}</code>
-              </label>
-              <span className="filename" title={r.name}>
-                {r.name}
-              </span>
-              <small>
-                {r.width ? `${r.width} × ${r.height}` : r.kind}
-                {r.durationS ? ` · ${r.durationS.toFixed(1)}s` : ''}
-              </small>
-            </div>
-            <button className="icon" aria-label={`${r.name}を削除`} onClick={() => remove(r.id)}>
-              ×
-            </button>
-          </article>
-        ))}
+        {numbered(selected, params).map(
+          (
+            r: RefItem & { token: string; role: string; audioToken: string; uncertain: boolean },
+            i: number,
+          ) => (
+            <article
+              key={r.id}
+              className={`ref-card ${r.enabled ? '' : 'muted'}`}
+              draggable
+              onDragStart={(e) => {
+                dragging.current = r.id;
+                e.dataTransfer.setData('text/plain', r.id);
+              }}
+              onDragEnd={() => {
+                dragging.current = null;
+              }}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (e.dataTransfer.files.length) return;
+                const from = items.findIndex((v) => v.id === dragging.current),
+                  to = items.findIndex((v) => v.id === r.id);
+                if (from < 0 || to < 0) return;
+                const next = [...items];
+                next.splice(to, 0, next.splice(from, 1)[0]);
+                set(next);
+              }}
+            >
+              <div className="ref-preview">
+                {r.kind === 'picture' ? (
+                  <img src={r.thumbUrl} alt={r.name} />
+                ) : r.kind === 'video' ? (
+                  <video src={r.thumbUrl} muted preload="metadata" />
+                ) : (
+                  <span>♫</span>
+                )}
+              </div>
+              <div className="ref-info">
+                <label className="check">
+                  <input
+                    type="checkbox"
+                    checked={items[i].enabled}
+                    onChange={() =>
+                      set(items.map((v) => (v.id === r.id ? { ...v, enabled: !v.enabled } : v)))
+                    }
+                  />
+                  <code>
+                    {r.role || r.token || r.kind}
+                    {r.audioToken && ' ' + r.audioToken}
+                    {r.uncertain && ' · 音声番号未確定'}
+                  </code>
+                </label>
+                <span className="filename" title={r.name}>
+                  {r.name}
+                </span>
+                <small>
+                  {r.width ? `${r.width} × ${r.height}` : r.kind}
+                  {r.durationS ? ` · ${r.durationS.toFixed(1)}s` : ''}
+                </small>
+              </div>
+              <button className="icon" aria-label={`${r.name}を削除`} onClick={() => remove(r.id)}>
+                ×
+              </button>
+            </article>
+          ),
+        )}
       </div>
       {!items.length && (!params.mode || params.mode === 'Ref2VA') && (
         <p className="hint">参照を有効にすると、プロンプト用の番号が表示されます。</p>

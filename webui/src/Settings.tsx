@@ -5,7 +5,7 @@ import type { promptContext } from './request.mjs';
 import './settings.css';
 import { matchingPreset, newPreset, newPresetDraft, presetDisplayName } from './presets.mjs';
 import { api, request } from './api';
-import { formDefaults } from './generation.mjs';
+import { formDefaults, schedule } from './generation.mjs';
 import samplers from './generated/samplers.json';
 import type { Config, LauncherStatus, ModelFile, Preset } from './types';
 
@@ -126,7 +126,10 @@ export function Settings({
       !samplers.includes(values.sampler)
     )
       throw new Error('Steps・CFG・Samplerの既定値を確認してください');
-    return { ...preset, extraFlags: JSON.parse(extra), defaults: values };
+    const next = { ...preset, extraFlags: JSON.parse(extra), defaults: values };
+    const { error } = schedule({}, next);
+    if (error) throw new Error(error);
+    return next;
   }
   function parseDefaults() {
     const value = JSON.parse(defaults);
@@ -135,8 +138,10 @@ export function Settings({
     return value;
   }
   let defaultValues = formDefaults();
+  let defaultSchedule = schedule({});
   try {
     defaultValues = formDefaults(parseDefaults());
+    defaultSchedule = schedule({}, { defaults: parseDefaults(), extraFlags: JSON.parse(extra) });
   } catch {
     /* Keep invalid JSON editable. */
   }
@@ -527,7 +532,8 @@ export function Settings({
                 type="number"
                 min="1"
                 step="1"
-                value={defaultValues.steps}
+                disabled={!!defaultSchedule.knots}
+                value={defaultSchedule.knots ? (defaultSchedule.steps ?? '') : defaultValues.steps}
                 onChange={(e) =>
                   changeDefault('steps', e.target.value === '' ? undefined : Number(e.target.value))
                 }
@@ -559,6 +565,11 @@ export function Settings({
               ))}
             </select>
           </label>
+          {defaultSchedule.knots && (
+            <p className={defaultSchedule.error ? 'inline-warning' : 'hint'}>
+              {defaultSchedule.error || 'knots · ' + defaultSchedule.knots}
+            </p>
+          )}
           <p className="hint">生成画面でプリセットを選択するとSTEP・CFG・Samplerを反映します。</p>
         </fieldset>
         <details>

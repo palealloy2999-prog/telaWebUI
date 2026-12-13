@@ -19,6 +19,14 @@ const server = http.createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const payload = JSON.parse(Buffer.concat(chunks).toString());
+    if (
+      payload.seed !== 42 ||
+      (payload.prompt === 'two' &&
+        (payload.steps !== undefined || !payload.options.includes('knots=1,0.65,0')))
+    ) {
+      res.statusCode = 400;
+      return res.end(JSON.stringify({ error: 'Unexpected schedule or seed' }));
+    }
     const job = { id: payload.prompt, status: 'in_progress', progress: 10, elapsed_s: 0 };
     jobs.set(job.id, job);
     setTimeout(

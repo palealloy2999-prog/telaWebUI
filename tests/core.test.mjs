@@ -73,21 +73,22 @@ test('enabled references are numbered independently in display order', () => {
   assert.equal(refWarnings('<Picture 3>', refs).length, 1);
   assert.equal(refWarnings('scene', refs).length, 1);
 });
-test('request allowlist keeps server-only settings out and preserves seed zero', () => {
+test('request allowlist rejects seed zero and keeps server-only settings out', () => {
   const p = {
     model: '',
     size: '736x1024',
     frames: 124,
-    seed: 0,
+    seed: 1,
     audio: 'generate',
     advanced: { shift: '3' },
     spark: false,
   };
+  assert.throws(() => buildRequest('scene', { ...p, seed: 0 }, []), /乱数/);
   assert.deepEqual(buildRequest('scene', p, ['data:x']), {
     prompt: 'scene',
     size: '736x1024',
     frames: 124,
-    seed: 0,
+    seed: 1,
     audio: 'generate',
     refs: ['data:x'],
     options: ['spark=off', 'shift=3'],
@@ -132,7 +133,7 @@ test('sent request preview preserves actual values and options without persistin
       model: 'model.safetensors',
       size: '736x1024',
       frames: 124,
-      seed: 0,
+      seed: 1,
       audio: 'generate',
       steps: 6,
       cfg: 1.5,
@@ -144,7 +145,7 @@ test('sent request preview preserves actual values and options without persistin
   );
   const snapshot = requestPreview(payload);
   assert.deepEqual({ ...snapshot, refs: payload.refs }, payload);
-  assert.equal(snapshot.seed, 0);
+  assert.equal(snapshot.seed, 1);
   assert.equal(snapshot.prompt_neg, 'negative');
   assert.equal(snapshot.prompt, 'data:text/plain,keep this prompt');
   assert.match(snapshot.refs[0], /^data:image\/png;base64,/);
@@ -152,6 +153,21 @@ test('sent request preview preserves actual values and options without persistin
   payload.options.push('spark=off');
   assert.deepEqual(snapshot.options, ['shift=3']);
   assert.deepEqual(requestPreview({ ...payload, refs: [] }).refs, []);
+});
+
+test('launcher protects startup configuration even for directly submitted presets', () => {
+  for (const flag of [
+    '--allow-local-paths',
+    '--allow_legacy_render=on',
+    '--api-key-file=x',
+    '--work-dir',
+    '--cors-origin',
+    '--max-queue=900',
+    '--preset=test',
+    '--reset',
+  ]) {
+    assert.throws(() => validatePreset({ ...preset, extraFlags: [flag] }), /extraFlags/);
+  }
 });
 test('replaying references preserves snapshot order and detects missing files', () => {
   const current = [

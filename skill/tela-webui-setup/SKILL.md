@@ -99,7 +99,7 @@ cd ..
 1. ルートの`start-ui.cmd`を実行する。WebUIの準備完了後、既定ブラウザで画面が開く。初期URLは`http://127.0.0.1:5174`。
 2. 「設定 → 実行環境」で`Model Root`がWebUI直下の`Models/`を参照していることを確認し、`Output Directory (Full Path)`へMP4の保存先を指定する。
 3. 「プリセット」でCheckpoint、Text Encoder、Video VAE、Audio VAE、必要なLoRAを選択する。付属プリセットを所有モデルと搭載VRAMに合わせる。量子化は`auto`が初期値で、明示指定を優先する。
-4. `Generation Defaults`でSTEP・CFG・Samplerを設定して「保存」を押す。付属プリセットは6ステップ・CFG 0・Sampler `lcm`。`extraFlags`の`--vram-budget`も実機に合わせて調整する。
+4. `Generation Defaults`でSTEP・CFG・Samplerを設定して「保存」を押す。付属プリセットはWebUI独自の4ステップ・CFG 0・Sampler `lcm`・LoRAなし。`extraFlags`の`--vram-budget`も実機に合わせて調整する。
 5. 生成画面で使用する`PRESET`を選択する。選択変更で各モデル・LoRA、STEP・CFG・Samplerを反映する。初回設定で最初から選択中のプリセットを編集した場合は、生成前に画面をリロードして反映を確認する。生成後に既存プリセットを更新した場合は、一度別のプリセットを選んでから選び直す。Seed・比率・解像度・時間・プロンプト・参照素材は変更されない。
 6. 生成設定のModeは常に4種類から選べる。使用モデルの対応方式に合わせて選択する。例えばFL2VAチェックポイントではT2VA（画像なし）、I2VA（開始画像）、FL2VA（開始・終了画像）から選ぶ。Ref2VAチェックポイントではRef2VAを使う。モデルのダウンロード先と入力方法は[README](../../README.md)を参照する。
 7. 「Run」で生成を開始する。停止中ならtelaを起動し、起動構成が異なる場合は自動で再起動する。生成せず起動確認だけをする場合は、画面下部の「tela起動」で現在アクティブなプリセットを起動する。
