@@ -46,8 +46,11 @@ button:disabled {
 button.primary {
   background: var(--accent);
   color: #10251b;
-  font-weight: 700;
   border-color: var(--accent);
+}
+
+:where(:not(.actions)) > button.primary {
+  font-weight: 700;
   padding: 10px 23px;
 }
 

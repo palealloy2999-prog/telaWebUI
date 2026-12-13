@@ -61,6 +61,12 @@ export function LlmSettings({
     request<Configuration>(url)
       .then((value) => {
         if (!live) return;
+        if (value.promptSource === undefined || value.contextSize === undefined) {
+          setError(
+            '起動中のランチャーが古いため、LLM設定を使用できません。scripts/restart.cmd でWebUIを再起動し、ページを再読み込みしてください。',
+          );
+          return;
+        }
         setSaved(value);
         setDraft(value);
         setPaths(value.roots.join('\n'));
@@ -246,9 +252,11 @@ export function LlmSettings({
               onChange={(e) => setDraft({ ...draft, systemPrompt: e.target.value })}
             />
           </fieldset>
-          <button className="primary" disabled={!dirty} onClick={() => void save()}>
-            保存
-          </button>
+          <div className="toolbar actions">
+            <button className="primary" disabled={!dirty} onClick={() => void save()}>
+              保存
+            </button>
+          </div>
         </fieldset>
       )}
     </section>

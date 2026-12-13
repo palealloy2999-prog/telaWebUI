@@ -69,6 +69,18 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
     await fs.rm(root, { recursive: true, force: true });
   });
   const base = `http://127.0.0.1:${port}`;
+  const llmConfig = await (await fetch(base + '/launcher/llm')).json();
+  assert.equal(llmConfig.promptSource, 'auto');
+  assert.equal(llmConfig.contextSize, 32768);
+  await fs.mkdir(path.join(root, 'LLM/system_prompt'), { recursive: true });
+  await fs.writeFile(path.join(root, 'LLM/system_prompt/T2VA.txt'), 'Preview {{mode}}');
+  const preview = await fetch(base + '/launcher/llm/preview', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'T2VA' }),
+  });
+  assert.equal(preview.status, 200);
+  assert.deepEqual(await preview.json(), { prompt: 'Preview T2VA' });
   assert.equal((await fetch(base)).headers.get('x-content-type-options'), 'nosniff');
   assert.equal(
     (await fetch(base + '/launcher/config', { headers: { Origin: 'https://evil.example' } }))

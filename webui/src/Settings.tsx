@@ -613,6 +613,7 @@ export function Settings({
         {preview && <pre>{preview}</pre>}
         <div className="toolbar actions">
           <button
+            className="primary"
             disabled={!canSave || working || status?.busy}
             onClick={() =>
               run(async () => {
