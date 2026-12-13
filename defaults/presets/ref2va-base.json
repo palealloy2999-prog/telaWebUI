@@ -1,0 +1,26 @@
+{
+  "name": "ref2va-base",
+  "label": "Ref2VA - Base",
+  "checkpoint": "minimax_h3_ref2va_pruned_int8_convrot.safetensors",
+  "quant": {
+    "dit": "auto",
+    "text": "auto",
+    "vae-video-dec": "auto"
+  },
+  "loras": [],
+  "textEncoder": "",
+  "videoVae": "",
+  "audioVae": "",
+  "platoKey": "",
+  "spark": true,
+  "extraFlags": ["--vram-budget", "auto", "--shift", "6/3"],
+  "defaults": {
+    "steps": 32,
+    "cfg": 5,
+    "sampler": "euler",
+    "audio": "generate",
+    "aspectRatio": "16:9",
+    "megapixels": 0.6,
+    "durationS": 5
+  }
+}

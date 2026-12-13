@@ -76,7 +76,9 @@ export async function autoPrompt(root, context) {
     if (!inside(path.dirname(file), real)) throw new Error();
     template = (await fs.readFile(real, 'utf8')).trim();
   } catch {
-    throw new Error(relative + ' を読み込めません');
+    throw new Error(
+      relative + ' を読み込めません。READMEの手順5でAutoを準備するか、Customを選択してください',
+    );
   }
   if (!template) throw new Error(relative + ' が空です');
   return expandPrompt(template, context);

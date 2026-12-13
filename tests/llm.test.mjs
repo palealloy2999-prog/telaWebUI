@@ -15,6 +15,7 @@ import {
 } from '../webui/src/request.mjs';
 import { embedMetadata, readMetadata } from '../shared/mp4-metadata.mjs';
 import { mp4, metadataJob } from './fixtures/mp4.mjs';
+import { buildPrompts, installPrompts } from '../scripts/setup-h3-prompts.mjs';
 
 test('mode and duration changes replace only unedited scene templates', () => {
   const ref = { mode: 'Ref2VA', frames: 124 };
@@ -28,7 +29,27 @@ test('mode and duration changes replace only unedited scene templates', () => {
   assert.equal(switchTemplate(edited, fl, longer), edited);
 });
 
-test('H3 templates, reference labels and official prompt files match each generation mode', async () => {
+test('Auto setup rejects changed sources and preserves local edits without fetching again', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'auto-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const dir = path.join(root, 'LLM/system_prompt');
+  await assert.rejects(
+    installPrompts(root, async () => 'changed'),
+    /一致しません/,
+  );
+  assert.deepEqual(await fs.readdir(dir), []);
+  await assert.rejects(autoPrompt(root, { mode: 'T2VA' }), /Custom/);
+  for (const mode of generationModes) await fs.writeFile(path.join(dir, mode + '.txt'), 'edited');
+  assert.deepEqual(await installPrompts(root, () => assert.fail('unexpected fetch')), []);
+  assert.equal(await autoPrompt(root, { mode: 'T2VA' }), 'edited');
+});
+
+test('H3 templates, reference labels and Auto assembly match each generation mode', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'auto-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.mkdir(path.join(root, 'LLM/system_prompt'), { recursive: true });
+  const base = Array.from({ length: 210 }, (_, i) => 'line-' + (i + 1) + '!').join('\n');
+  const prompts = buildPrompts('\n'.repeat(30) + 'rules', base, 'full reference');
   const refs = ['picture', 'video', 'picture', 'audio'].map((kind) => ({
     kind,
     enabled: true,
@@ -48,38 +69,21 @@ test('H3 templates, reference labels and official prompt files match each genera
         Ref2VA: '<Picture 1>, <Video 1>, <Picture 2>, <Audio 1>',
       }[mode],
     );
-    const system = await autoPrompt(path.resolve(import.meta.dirname, '..'), context);
+    await fs.writeFile(path.join(root, 'LLM/system_prompt', mode + '.txt'), prompts[mode]);
+    const system = await autoPrompt(root, context);
     assert(!system.includes('{{'));
     assert(system.includes('5.17 seconds'));
     assert(system.includes(context.references));
-    for (const section of [
-      'Camera Motion:',
-      'Speakers, Dialogue, and Singing',
-      'On-Screen Text',
-      '### 4.7 non_diegetic_music',
-    ])
-      assert(system.includes(section), mode + ' missing ' + section);
-    if (mode === 'Ref2VA') {
-      for (const rule of [
-        '## 7. Complete Example',
-        'attribute_transfer',
-        'partially_copy',
-        'audio reuse',
-        '### 2.5 Visual and Audio Tracks',
-      ])
-        assert(system.includes(rule));
-    } else {
-      assert.deepEqual(
-        [...system.matchAll(/^### Case \d+: (.+)$/gm)].map((m) => m[1]),
-        [mode],
-      );
-    }
+    assert(system.includes('rules'));
+    assert(system.includes(base.split('\n').slice(71, 166).join('\n')));
+    assert.equal(system.includes('full reference'), mode === 'Ref2VA');
+    for (const [name, line] of Object.entries({ T2VA: 170, I2VA: 182, FL2VA: 196 }))
+      assert.equal(system.includes('line-' + line + '!'), name === mode);
     const template = sceneTemplate(params);
     const fields = template.match(/^[a-z_]+:/gm);
     assert.equal(fields.length, mode === 'Ref2VA' ? 6 : 3);
-    for (const field of fields) assert(system.includes(field));
     if (mode === 'T2VA') assert(template.startsWith('integrated_multimodal_description:'));
-    if (mode === 'I2VA') assert(system.includes(template.split('\n')[0]));
+    if (mode === 'I2VA') assert(system.includes('line-19!'));
     if (mode === 'FL2VA') assert(template.includes('5.17-second mark'));
     const input = template.replace('[Shot 1] \n', '[Shot 1] 猫\n');
     assert.equal(

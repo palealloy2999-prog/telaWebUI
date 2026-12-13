@@ -6,6 +6,7 @@ dist/
 *.log
 tela/
 /user/
+/LLM/system_prompt/*.txt
 /launcher.config.json
 /presets/
 /Models/**

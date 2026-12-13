@@ -12,6 +12,8 @@ import {
   readUserJson,
 } from '../launcher/user-data.mjs';
 import { initializeUserState } from '../webui/src/user-state.mjs';
+import { buildRequest } from '../webui/src/request.mjs';
+import { scheduledParams } from '../webui/src/generation.mjs';
 import { commandFor, prepareModelView, validateConfig } from '../launcher/core.mjs';
 
 async function temporary(t) {
@@ -26,10 +28,10 @@ test('fresh defaults resolve local Models folders independently of the current w
     new URL('../defaults/launcher.config.example.json', import.meta.url),
     path.join(root, 'defaults', 'launcher.config.example.json'),
   );
-  await fs.mkdir(path.join(root, 'defaults', 'presets'), { recursive: true });
-  await fs.copyFile(
-    new URL('../defaults/presets/ref2va-int8.json', import.meta.url),
-    path.join(root, 'defaults', 'presets', 'ref2va-int8.json'),
+  await fs.cp(
+    new URL('../defaults/presets/', import.meta.url),
+    path.join(root, 'defaults', 'presets'),
+    { recursive: true },
   );
   const { configFile, presetsDir } = await initializeUserData(root);
   const config = validateConfig(JSON.parse(await fs.readFile(configFile, 'utf8')), root);
@@ -41,7 +43,11 @@ test('fresh defaults resolve local Models folders independently of the current w
     validateConfig({ ...config, comfyModels: 'Models' }, root).comfyModels,
     path.join(root, 'Models'),
   );
-  const preset = JSON.parse(await fs.readFile(path.join(presetsDir, 'ref2va-int8.json'), 'utf8'));
+  assert.equal(config.defaultPreset, 'ref2va-int8');
+  const readPreset = async (name) =>
+    JSON.parse(await fs.readFile(path.join(presetsDir, name + '.json'), 'utf8'));
+  const preset = await readPreset(config.defaultPreset);
+  assert.equal(preset.checkpoint, 'Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors');
   const header = Buffer.from(
     JSON.stringify({
       'blocks.0.attn.qkv_proj.weight': { dtype: 'I8', shape: [1], data_offsets: [0, 1] },
@@ -51,8 +57,48 @@ test('fresh defaults resolve local Models folders independently of the current w
   size.writeBigUInt64LE(BigInt(header.length));
   const checkpoint = path.join(config.comfyModels, 'diffusion_models', preset.checkpoint);
   await fs.writeFile(checkpoint, Buffer.concat([size, header, Buffer.from([0])]));
+  for (const [name, steps, cfg, sampler, lora, shift] of [
+    ['ref2va-int8', 6, 1, 'lcm', 'pika_h3_flex_ref2va_v1_bf16.safetensors', null],
+    ['ref2va-anyflow2', 4, 1, 'euler', 'anyflow2_h3_ref2va_33b_4step_bf16.safetensors', '12/3'],
+    ['ref2va-base', 32, 5, 'euler', null, '6/3'],
+  ]) {
+    const p = await readPreset(name);
+    assert.equal(p.name, name);
+    assert.equal(
+      p.checkpoint,
+      lora ? preset.checkpoint : 'minimax_h3_ref2va_pruned_int8_convrot.safetensors',
+    );
+    if (!lora)
+      await fs.copyFile(
+        checkpoint,
+        path.join(config.comfyModels, 'diffusion_models', p.checkpoint),
+      );
+    else await fs.writeFile(path.join(config.comfyModels, 'loras', lora), '');
+    const { argv } = await commandFor(config, root, p);
+    assert.equal(argv.includes('--lora'), !!lora);
+    if (lora)
+      assert.ok(argv[argv.indexOf('--lora') + 1].endsWith(lora + (shift ? ':1:fold' : ':1')));
+    assert.equal(argv.includes('--shift'), !!shift);
+    if (shift) assert.equal(argv[argv.indexOf('--shift') + 1], shift);
+    const params = { ...p.defaults, size: '1024x576', frames: 124, seed: 1, advanced: {} };
+    const body = buildRequest('scene', params, [], [], p);
+    assert.equal(body.cfg, cfg);
+    assert.equal(body.sampler, sampler);
+    assert.equal(scheduledParams(params, p).steps, steps);
+    assert.equal(body.steps, shift ? steps : undefined);
+    assert.deepEqual(
+      body.options,
+      shift ? [] : ['knots=1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0'],
+    );
+  }
   const command = await commandFor(config, root, preset);
   assert.equal(command.argv[command.argv.indexOf('--checkpoint') + 1], checkpoint);
+  await fs.writeFile(
+    path.join(presetsDir, preset.name + '.json'),
+    JSON.stringify({ ...preset, label: 'Personal' }),
+  );
+  await initializeUserData(root);
+  assert.equal((await readPreset(preset.name)).label, 'Personal');
   await prepareModelView(config, root);
   assert.equal(
     await fs.realpath(path.join(command.env.COMFYUI_MODELS, 'vae')),

@@ -82,12 +82,15 @@ telaWebUI/
 
 #### モデルのダウンロード
 
-チェックポイントは使いたい生成方式に合わせて選びます。T2VA・I2VA・FL2VAは同じFL2VAファイルを使います。両方のチェックポイントを使う場合も、テキストエンコーダーとVAEは共通です。
+初めて **Ref2VA - Pika H3 Flex** を使う場合は、Singularity v1.3 INT8、Pika H3 Flex LoRA、テキストエンコーダー、映像VAE、音声VAEの5ファイルを用意します。ほかのプリセット用のモデルは必要になったときに追加できます。
 
 | 種類 | ダウンロード（Hugging Face） | 配置先 |
 |---|---|---|
 | T2VA・I2VA・FL2VA | [minimax_h3_fl2va_pruned_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors) | `Models/diffusion_models/` |
-| Ref2VA | [minimax_h3_ref2va_pruned_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors) | `Models/diffusion_models/` |
+| Ref2VA · Pika / AnyFlow 共通 | [Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors](https://huggingface.co/WarmBloodAban/Minimax-h3_Singularity/blob/main/Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors) | `Models/diffusion_models/` |
+| Pika H3 Flex LoRA | [pika_h3_flex_ref2va_v1_bf16.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/loras/pika_h3_flex_ref2va_v1_bf16.safetensors) | `Models/loras/` |
+| AnyFlow 2.0 LoRA | [anyflow2_h3_ref2va_33b_4step_bf16.safetensors](https://huggingface.co/sfumato-ai/AnyFlow2-H3-safetensors/blob/main/anyflow2_h3_ref2va_33b_4step_bf16.safetensors) | `Models/loras/` |
+| Ref2VA · Base | [minimax_h3_ref2va_pruned_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors) | `Models/diffusion_models/` |
 | テキストエンコーダー | [qwen3vl_32b_minimax_h3_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors) | `Models/text_encoders/` |
 | 映像VAE | [minimax_h3_video_vae_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_video_vae_int8_convrot.safetensors) | `Models/vae/` |
 | 音声VAE | [minimax_h3_audio_vae_fp32.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_audio_vae_fp32.safetensors) | `Models/vae/` |
@@ -108,7 +111,19 @@ Qwen3-VLの小型エンコーダー（2B・4B・8B）を使用する場合は、
 
 初回起動時に共有用テンプレートから `user/launcher.config.json` と `user/presets/` を作成します。量子化の初期値は `auto` で、手動指定を優先します。Steps・CFG・Samplerの既定値は設定画面で変更でき、Samplerの初期値は `lcm` です。
 
-同梱のRef2VAは本WebUI独自のプリセットです。初期値は4 steps、CFG 0、Sampler `lcm`、LoRAなしです。CFGが1以下の場合、ネガティブプロンプトは効きません。
+#### 付属のRef2VAプリセット
+
+新規環境の初期選択は **Ref2VA - Pika H3 Flex** です。tela v0.5.19の[標準プリセット](https://github.com/sfumato-ai/tela/blob/v0.5.19/native/presets/default.txt)、[AnyFlow用プリセット](https://github.com/sfumato-ai/tela/blob/v0.5.19/native/presets/anyflow2-ref2va.txt)、[CLIの推奨設定](https://github.com/sfumato-ai/tela/blob/v0.5.19/docs/cli.md#official-turbo--distiller-knots)を基にしています。Baseは推奨CFG 4.5～5.0から5.0を採用したWebUI用の設定例です。3構成とも実モデルでの生成は未検証です。
+
+| PRESET | Checkpoint | LoRA | Sampler | CFG | Steps・スケジュール |
+|---|---|---|---|---|---|
+| Ref2VA - Pika H3 Flex | Singularity v1.3 INT8 | Pika H3 Flex · 1.0 | lcm | 1.0 | 6 · 固定knots `1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0` |
+| Ref2VA - AnyFlow 2.0 | Singularity v1.3 INT8 | AnyFlow 2.0 Ref2VA · 1.0 · fold | euler | 1.0 | 4 · shift `12/3` から自動計算 |
+| Ref2VA - Base | MiniMax-H3 Ref2VA INT8 ConvRot | なし | euler | 5.0 | 32 · shift `6/3` から自動計算 |
+
+PikaのknotsはプリセットのForm Defaultsにあります。AnyFlowとBaseのshiftはExtra Flagsで指定しています。推奨値を使う場合は生成画面のAdvanced Parametersの `knots` と `shift` を空欄にしてください。CFGが1以下の場合、ネガティブプロンプトは効きません。
+
+既存の `user/presets/` は更新時に上書きしません。追加する場合はWebUIを終了し、`defaults/presets/` から必要なJSONをコピーします。同名のファイルを残すには、コピーする側のファイル名とJSON内の `name` を同じ未使用の識別子に変更してください（例は `ref2va-pika.json` と `"name": "ref2va-pika"`）。Pikaの配布ファイル名は `ref2va-int8.json` です。
 
 既定ではtela標準のフォルダ名をそのまま使用します。別の配置を使用する場合は「設定 → モデルフォルダの対応」に、モデルルートからの相対フォルダを指定してください。
 
@@ -131,7 +146,17 @@ Qwen3-VLの小型エンコーダー（2B・4B・8B）を使用する場合は、
 | Context Size (tokens) | Chat Completionの入力と出力を合わせた上限です。既定は32,768です。モデルの対応長と空きメモリに合わせて16,384～131,072から選択できます。変更は次回のLLM実行時に反映されます。 |
 | System Prompt | Chat Completion用の指示文です。Autoは生成画面のModeに連動し、Customは全Modeで同じ入力欄を使います。 |
 
-**Auto** は [MiniMax H3 公式ガイド](https://github.com/MiniMax-AI/MiniMax-H3/tree/main/skills/h3-prompt-writing) のルールをMode別にまとめた `LLM/system_prompt/` 内の `T2VA.txt`、`I2VA.txt`、`FL2VA.txt`、`Ref2VA.txt` を使います。設定画面で内容を確認できます。ファイルの編集は次のLLM実行時に反映されます。**Custom** の入力内容はAutoに切り替えても保持されます。PLaMo TranslateではSystem Promptを使用しません。
+**Auto** は [MiniMax H3 公式ガイド](https://github.com/MiniMax-AI/MiniMax-H3/tree/main/skills/h3-prompt-writing) を使ってMode別のSystem Promptを作成します。ガイド本文は同梱していません。導入スキルで準備済みの場合は以下の操作は不要です。
+
+手動で導入する場合は、[MiniMax H3 Community License Agreement](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE) の対象地域と利用条件を確認し、同意する場合のみWebUI直下で実行してください。
+
+```powershell
+.\runtime\node\node.exe .\scripts\setup-h3-prompts.mjs --accept-h3-license
+```
+
+公式GitHubから取得したデータを検証し、`LLM/system_prompt/` に `T2VA.txt`、`I2VA.txt`、`FL2VA.txt`、`Ref2VA.txt` の不足分を作成します。既存ファイルは上書きしません。編集内容は次のLLM実行時に反映されます。旧版から更新する際は、編集したファイルを事前に退避してください。
+
+**Custom** とPLaMo Translateにはこの手順は不要です。Customの入力内容はAutoに切り替えても保持されます。PLaMo TranslateではSystem Promptを使用しません。
 
 各ファイルには公式ガイドの共通記述規則と該当Modeの詳細規則・完成例が含まれます。Ref2VAには専用ガイド全文も収録しています。
 
@@ -151,7 +176,7 @@ WebUIは既定で `127.0.0.1:5174`、telaは `127.0.0.1:8765` に限定して待
 
 ### 生成方式の選択
 
-「生成設定」の **PRESET** でモデル構成を選び、**Mode** で生成方式を選びます。付属プリセットはRef2VA用です。FL2VAを使うには、設定画面でプリセットを複製し、CheckpointをFL2VAに変更して保存します。LoRAもチェックポイントに対応するものを選んでください。
+「生成設定」の **PRESET** でモデル構成を選び、**Mode** で生成方式を選びます。付属プリセットはRef2VA用です。別のモデル用に複製する場合は、Checkpoint、LoRA、Sampler、CFG、Steps、knots、shiftを使用モデルに合わせてください。
 
 | Mode | チェックポイントの例 | 入力と使い方 |
 |---|---|---|

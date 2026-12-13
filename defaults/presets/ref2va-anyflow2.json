@@ -1,0 +1,32 @@
+{
+  "name": "ref2va-anyflow2",
+  "label": "Ref2VA - AnyFlow 2.0",
+  "checkpoint": "Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors",
+  "quant": {
+    "dit": "auto",
+    "text": "auto",
+    "vae-video-dec": "auto"
+  },
+  "loras": [
+    {
+      "file": "anyflow2_h3_ref2va_33b_4step_bf16.safetensors",
+      "strength": 1,
+      "mode": "fold"
+    }
+  ],
+  "textEncoder": "",
+  "videoVae": "",
+  "audioVae": "",
+  "platoKey": "",
+  "spark": true,
+  "extraFlags": ["--vram-budget", "auto", "--shift", "12/3"],
+  "defaults": {
+    "steps": 4,
+    "cfg": 1,
+    "sampler": "euler",
+    "audio": "generate",
+    "aspectRatio": "16:9",
+    "megapixels": 0.6,
+    "durationS": 5
+  }
+}
