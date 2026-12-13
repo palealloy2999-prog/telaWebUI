@@ -9,9 +9,9 @@
   "audioVae": "",
   "platoKey": "",
   "spark": true,
-  "extraFlags": ["--vram-budget", "12gb"],
+  "extraFlags": ["--vram-budget", "auto"],
   "defaults": {
-    "steps": 6,
+    "steps": 4,
     "cfg": 0,
     "sampler": "lcm",
     "audio": "generate",

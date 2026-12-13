@@ -116,7 +116,7 @@ Video VAEの選択はエンコード・デコード共通で使用する。VAE�
 例えば既存のVRAM指定を維持する場合は、次のように記述する。
 
 ```json
-["--vram-budget", "12gb", "--shift", "12/3"]
+["--vram-budget", "auto", "--shift", "12/3"]
 ```
 
 保存後、生成画面でプリセットを選び直す。この方式は`--dwd-adapter`によるVideo VAEを使わないDWD方式とは異なり、`--dwd-adapter`は指定しない。
