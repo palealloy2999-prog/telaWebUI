@@ -174,6 +174,7 @@ export async function saveGeneration(userDir, value) {
   const saved = {
     version: 1,
     prompt: value.prompt,
+    ...(value.draft ? { draft: value.draft } : {}),
     params: value.params,
     refs,
     ...(value.preset ? { preset: validatePreset(value.preset) } : {}),

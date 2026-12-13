@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, toDataUri } from './api';
+import { api, request, toDataUri } from './api';
 import { References } from './References';
 import { readSettingsMetadata } from './metadata-drop';
 import { JobVideo } from './JobVideo';
@@ -34,6 +34,7 @@ import { chooseDirectory, readState, saveJob } from './storage';
 import type { SaveDirectory } from './storage';
 import type {
   Config,
+  PromptDraft,
   GenerateParams,
   SavedGeneration,
   Health,
@@ -56,6 +57,7 @@ const template = [
   .map((s) => `${s}:\n\n`)
   .join('\n');
 const active = (j: JobRecord) => ['submitting', 'queued', 'in_progress'].includes(j.status);
+const originalDraft = (original: string): PromptDraft => ({ original, output: '', useLlm: false });
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const statusNames = {
   submitting: '送信中',
@@ -85,7 +87,27 @@ export default function App() {
   const [initError, setInitError] = useState('');
   const [inputLoaded, setInputLoaded] = useState(false);
   const [clock, setClock] = useState(Date.now());
-  const { prompt, params, setPrompt, setParams } = useForm(),
+  const [storedDraft, setDraft] = useState(() => originalDraft(template));
+  const llmConfigured = !!status?.llm?.configured;
+  const llmHint = llmConfigured ? undefined : '設定 → LLM設定でモデルを選択して保存してください';
+  const draft =
+    !llmConfigured && storedDraft.useLlm ? { ...storedDraft, useLlm: false } : storedDraft;
+  useEffect(() => {
+    if (status?.llm?.configured === false && storedDraft.useLlm)
+      setDraft((current) => ({ ...current, useLlm: false }));
+  }, [status?.llm?.configured, storedDraft.useLlm]);
+  const [embedDraft, setEmbedDraft] = useState(false);
+  const [executing, setExecuting] = useState(false);
+  const [stoppingLlm, setStoppingLlm] = useState(false);
+  const llmBusy = executing || stoppingLlm || !!status?.llm?.busy;
+  const prompt = draft.useLlm ? draft.output : draft.original;
+  const stale = draft.source !== undefined && draft.original !== draft.source;
+  function setPrompt(value: string) {
+    setDraft(
+      draft.useLlm ? { ...draft, output: value, edited: true } : { ...draft, original: value },
+    );
+  }
+  const { params, setParams } = useForm(),
     refs = useRefs((s) => s.items),
     jobs = useJobs((s) => s.items),
     loaded = useJobs((s) => s.loaded);
@@ -126,7 +148,6 @@ export default function App() {
     setPresets(p);
   }, []);
   useEffect(() => {
-    if (!useForm.getState().prompt.trim()) setPrompt(template);
     refresh().catch((e) => setInitError(errorMessage(e)));
     initializeUserState(api, readState)
       .then((value) => {
@@ -156,7 +177,7 @@ export default function App() {
         if (saved) {
           try {
             const restoredRefs = restoreGenerationRefs(saved) as RefItem[];
-            setPrompt(saved.prompt.trim() ? saved.prompt : template);
+            setDraft(saved.draft ?? originalDraft(saved.prompt.trim() ? saved.prompt : template));
             setParams(saved.params);
             useRefs.getState().set(restoredRefs);
             restoredInput.current = true;
@@ -175,7 +196,7 @@ export default function App() {
         useJobs.getState().load([]);
         setInputLoaded(true);
       });
-  }, [refresh, notify, setPrompt, setParams]);
+  }, [refresh, notify, setParams]);
   useEffect(() => {
     if (loaded && historyRestored.current)
       api.saveHistory(jobs).catch((e) => notify(`履歴保存失敗: ${errorMessage(e)}`));
@@ -218,6 +239,7 @@ export default function App() {
   }, [inputLoaded, presets, config, generationPreset]);
   const monitors = useRef(new Map<string, () => void>());
   const saveContext = useRef({
+    embedDraft,
     directory,
     autoSave,
     embedMetadata,
@@ -225,6 +247,7 @@ export default function App() {
   });
   const browserSaving = useRef(new Set<string>());
   saveContext.current = {
+    embedDraft,
     directory,
     autoSave,
     embedMetadata,
@@ -232,6 +255,7 @@ export default function App() {
   };
   const save = useCallback(
     async (job: JobRecord, interactive = true) => {
+      if (!job.browserSavePending) job = { ...job, embedDraft: saveContext.current.embedDraft };
       if (!job.telaJobId) return;
       setSaving(job.localId);
       try {
@@ -405,7 +429,7 @@ export default function App() {
   }
   function restore(job: JobRecord): RefItem[] | null {
     if (job.preset) loadPreset(job.preset, true);
-    setPrompt(job.prompt);
+    setDraft(job.draft ?? originalDraft(job.prompt));
     setParams(structuredClone(job.params));
     const matches = matchRefs(job.refs, useRefs.getState().items) as (RefItem | null)[];
     const absent = job.refs.filter((m, i) => m.enabled && !matches[i]);
@@ -431,7 +455,7 @@ export default function App() {
   }
   function importMetadata(metadata: ImportedMetadata) {
     if (metadata.preset) loadPreset(metadata.preset, true);
-    setPrompt(metadata.prompt);
+    setDraft(metadata.draft ?? originalDraft(metadata.prompt));
     setParams({ ...initialParams(), ...metadata.params, seedMode: 'fix' });
     restoredInput.current = true;
     const matches = matchRefs(metadata.refs, useRefs.getState().items) as (RefItem | null)[];
@@ -458,23 +482,36 @@ export default function App() {
   }
   function metadataCheckbox() {
     return (
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={embedMetadata}
-          onChange={(event) => {
-            setEmbedMetadata(event.target.checked);
-            api
-              .savePreferences({ autoSave, embedMetadata: event.target.checked })
-              .catch((error) => notify(errorMessage(error)));
-          }}
-        />
-        META情報を埋め込む
-      </label>
+      <>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={embedMetadata}
+            onChange={(event) => {
+              setEmbedMetadata(event.target.checked);
+              api
+                .savePreferences({ autoSave, embedMetadata: event.target.checked })
+                .catch((error) => notify(errorMessage(error)));
+            }}
+          />
+          META情報を埋め込む
+        </label>
+        {embedMetadata && (
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={embedDraft}
+              onChange={(e) => setEmbedDraft(e.target.checked)}
+            />
+            両タブの文章を含める
+          </label>
+        )}
+      </>
     );
   }
   async function submit(job?: JobRecord) {
-    if (sending || !inputLoaded) return;
+    if (sending || !inputLoaded || llmBusy) return;
+    const inputDraft = job ? (job.draft ?? originalDraft(job.prompt)) : draft;
     let inputRefs = refs,
       inputParams = params,
       inputPrompt = prompt;
@@ -515,6 +552,7 @@ export default function App() {
         return;
       await api.saveGeneration({
         ...captureGeneration(inputPrompt, inputParams, inputRefs),
+        draft: inputDraft,
         preset: job?.preset || generationPreset,
       });
       const dataRefs = await Promise.all(enabled.map((r) => toDataUri(r.file)));
@@ -528,6 +566,8 @@ export default function App() {
         elapsedS: 0,
         createdAt: Date.now(),
         prompt: inputPrompt,
+        embedDraft,
+        draft: inputDraft,
         params: structuredClone(inputParams),
         requestParameters: requestPreview(payload),
         refs: selected.map((r) => ({
@@ -569,6 +609,49 @@ export default function App() {
   const launchError = status?.lastError || initError;
   const engineState = status?.busy ? 'loading' : health?.ready ? 'online' : '';
   const activeJobs = jobs.filter(active).reverse();
+  const videoBusy = !!(
+    sending ||
+    switching ||
+    status?.busy ||
+    health?.jobs_in_progress ||
+    health?.jobs_queued ||
+    jobs.some((j) => active(j) || j.finishing)
+  );
+  async function executeLlm() {
+    if (!llmConfigured || llmBusy || videoBusy || !draft.original.trim()) return;
+    if (draft.edited && draft.output && !confirm('編集したLLM出力を実行結果に置き換えますか？'))
+      return;
+    setExecuting(true);
+    try {
+      const { output } = await request<{ output: string }>('/launcher/llm/run', 'POST', {
+        input: draft.original,
+      });
+      setDraft((current) =>
+        current.original === draft.original && current.output === draft.output
+          ? { original: draft.original, output, useLlm: true, source: draft.original }
+          : current,
+      );
+    } catch (e) {
+      notify(errorMessage(e));
+    } finally {
+      setExecuting(false);
+      void api
+        .status()
+        .then(setStatus)
+        .catch(() => {});
+    }
+  }
+  async function stopLlm() {
+    setStoppingLlm(true);
+    try {
+      await request('/launcher/llm/stop', 'POST', {});
+      setStatus(await api.status());
+    } catch (e) {
+      notify(errorMessage(e));
+    } finally {
+      setStoppingLlm(false);
+    }
+  }
   const currentJobs = activeJobs.length ? activeJobs : jobs.slice(0, 1);
   const historyJobs = jobs.filter((job) => !active(job)).slice(0, 5);
   const renderJob = (job: JobRecord) => {
@@ -644,8 +727,10 @@ export default function App() {
           </details>
         )}
         <div className="toolbar">
-          <button onClick={() => restore(job)}>フォームへ復元</button>
-          <button disabled={sending || !inputLoaded} onClick={() => void submit(job)}>
+          <button disabled={executing} onClick={() => restore(job)}>
+            フォームへ復元
+          </button>
+          <button disabled={sending || !inputLoaded || llmBusy} onClick={() => void submit(job)}>
             同じ条件で再実行
           </button>
           {job.status === 'completed' && (
@@ -1008,16 +1093,64 @@ export default function App() {
                 <h2>シーンプロンプト</h2>
                 <span className="counter">{prompt.length.toLocaleString()} chars</span>
               </div>
-              <div className="toolbar">
-                <button onClick={() => setPrompt(prompt ? `${prompt}\n\n${template}` : template)}>
-                  テンプレート
+              <nav className="prompt-tabs" aria-label="生成に使うプロンプト">
+                <button
+                  className={!draft.useLlm ? 'selected' : ''}
+                  aria-pressed={!draft.useLlm}
+                  onClick={() => setDraft({ ...draft, useLlm: false })}
+                >
+                  ユーザー入力
                 </button>
-                <button disabled title="将来のLM Studio連携用">
-                  翻訳・展開
+                <button
+                  className={draft.useLlm ? 'selected' : ''}
+                  disabled={!llmConfigured}
+                  title={llmHint}
+                  aria-pressed={draft.useLlm}
+                  onClick={() => setDraft({ ...draft, useLlm: true })}
+                >
+                  LLM
+                  {stale && (
+                    <span className="prompt-stale" title="ユーザー入力が変更されています">
+                      {' '}
+                      ●
+                    </span>
+                  )}
+                </button>
+              </nav>
+              <div className="toolbar prompt-tools">
+                {!draft.useLlm && (
+                  <button
+                    disabled={executing}
+                    onClick={() => setPrompt(prompt ? `${prompt}\n\n${template}` : template)}
+                  >
+                    テンプレート
+                  </button>
+                )}
+                <button
+                  className="llm-execute"
+                  title={llmHint}
+                  disabled={!llmConfigured || llmBusy || videoBusy || !draft.original.trim()}
+                  onClick={() => void executeLlm()}
+                >
+                  {llmBusy ? (
+                    <>
+                      <span className="status-dot loading" />
+                      {stoppingLlm ? '停止中' : '実行中'}
+                    </>
+                  ) : draft.useLlm ? (
+                    'LLM再実行'
+                  ) : (
+                    'LLM実行'
+                  )}
                 </button>
               </div>
+              {stale && draft.useLlm && (
+                <span className="prompt-stale">ユーザー入力が変更されています</span>
+              )}
               <textarea
                 ref={promptArea}
+                readOnly={executing}
+                aria-label={draft.useLlm ? 'LLM出力' : 'ユーザー入力'}
                 className="prompt-input"
                 spellCheck={false}
                 placeholder={'Describe your scene…\n\n<Picture 1> を使って参照を指定できます。'}
@@ -1028,7 +1161,7 @@ export default function App() {
                 {(numbered(promptRefs) as (RefItem & { token: string })[])
                   .filter((r) => r.enabled)
                   .map((r) => (
-                    <button key={r.id} onClick={() => insert(r.token)}>
+                    <button key={r.id} disabled={executing} onClick={() => insert(r.token)}>
                       {r.token}
                     </button>
                   ))}
@@ -1053,11 +1186,15 @@ export default function App() {
                 />
               </details>
               <div className="generate-actions">
-                <span className="hint">生成はキューで順番に実行されます。</span>
+                <span className="hint">
+                  生成に使用 <b>{draft.useLlm ? 'LLM' : 'ユーザー入力'}</b>
+                </span>
                 <div className="toolbar">
                   <button
                     className="primary"
-                    disabled={!inputLoaded || !generationPreset || sending}
+                    disabled={
+                      !inputLoaded || !generationPreset || sending || llmBusy || !prompt.trim()
+                    }
                     onClick={() => void submit()}
                   >
                     {sending
@@ -1151,6 +1288,11 @@ export default function App() {
               presets={presets}
               status={status}
               onRefresh={refresh}
+              onLlmSaved={(configured) =>
+                setStatus((current) =>
+                  current?.llm ? { ...current, llm: { ...current.llm, configured } } : current,
+                )
+              }
               notify={notify}
               dirtyChange={setDirty}
               importedPreset={importedPreset}
@@ -1178,7 +1320,7 @@ export default function App() {
           </div>
           <div className="toolbar">
             <button
-              disabled={!health?.ready || activeJobs.length > 0}
+              disabled={!health?.ready || activeJobs.length > 0 || llmBusy}
               onClick={() =>
                 api
                   .free()
@@ -1189,7 +1331,14 @@ export default function App() {
               VRAM解放
             </button>
             <button
+              disabled={stoppingLlm || (!status?.llm?.running && !llmBusy)}
+              onClick={() => void stopLlm()}
+            >
+              llama停止
+            </button>
+            <button
               disabled={
+                llmBusy ||
                 status?.external ||
                 status?.busy ||
                 switching ||
@@ -1213,6 +1362,7 @@ export default function App() {
             </button>
             <button
               disabled={
+                llmBusy ||
                 !status?.running ||
                 status.external ||
                 status.busy ||

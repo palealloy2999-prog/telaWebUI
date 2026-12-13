@@ -20,6 +20,7 @@ if (@($taskJobs | Where-Object { $_.status -in @('queued', 'submitting', 'in_pro
   throw 'Cancel queued/running jobs in the WebUI and wait for saving to finish before restarting.'
 }
 if ($taskState.busy) { throw 'The engine is starting. Retry after it finishes.' }
+if ($taskState.llm.busy) { throw 'Stop the running LLM task before restarting.' }
 $taskForce = $false
 $taskVideos = $null
 try { $taskVideos = Invoke-RestMethod ($taskBase + '/tela/v1/videos') -TimeoutSec 5 } catch { }
@@ -29,5 +30,8 @@ if (@($taskVideos.data | Where-Object { $_ }).Count -gt 0) {
   $taskForce = $true
 }
 Invoke-RestMethod ($taskBase + '/launcher/stop') -Method Post -ContentType 'application/json' -Body (@{ force = $taskForce } | ConvertTo-Json) -TimeoutSec 30 | Out-Null
+if ($taskState.llm) {
+  Invoke-RestMethod ($taskBase + '/launcher/llm/stop') -Method Post -ContentType 'application/json' -Body '{}' -TimeoutSec 15 | Out-Null
+}
 Stop-Process -Id $taskOwner
 Wait-Process -Id $taskOwner -ErrorAction SilentlyContinue

@@ -1,3 +1,17 @@
+.runtime-settings {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+.llm-settings fieldset {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+
 .model-input-row {
   display: flex;
   align-items: center;

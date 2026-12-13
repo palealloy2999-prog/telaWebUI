@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { createQueue } from './queue.mjs';
+import { createLlm } from './llm.mjs';
 import { openBrowser } from './browser.mjs';
 import net from 'node:net';
 import os from 'node:os';
@@ -54,6 +55,18 @@ export async function createLauncher(
     lastError = null,
     generation = 0;
   const logs = [];
+  let directVideos = 0;
+  let closing = false;
+  const llm = await createLlm(root, {
+    async beforeRun(settings) {
+      if (closing || busy || directVideos || queue.active())
+        throw new Error('動画処理中はLLMを実行できません');
+      const health = await getHealth();
+      if (health?.jobs_queued || health?.jobs_in_progress || ((child || health) && !health?.ready))
+        throw new Error('telaの起動・動画処理が終わるまでお待ちください');
+      if (settings.device === 'CUDA' && health) await nativeRequest('/free', 'POST', {});
+    },
+  });
   const log = (line) => {
     logs.push(`${new Date().toISOString()} ${line}`);
     if (logs.length > 2000) logs.splice(0, logs.length - 2000);
@@ -131,6 +144,7 @@ export async function createLauncher(
     applied = null;
   }
   async function restart(raw, force = false) {
+    if (llm.status().busy) throw new Error('LLM処理中です');
     if (busy) throw new Error('起動操作中です');
     busy = true;
     lastError = null;
@@ -138,6 +152,7 @@ export async function createLauncher(
       const p = validatePreset(raw);
       const command = await commandFor(config, root, p);
       await fs.access(command.executable);
+      await llm.stop();
       if (!child || config.telaPort !== activeConfig.telaPort) {
         const occupied = await portOpen(config.telaPort);
         if (!child) external = occupied;
@@ -240,6 +255,7 @@ export async function createLauncher(
       activeConfig,
       launcherRestartRequired: config.webPort !== webPort,
       memory: { ramUsedBytes, ramTotalBytes, cpuUsage: readCpuUsage() },
+      llm: llm.status(),
     };
   }
   async function presets() {
@@ -318,6 +334,7 @@ export async function createLauncher(
     },
     async prepare(preset) {
       while (busy) await sleep(100);
+      await llm.stop();
       const command = await commandFor(config, root, preset);
       const same =
         child &&
@@ -393,11 +410,32 @@ export async function createLauncher(
       const url = new URL(req.url, `http://127.0.0.1:${webPort}`),
         route = url.pathname,
         method = req.method;
+      if (route === '/launcher/llm' && method === 'GET') return json(res, 200, llm.config());
+      if (route === '/launcher/llm' && method === 'PUT')
+        return json(res, 200, await llm.save(await body(req)));
+      if (route === '/launcher/llm/models' && method === 'POST')
+        return json(res, 200, await llm.list((await body(req)).roots));
+      if (route === '/launcher/llm/run' && method === 'POST') {
+        const { input } = await body(req);
+        return json(res, 200, await llm.run(input));
+      }
+      if (route === '/launcher/llm/stop' && method === 'POST') {
+        await llm.stop();
+        return json(res, 200, llm.status());
+      }
       if (route.startsWith('/tela/')) {
+        if (method === 'POST' && llm.status().busy) throw new Error('LLM処理中です');
         if (busy && method === 'POST' && route === '/tela/v1/videos')
           return json(res, 409, {
             error: { message: 'tela起動操作中です。準備完了後に送信してください' },
           });
+        if (method === 'POST' && route !== '/tela/free') {
+          directVideos++;
+          res.once('close', () => {
+            directVideos--;
+          });
+          await llm.stop();
+        }
         return proxy(req, res, url);
       }
       if (route === '/launcher/jobs' && method === 'GET')
@@ -423,6 +461,7 @@ export async function createLauncher(
         // Resolve auto quant against the checkpoint actually requested by this job.
         if (b.payload.model) preset.checkpoint = b.payload.model;
         await commandFor(config, root, preset);
+        if (llm.status().busy) throw new Error('LLM処理中です');
         const record = {
           ...b.record,
           managed: true,
@@ -591,7 +630,8 @@ export async function createLauncher(
       }
       if (route === '/launcher/stop' && method === 'POST') {
         const b = await body(req);
-        if (busy || queue.active()) throw new Error('ジョブまたは起動操作中です');
+        if (busy || queue.active() || llm.status().busy)
+          throw new Error('ジョブまたは起動操作中です');
         busy = true;
         try {
           await stop(b.force === true);
@@ -683,6 +723,8 @@ export async function createLauncher(
     status,
     port: webPort,
     async close() {
+      closing = true;
+      await llm.stop();
       for (const done of browserSaves.values()) done(undefined, 'WebUIを終了しました');
       await queue.close();
       await historyWrites.catch(() => {});

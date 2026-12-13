@@ -34,6 +34,9 @@ cd telaWebUI
 telaWebUI/
   runtime/
     node/             # node.exe、npm.cmd、およびNode配布物一式
+    llama/            # LLMを使用する場合のみ
+      cpu/            # CPU版のllama-server.exeと付属DLL
+      cuda/           # CUDA版のllama-server.exeと対応DLL
     tela/
       bin/tela.exe    # telaアーカイブ内の構造を保持
       assets/         # DLLや補助ファイルも含め配布物一式を保持
@@ -74,6 +77,7 @@ telaWebUI/
     vae/               # 動画・音声VAE
     loras/             # LoRA
     plato_keys/        # Plato Key（任意）
+    llm/               # プロンプト用GGUF（任意）
 ```
 
 #### モデルのダウンロード
@@ -108,12 +112,28 @@ Qwen3-VLの小型エンコーダー（2B・4B・8B）を使用する場合は、
 
 `user/model-view/` には既存モデルへのディレクトリ参照リンクを作成します。同名モデルが複数見つかった場合は起動前に選択を拒否します。
 
+### 5. ローカルLLMの準備（任意）
+
+[llama.cpp公式リリース](https://github.com/ggml-org/llama.cpp/releases/tag/b13171)から、使用するデバイス向けのWindows x64版を取得します。アーカイブのSHA-256を配布元と照合し、各フォルダ直下に `llama-server.exe` が来るように展開します。
+
+- CPU版は `llama-b13171-bin-win-cpu-x64.zip` を `runtime/llama/cpu/` に展開します。
+- CUDA版は `llama-b13171-bin-win-cuda-13.5-x64.zip` と `cudart-llama-bin-win-cuda-13.5-x64.zip` を両方とも `runtime/llama/cuda/` に展開します。GPUとドライバーに対応するCUDA版を使用してください。
+
+例として [PLaMo 3 Translate 0.8B GGUF](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF) の `plamo-3-translate-0.8b-Q4_K_M.gguf` を `Models/llm/` に配置します。既存のGGUFは「設定 → LLM設定 → Model Root」にフォルダを1行ずつ指定すれば、そのまま使えます。Modelでファイルを選択し、以下の設定を保存します。
+
+| 項目 | 設定 |
+|---|---|
+| Processing Mode | PLaMo専用の翻訳は **PLaMo Translate**、Qwenなどのチャットモデルは **Chat Completion** |
+| Device | CPU または CUDA。実行中にデバイスは自動変更されません。 |
+| Timeout (s) | 推論後にモデルを保持する秒数。既定は300秒、0は即時解放です。 |
+| System Prompt | Chat Completionで使う指示文。翻訳や描写の追加などを指定できます。 |
+
 ## 起動・再起動・終了
 
 - **通常起動:** `start-ui.cmd` をダブルクリックします。WebUIの準備完了後、既定ブラウザで画面を開きます。telaは生成時に起動します。
 - **モデル設定の反映:** 設定を保存した後、生成画面でプリセットを選択すると反映します。ジョブの実行前に、必要に応じてtelaを自動で再起動します。
 - **ランチャー全体の再起動:** 必要な動画を保存してから `scripts/restart.cmd` を実行します。一時動画がある場合は確認を表示します。実行中・待機中のジョブは先に中止してください。
-- **終了:** 起動したコンソールで **Ctrl+C** を押します。ランチャーと、そのランチャーが起動したtelaを終了します。
+- **終了:** 起動したコンソールで **Ctrl+C** を押します。ランチャーと、そのランチャーが起動したtela・llama-serverを終了します。
 - **telaのみ停止:** 画面下部の「tela停止」を使います。WebUIは動作を続けます。再起動する場合は隣の「tela再起動」を使います。
 
 WebUIは既定で `127.0.0.1:5174`、telaは `127.0.0.1:8765` に限定して待ち受けます。別途起動されたtelaを検出した場合は、WebUIからそのプロセスを停止・再起動しません。
@@ -135,6 +155,16 @@ WebUIは既定で `127.0.0.1:5174`、telaは `127.0.0.1:8765` に限定して待
 
 どのチェックポイントでも4種類のModeを選べます。使うモデルの対応方式に合わせて選択してください。モデル構成が同じならModeを切り替えてもtelaの再起動は不要です。
 
+### シーンプロンプト
+
+「ユーザー入力」に文章を書き、**LLM実行** を押すと、ローカルで処理した結果が「LLM」タブに表示されます。結果は自由に編集できます。**LLM再実行** も「ユーザー入力」を使います。タブの切り替えだけでは推論しません。
+
+**Runは選択中のタブの文章を送信します。** 生成時に両方の文章と選択タブをローカルに保存します。MP4のMETAには通常、送信した文章だけが入ります。「両タブの文章を含める」を選ぶと、未使用の文章もMP4に含まれます。
+
+PLaMo Translateでは地の文を英訳し、6節の見出し、参照トークン、`||`、半角の二重引用符で囲んだ文を維持します。セリフは `<b>[japanese]また明日。</b>` なら日本語、`<b>[english]また明日。</b>` なら英語にします。Chat CompletionではSystem Promptで指定します。
+
+動画の起動・生成・キュー待ち中はLLMを実行できません。LLM実行中は動画を送信できません。動画生成前にllama-serverを停止し、CUDAでLLMを使うときは起動中のtelaにVRAM解放を要求します。画面下部の「llama停止」でも読み込みや推論を中止してモデルを解放できます。
+
 ### 生成とキュー
 
 プロンプトと生成設定を入力して「Run」を押します。実行中はボタンが「Add to Queue」に変わります。各ジョブは追加時の設定で順番に実行され、モデルやLoRAの設定が異なる場合は自動でtelaを再起動します。プリセットの選択変更では各モデル・LoRAとSteps・CFG・Samplerを反映し、Seed・解像度・比率・プロンプト・参照素材は維持します。Modeもそのまま引き継ぎます。
@@ -146,6 +176,7 @@ WebUIは既定で `127.0.0.1:5174`、telaは `127.0.0.1:8765` に限定して待
 | 保存先                                        | 内容                                           |
 | --------------------------------------------- | ---------------------------------------------- |
 | `user/launcher.config.json`                   | モデルルート、成果物保存先、ポートなど         |
+| `user/llm.config.json`                        | GGUFの場所、処理方式、デバイス、保持時間、システムプロンプト |
 | `user/presets/`                               | モデル・LoRA・生成既定値の個人用プリセット     |
 | `user/generation.json`                        | 最後に生成を実行した設定・プロンプト・参照情報 |
 | `user/references/`                            | 入力復元用の参照メディア本体                   |

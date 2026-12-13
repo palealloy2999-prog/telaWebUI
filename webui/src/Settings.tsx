@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { PresetPicker } from './PresetPicker';
+import { LlmSettings } from './LlmSettings';
 import './settings.css';
 import { matchingPreset, newPreset, newPresetDraft, presetDisplayName } from './presets.mjs';
 import { api, request } from './api';
@@ -13,6 +14,7 @@ export function Settings({
   presets,
   status,
   onRefresh,
+  onLlmSaved,
   notify,
   dirtyChange,
   importedPreset,
@@ -21,6 +23,7 @@ export function Settings({
   presets: Preset[];
   status?: LauncherStatus;
   onRefresh: () => Promise<void>;
+  onLlmSaved: (configured: boolean) => void;
   notify: (s: string) => void;
   dirtyChange: (b: boolean) => void;
   importedPreset?: Preset;
@@ -36,6 +39,7 @@ export function Settings({
     [preview, setPreview] = useState(''),
     [validation, setValidation] = useState('');
   const [working, setWorking] = useState(false);
+  const [llmDirty, setLlmDirty] = useState(false);
   const [browse, setBrowse] = useState<{
     field: 'comfyModels' | 'telaPath' | 'saveDirectory';
     path: string;
@@ -58,8 +62,8 @@ export function Settings({
     defaults !== json(preset.defaults) ||
     mapping !== json(draft.folderSources);
   useEffect(() => {
-    dirtyChange(dirty);
-  }, [dirty, dirtyChange]);
+    dirtyChange(dirty || llmDirty);
+  }, [dirty, llmDirty, dirtyChange]);
   useEffect(() => {
     let live = true;
     Promise.all(
@@ -201,123 +205,128 @@ export function Settings({
   );
   return (
     <div className="settings-grid">
-      <section className="panel">
-        <div className="section-title">
-          <h2>実行環境</h2>
-          {dirty && <span className="badge">未保存</span>}
-        </div>
-        <label>
-          Output Directory (Full Path)
-          <div className="input-row">
-            <input
-              value={draft.saveDirectory || ''}
-              placeholder="保存先の絶対パス"
-              onChange={(e) => setDraft({ ...draft, saveDirectory: e.target.value })}
-            />
-            <button
-              onClick={() =>
-                run(() =>
-                  openBrowse(
-                    'saveDirectory',
-                    draft.saveDirectory || draft.comfyModels.replace(/[\\/][^\\/]+$/, ''),
-                  ),
-                )
-              }
-            >
-              参照
-            </button>
+      <div className="runtime-settings">
+        <section className="panel">
+          <div className="section-title">
+            <h2>実行環境</h2>
+            {dirty && <span className="badge">未保存</span>}
           </div>
-        </label>
-        <p className="hint">
-          「保存」で設定ファイルに記録し、指定先へMP4を直接保存します。空欄の場合はブラウザの保存先を使用します。
-        </p>
-        {(['comfyModels', 'telaModels', 'telaPath'] as const).map((key) => (
-          <label key={key}>
-            {
-              {
-                comfyModels: 'Model Root',
-                telaModels: 'tela Data Directory (under user/)',
-                telaPath: 'tela Executable',
-              }[key]
-            }
+          <label>
+            Output Directory (Full Path)
             <div className="input-row">
               <input
-                value={draft[key]}
-                onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+                value={draft.saveDirectory || ''}
+                placeholder="保存先の絶対パス"
+                onChange={(e) => setDraft({ ...draft, saveDirectory: e.target.value })}
               />
-              {key !== 'telaModels' && (
-                <button
-                  onClick={() =>
-                    run(() =>
-                      openBrowse(
-                        key,
-                        key === 'telaPath'
-                          ? draft.telaPath.replace(/[\\/][^\\/]+$/, '')
-                          : draft[key],
-                      ),
-                    )
-                  }
-                >
-                  参照
-                </button>
-              )}
               <button
                 onClick={() =>
-                  run(async () =>
-                    setValidation(
-                      json(await request('/launcher/validate-path', 'POST', { path: draft[key] })),
+                  run(() =>
+                    openBrowse(
+                      'saveDirectory',
+                      draft.saveDirectory || draft.comfyModels.replace(/[\\/][^\\/]+$/, ''),
                     ),
                   )
                 }
               >
-                確認
+                参照
               </button>
             </div>
           </label>
-        ))}
-        {validation && <pre>{validation}</pre>}
-        <details>
-          <summary>Model Folder Mapping (Stability Matrix, etc.)</summary>
           <p className="hint">
-            ルート配下の相対フォルダ。telaにはuser/model-viewの参照リンクを渡します。LoRA等の選択はサブフォルダも検索します。同名ファイルは曖昧になるため拒否します。
+            「保存」で設定ファイルに記録し、指定先へMP4を直接保存します。空欄の場合はブラウザの保存先を使用します。
           </p>
-          <textarea rows={10} value={mapping} onChange={(e) => setMapping(e.target.value)} />
-        </details>
-        <div className="two-col">
-          {(['webPort', 'telaPort', 'readyTimeoutMs'] as const).map((key) => (
+          {(['comfyModels', 'telaModels', 'telaPath'] as const).map((key) => (
             <label key={key}>
               {
                 {
-                  webPort: 'WebUI Port',
-                  telaPort: 'tela Port',
-                  readyTimeoutMs: 'Ready Timeout (ms)',
+                  comfyModels: 'Model Root',
+                  telaModels: 'tela Data Directory (under user/)',
+                  telaPath: 'tela Executable',
                 }[key]
               }
-              <input
-                type="number"
-                value={draft[key]}
-                onChange={(e) => setDraft({ ...draft, [key]: Number(e.target.value) })}
-              />
+              <div className="input-row">
+                <input
+                  value={draft[key]}
+                  onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
+                />
+                {key !== 'telaModels' && (
+                  <button
+                    onClick={() =>
+                      run(() =>
+                        openBrowse(
+                          key,
+                          key === 'telaPath'
+                            ? draft.telaPath.replace(/[\\/][^\\/]+$/, '')
+                            : draft[key],
+                        ),
+                      )
+                    }
+                  >
+                    参照
+                  </button>
+                )}
+                <button
+                  onClick={() =>
+                    run(async () =>
+                      setValidation(
+                        json(
+                          await request('/launcher/validate-path', 'POST', { path: draft[key] }),
+                        ),
+                      ),
+                    )
+                  }
+                >
+                  確認
+                </button>
+              </div>
             </label>
           ))}
-          <label>
-            Default Preset
-            <select
-              value={draft.defaultPreset}
-              onChange={(e) => setDraft({ ...draft, defaultPreset: e.target.value })}
-            >
-              {presets.map((p) => (
-                <option key={p.name} value={p.name}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <p className="hint">
-          WebUIポート変更はランチャー自体の再起動後に反映。telaは127.0.0.1に固定。
-        </p>
-      </section>
+          {validation && <pre>{validation}</pre>}
+          <details>
+            <summary>Model Folder Mapping (Stability Matrix, etc.)</summary>
+            <p className="hint">
+              ルート配下の相対フォルダ。telaにはuser/model-viewの参照リンクを渡します。LoRA等の選択はサブフォルダも検索します。同名ファイルは曖昧になるため拒否します。
+            </p>
+            <textarea rows={10} value={mapping} onChange={(e) => setMapping(e.target.value)} />
+          </details>
+          <div className="two-col">
+            {(['webPort', 'telaPort', 'readyTimeoutMs'] as const).map((key) => (
+              <label key={key}>
+                {
+                  {
+                    webPort: 'WebUI Port',
+                    telaPort: 'tela Port',
+                    readyTimeoutMs: 'Ready Timeout (ms)',
+                  }[key]
+                }
+                <input
+                  type="number"
+                  value={draft[key]}
+                  onChange={(e) => setDraft({ ...draft, [key]: Number(e.target.value) })}
+                />
+              </label>
+            ))}
+            <label>
+              Default Preset
+              <select
+                value={draft.defaultPreset}
+                onChange={(e) => setDraft({ ...draft, defaultPreset: e.target.value })}
+              >
+                {presets.map((p) => (
+                  <option key={p.name} value={p.name}>
+                    {p.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p className="hint">
+            WebUIポート変更はランチャー自体の再起動後に反映。telaは127.0.0.1に固定。
+          </p>
+        </section>
+        <LlmSettings notify={notify} dirtyChange={setLlmDirty} onSaved={onLlmSaved} />
+      </div>
       <section className="panel">
         <div className="section-title">
           <h2>プリセット</h2>

@@ -44,7 +44,15 @@ export interface GenerateParams {
   promptNeg?: string;
   advanced: Record<string, string>;
 }
+export interface PromptDraft {
+  original: string;
+  output: string;
+  useLlm: boolean;
+  source?: string;
+  edited?: boolean;
+}
 export interface SavedGeneration {
+  draft?: PromptDraft;
   version: number;
   preset?: Preset;
   prompt: string;
@@ -52,6 +60,7 @@ export interface SavedGeneration {
   refs: (Omit<RefItem, 'file' | 'thumbUrl'> & { file: Blob; lastModified: number; type: string })[];
 }
 export interface ImportedMetadata {
+  draft?: PromptDraft;
   prompt: string;
   params: GenerateParams;
   refs: RefMeta[];
@@ -95,6 +104,7 @@ export interface Config {
   promptAssistant: { enabled: boolean; endpoint: string; model: string; systemPrompt: string };
 }
 export interface LauncherStatus {
+  llm?: { busy: boolean; running: boolean; configured: boolean };
   running: boolean;
   pid: number | null;
   presetName: string | null;
@@ -173,6 +183,8 @@ export interface JobRecord {
   elapsedS: number;
   createdAt: number;
   completedAt?: number;
+  embedDraft?: boolean;
+  draft?: PromptDraft;
   prompt: string;
   params: GenerateParams;
   refs: RefMeta[];

@@ -117,6 +117,7 @@ test('reference storage deduplicates immutable blobs and does not accept caller-
   const saved = await saveGeneration(user, {
     version: 1,
     prompt: 'private prompt',
+    draft: { original: '元の入力', output: 'private prompt', useLlm: true },
     params: { seed: 42 },
     refs: [
       {
@@ -129,6 +130,7 @@ test('reference storage deduplicates immutable blobs and does not accept caller-
   });
   assert.equal(saved.refs[0].storedPath, `references/${first.storageKey}.bin`);
   assert.equal((await readUserJson(user, 'generation.json')).prompt, 'private prompt');
+  assert.equal((await readUserJson(user, 'generation.json')).draft.original, '元の入力');
   await assert.rejects(referenceFile(user, '../secret'), /ID/);
   await assert.rejects(storeReference(user, Readable.from(['too large']), 2), /256MiB/);
   assert.equal((await fs.readdir(path.join(user, 'references'))).length, 1);

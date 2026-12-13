@@ -109,7 +109,12 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
         refs,
       },
       preset: p,
-      payload: buildRequest(id, params, refs.map((ref) => ref.name), refs),
+      payload: buildRequest(
+        id,
+        params,
+        refs.map((ref) => ref.name),
+        refs,
+      ),
       autoSave: true,
       embedMetadata: true,
     });
@@ -172,6 +177,17 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   assert.equal(jobs.find((j) => j.localId === 'slow').status, 'in_progress');
+  const llmConfig = await request('/launcher/llm');
+  await fs.writeFile(path.join(config.comfyModels, 'example.gguf'), '');
+  const roots = [config.comfyModels];
+  const [gguf] = await request('/launcher/llm/models', 'POST', { roots });
+  await request('/launcher/llm', 'PUT', { ...llmConfig, roots, model: gguf });
+  const denied = await fetch(base + '/launcher/llm/run', {
+    method: 'POST',
+    body: JSON.stringify({ input: 'test' }),
+  });
+  assert.equal(denied.status, 400);
+  assert.match((await denied.json()).error, /動画処理中/);
   await enqueue('after-cancel');
   await request('/launcher/jobs/slow', 'DELETE');
   for (let i = 0; i < 150; i++) {

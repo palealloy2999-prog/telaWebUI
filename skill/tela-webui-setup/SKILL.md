@@ -76,6 +76,10 @@ ComfyUIなどのモデルを既に持っている場合は、再ダウンロー�
 
 サブフォルダも検索する。同じ区分内に同名モデルが複数ある場合は選択が曖昧になるため、実際の配置に合わせて参照するサブフォルダを絞る。
 
+### ローカルLLM（任意）
+
+翻訳・プロンプト拡張もセットアップする場合は[READMEの手順5](../../README.md#5-ローカルllmの準備任意)に従い、llama.cppのCPU版を `runtime/llama/cpu/`、CUDA版を `runtime/llama/cuda/` に配置する。使用するデバイスに対応した版を選ぶ。GGUFは `Models/llm/` または既存フォルダを使い、LLM設定のModel Rootに1行ずつ指定する。PLaMo TranslateとChat Completionの選択、Device、Timeout、System Promptを確認して保存する。LLMを使わない場合は省略できる。
+
 ## 3. 依存関係の導入とビルド
 
 リポジトリのルートから実行する。

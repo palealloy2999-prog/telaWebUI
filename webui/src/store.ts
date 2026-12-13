@@ -21,14 +21,10 @@ export const useRefs = create<{ items: RefItem[]; set: (items: RefItem[]) => voi
   set: (items) => set({ items }),
 }));
 export const useForm = create<{
-  prompt: string;
   params: GenerateParams;
-  setPrompt: (prompt: string) => void;
   setParams: (params: GenerateParams) => void;
 }>((set) => ({
-  prompt: '',
   params: initialParams(),
-  setPrompt: (prompt) => set({ prompt }),
   setParams: (params) => set({ params }),
 }));
 export const useJobs = create<{

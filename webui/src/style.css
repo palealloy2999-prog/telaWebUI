@@ -548,6 +548,36 @@ nav button.selected {
   align-self: flex-start;
 }
 
+.prompt-tabs {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+
+.prompt-tabs button {
+  margin-bottom: -1px;
+  padding: 8px 22px;
+}
+
+.prompt-tabs button.selected {
+  background: var(--panel);
+  border-bottom-color: var(--panel);
+}
+
+.prompt-tools .llm-execute {
+  color: var(--accent);
+  border-color: #466c54;
+  margin-left: auto;
+}
+
+.prompt-stale {
+  color: #f1b46b;
+  font-size: 12px;
+}
+
+.generate-actions b {
+  color: var(--accent);
+}
+
 .prompt-panel {
   display: flex;
   flex-direction: column;

@@ -99,7 +99,20 @@ export function generationMetadata(job) {
       defaults: params,
     };
   }
-  return { format: 'telaWebUI', version: 1, prompt: job.prompt, params, refs, preset };
+  const metadata = { format: 'telaWebUI', version: 1, prompt: job.prompt, params, refs, preset };
+  if (job.embedDraft === true && record(job.draft)) {
+    const { original, output, useLlm } = job.draft;
+    if (
+      typeof original !== 'string' ||
+      typeof output !== 'string' ||
+      typeof useLlm !== 'boolean' ||
+      (useLlm ? output : original) !== job.prompt
+    )
+      throw new Error('METAのプロンプトが不正です');
+    metadata.embedDraft = true;
+    metadata.draft = { original, output, useLlm, edited: !!output };
+  }
+  return metadata;
 }
 async function boxes(blob) {
   const result = [];

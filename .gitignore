@@ -14,4 +14,5 @@ tela/
 !/Models/vae/
 !/Models/loras/
 !/Models/plato_keys/
+!/Models/llm/
 !/Models/*/.gitkeep

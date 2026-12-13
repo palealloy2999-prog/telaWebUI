@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>telaWebUI · シーンプロンプト モック</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #101713;
+    --panel: #17211b;
+    --field: #111b15;
+    --line: #2c3c31;
+    --text: #dbe5de;
+    --soft: #9bae9f;
+    --accent: #92d7ac;
+  }
+  * { box-sizing: border-box }
+  body { min-width: 980px; margin: 0; background: var(--bg); color: var(--text);
+    font: 13px/1.6 Inter, "Segoe UI", "Yu Gothic UI", sans-serif }
+  header { border-bottom: 1px solid var(--line) }
+  .wrap, main { max-width: 1800px; margin: auto; padding: 18px 16px 0 }
+  .row, .wrap, .tabs, .tools, .actions { display: flex; align-items: center; gap: 8px }
+  .row, .tools, .actions { justify-content: space-between }
+  .wrap { align-items: end; gap: 16px }
+  .brand { color: var(--accent); font: bold 30px/1.2 "Segoe UI", sans-serif;
+    letter-spacing: -.07em; padding: 0 22px 6px 0; border-right: 1px solid var(--line) }
+  .note { margin: 0 0 10px auto; color: var(--soft); font-size: 12px }
+  main { display: grid; grid-template-columns: 240px 220px minmax(300px,1.2fr) minmax(300px,1fr);
+    gap: 17px; align-items: start; padding-bottom: 48px }
+  section { min-width: 0; border: 1px solid var(--line); border-radius: 12px;
+    padding: 20px; background: var(--panel) }
+  h2 { font-size: 16px; margin: 0 }
+  small, .muted, summary { color: var(--soft); font-size: 12px }
+  small { font: 11px Consolas, monospace }
+  .row { margin-bottom: 18px }
+  button, textarea, .field { font: inherit; border: 1px solid var(--line);
+    border-radius: 7px; background: var(--field); color: var(--text); padding: 7px 12px }
+  button, summary { cursor: pointer }
+  button:hover:enabled { background: #293831; border-color: #527362 }
+  :focus-visible { outline: 1px solid var(--accent); outline-offset: 2px }
+  .tabs { gap: 4px; border-bottom: 1px solid #435b4b }
+  .tabs button, .nav { color: var(--soft); padding: 8px 22px; margin-bottom: -1px;
+    border: 1px solid transparent; border-radius: 8px 8px 0 0; background: transparent }
+  .tabs [aria-selected="true"], .nav { color: var(--text); background: var(--panel);
+    border-color: #435b4b; border-bottom-color: var(--panel); box-shadow: inset 0 2px var(--accent) }
+  .nav { background: var(--bg); border-bottom-color: var(--bg) }
+  .tools { margin: 14px 0 12px; flex-wrap: wrap }
+  .tools button { font-size: 12px; padding: 6px 10px }
+  #expand { color: var(--accent); border-color: #466c54; margin-left: auto }
+  textarea { width: 100%; display: block; resize: vertical; font: 13px/1.7 Consolas, monospace;
+    padding: 16px; min-height: 360px }
+  textarea[hidden], [hidden] { display: none }
+  #negative { min-height: 80px; margin-top: 10px }
+  .token { margin-top: 12px; font: 11px Consolas, monospace; padding: 5px 9px;
+    color: var(--accent); background: #1c2e22; border-color: #365240 }
+  details { margin-top: 16px }
+  .actions { border-top: 1px solid var(--line); margin-top: 22px; padding-top: 15px }
+  #run { padding: 10px 23px; color: #10251b; background: var(--accent); font-weight: bold }
+  #run:hover:enabled { background: #a5e8bf }
+  #run:disabled { opacity: .4; cursor: default }
+  #target, #source { color: var(--accent) }
+  #changed { color: #f1b46b; margin: 0 0 12px; font-size: 12px }
+  .stale::after { content: ""; background: #f1b46b; display: inline-block;
+    width: 6px; height: 6px; border-radius: 50%; margin: 0 -10px 2px 4px }
+  .field { padding: 8px 10px; margin: 5px 0 12px }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
+  .preset { padding: 12px; border: 1px solid #36523d; border-radius: 8px;
+    background: #1a2c20; margin-bottom: 14px }
+  .preset .row { margin: 0 }
+  .right { text-align: right; margin: -6px 0 12px }
+  .media { width: 100%; display: block; border-radius: 6px }
+  .empty { padding: 42px 0; text-align: center; color: var(--soft) }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.7 Consolas, monospace }
+  .preview { padding: 14px; background: var(--field); border-radius: 7px }
+</style>
+<header>
+  <div class="wrap">
+    <div class="brand">telaWebUI</div><span class="nav">生成</span>
+    <span class="note">画面モック　LLM実行・再実行はサンプル表示のみ ／ Runは送信内容のプレビューのみ</span>
+  </div>
+</header>
+<main>
+  <section>
+    <div class="row"><h2>生成設定</h2><small>VIDEO</small></div>
+    <div class="preset">
+      <small>PRESET</small><div class="field">Ref2VA</div>
+      <div class="row muted"><span>▸ Models</span><span>Edit</span></div>
+    </div>
+    <div class="muted">Mode</div><div class="field">Ref2VA</div>
+    <div class="pair">
+      <div><span class="muted">Aspect Ratio</span><div class="field">16:9</div></div>
+      <div><span class="muted">Megapixels</span><div class="field">0.6</div></div>
+    </div>
+    <div class="right muted">1024 × 576 px</div>
+    <div class="muted">Duration (s)</div>
+    <div class="pair"><div class="field">5</div><p class="muted">124 frames</p></div>
+    <div class="muted">Seed</div>
+    <div class="pair"><div class="field">1494</div><div class="field">fix</div></div>
+    <div class="pair">
+      <div><span class="muted">Steps</span><div class="field">4</div></div>
+      <div><span class="muted">CFG</span><div class="field">1</div></div>
+    </div>
+    <div class="muted">Sampler</div><div class="field">lcm</div>
+    <div class="muted">Audio</div><div class="field">generate</div>
+    <span class="muted">▸ Advanced Parameters</span>
+  </section>
+  <section>
+    <div class="row"><h2>参照メディア</h2><small>1 active</small></div>
+    <svg class="media" viewBox="0 0 320 190" role="img" aria-label="夕暮れの湖のサンプル">
+      <defs>
+        <linearGradient id="sky" x2="0" y2="1">
+          <stop stop-color="#51557d"/><stop offset=".55" stop-color="#f0a57b"/>
+          <stop offset=".6" stop-color="#c88e83"/><stop offset="1" stop-color="#43536a"/>
+        </linearGradient>
+      </defs>
+      <path fill="url(#sky)" d="M0 0h320v190H0z"/>
+      <circle cx="204" cy="83" r="18" fill="#ffdea1"/>
+      <path fill="#67546c" d="M0 50L64 85 111 68 174 98 229 89 280 59 320 85V114H0Z"/>
+      <path fill="#313947" d="M0 72L92 102 165 110 236 105 320 74V116H0Z"/>
+      <path stroke="#ffd7a0" stroke-width="2" opacity=".65" d="M188 120h34m-40 6h30m-15 7h33m-47 9h31m-21 12h36"/>
+      <path fill="#192d30" d="M0 115L117 160 187 175 320 145V190H0Z"/>
+    </svg>
+    <div class="row"><code class="token">&lt;Picture 1&gt;</code><small>lake.png</small></div>
+  </section>
+  <section>
+    <div class="row"><h2>シーンプロンプト</h2><small id="count"></small></div>
+    <div role="tablist" class="tabs" aria-label="生成に使うプロンプト">
+      <button role="tab" id="userTab" aria-controls="original" aria-selected="true">ユーザー入力</button>
+      <button role="tab" id="llmTab" aria-controls="llmPanel" aria-selected="false">LLM</button>
+    </div>
+    <div class="tools">
+      <button id="template">テンプレート</button>
+      <button id="expand" title="固定の英文例を表示します">LLM実行</button>
+    </div>
+    <p id="changed" hidden></p>
+    <div role="tabpanel" id="original" aria-labelledby="userTab">
+      <textarea id="userInput" aria-label="ユーザー入力" spellcheck="false">subject_definitions:
+&lt;Picture 1&gt; の夕暮れの湖。
+
+summary:
+カメラがゆっくり水面に近づく。
+風がやみ、波紋が静かに消えていく。
+
+overall_soundscape:
+遠くで鳥が鳴く。女性が小さな声で言う。
+&lt;b&gt;[japanese]また明日。&lt;/b&gt;
+男性が答える。
+&lt;b&gt;[english]ここで待ってるよ。&lt;/b&gt;</textarea>
+    </div>
+    <div role="tabpanel" id="llmPanel" aria-labelledby="llmTab" hidden>
+      <textarea id="llmOutput" aria-label="LLM出力" spellcheck="false" placeholder="LLMの実行結果をここで編集できます"></textarea>
+    </div>
+    <button class="token" id="insert">&lt;Picture 1&gt;</button>
+    <details><summary>ネガティブプロンプト</summary>
+      <textarea id="negative" aria-label="共通ネガティブプロンプト" rows="3"></textarea>
+    </details>
+    <div class="actions">
+      <span class="muted">生成に使用　<b id="target"></b></span>
+      <button id="run">Run</button>
+    </div>
+  </section>
+  <section>
+    <div class="row"><h2>ジョブ</h2><small>PREVIEW</small></div>
+    <div id="output" aria-live="polite">
+      <div class="empty" id="empty">Runで送信内容を確認</div>
+      <div id="result" class="preview" hidden>
+        <div class="row"><b id="source"></b><small id="length"></small></div>
+        <pre id="snapshot"></pre>
+        <div id="negBlock" hidden><small>NEGATIVE</small><pre id="negText"></pre></div>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+  const el = id => document.getElementById(id);
+  const tabs = [el('userTab'), el('llmTab')];
+  const fields = [el('userInput'), el('llmOutput')];
+  const example = fields[0].value;
+  let active = 0, lastSource, lastSample;
+  function render() {
+    const stale = lastSource !== undefined && lastSource !== fields[0].value;
+    tabs.forEach((tab, i) => {
+      tab.setAttribute('aria-selected', String(active === i));
+      tab.tabIndex = active === i ? 0 : -1;
+      fields[i].parentElement.hidden = i !== active;
+    });
+    tabs[1].classList.toggle('stale', stale);
+    const custom = lastSource !== undefined && lastSource !== example && fields[1].value === lastSample;
+    el('changed').hidden = !active || !(stale || custom);
+    el('changed').textContent = stale ? 'ユーザー入力が変更されています' : 'モックのため、入力にかかわらず固定の英文例を表示しています';
+    el('template').hidden = !!active;
+    el('expand').textContent = active ? 'LLM再実行' : 'LLM実行';
+    el('expand').disabled = !fields[0].value.trim();
+    el('count').textContent = fields[active].value.length.toLocaleString() + ' chars';
+    el('target').textContent = tabs[active].textContent;
+    el('run').disabled = !fields[active].value.trim();
+  }
+  tabs.forEach((tab, i) => {
+    tab.onclick = () => { active = i; render(); };
+    tab.onkeydown = e => {
+      if (!['ArrowRight','ArrowLeft'].includes(e.key)) return;
+      e.preventDefault();
+      tabs[1-i].click();
+      tabs[1-i].focus();
+    };
+    fields[i].oninput = render;
+  });
+  el('expand').onclick = () => {
+    if (fields[1].value && fields[1].value !== lastSample &&
+        !confirm('編集したLLM出力を固定の英文例に置き換えますか？')) return;
+    lastSource = fields[0].value;
+    lastSample = 'subject_definitions:\nThe lake at dusk in <Picture 1>.\n\n' +
+      'summary:\nThe camera slowly moves closer to the water. As the wind dies down, the ripples fade away.\n\n' +
+      'overall_soundscape:\nBirds call in the distance. A woman whispers:\n' +
+      '<b>[japanese]また明日。</b>\nA man replies:\n' +
+      "<b>[english]I'll be waiting here.</b>";
+    fields[1].value = lastSample;
+    active = 1;
+    render();
+  };
+  el('template').onclick = () => {
+    const headings = ['subject_definitions','summary','retention_analysis','detailed_description','overall_soundscape','non_diegetic_music'];
+    fields[0].value += (fields[0].value ? '\n\n' : '') + headings.map(h => h + ':\n\n').join('\n');
+    fields[0].focus();
+    render();
+  };
+  el('insert').onclick = () => {
+    const input = fields[active];
+    input.setRangeText('<Picture 1>', input.selectionStart, input.selectionEnd, 'end');
+    input.focus();
+    render();
+  };
+  el('run').onclick = () => {
+    el('empty').hidden = true;
+    el('result').hidden = false;
+    el('source').textContent = el('target').textContent;
+    el('length').textContent = el('count').textContent;
+    el('snapshot').textContent = fields[active].value;
+    el('negBlock').hidden = !el('negative').value.trim();
+    el('negText').textContent = el('negative').value;
+  };
+  render();
+</script>
+</html>
