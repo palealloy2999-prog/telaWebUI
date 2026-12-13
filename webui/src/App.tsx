@@ -4,6 +4,7 @@ import { References } from './References';
 import { readSettingsMetadata } from './metadata-drop';
 import { JobVideo } from './JobVideo';
 import { ModelSummary } from './ModelSummary';
+import { ResourceMeters } from './ResourceMeters';
 import { Settings } from './Settings';
 import samplers from './generated/samplers.json';
 import { captureGeneration, restoreGenerationRefs } from './persistence.mjs';
@@ -567,14 +568,6 @@ export default function App() {
   const warnings = refWarnings(prompt, promptRefs);
   const launchError = status?.lastError || initError;
   const engineState = status?.busy ? 'loading' : health?.ready ? 'online' : '';
-  const gpuMemory =
-    status?.memory?.gpu ??
-    (health
-      ? {
-          usedMiB: Math.max(0, health.vram_total_mb - health.vram_free_mb),
-          totalMiB: health.vram_total_mb,
-        }
-      : undefined);
   const activeJobs = jobs.filter(active).reverse();
   const currentJobs = activeJobs.length ? activeJobs : jobs.slice(0, 1);
   const historyJobs = jobs.filter((job) => !active(job)).slice(0, 5);
@@ -709,55 +702,38 @@ export default function App() {
   return (
     <>
       <header className="topbar">
-        <div className="header-left">
-          <a className="brand" href="/">
-            telaWebUI
-          </a>
-          <nav aria-label="画面切替">
-            <button
-              className={tab === 'generate' ? 'selected' : ''}
-              aria-current={tab === 'generate' ? 'page' : undefined}
-              onClick={() => setTab('generate')}
-            >
-              生成
-            </button>
-            <button
-              className={tab === 'settings' ? 'selected' : ''}
-              aria-current={tab === 'settings' ? 'page' : undefined}
-              onClick={() => setTab('settings')}
-            >
-              設定 {dirty && <span className="badge">未保存</span>}
-            </button>
-          </nav>
-        </div>
-        <div className="header-right">
-          <div className="top-meta">
-            <span className={`status-dot ${engineState}`} />
-            {engineState === 'loading'
-              ? 'LOADING ENGINE'
-              : engineState === 'online'
-                ? 'READY TO CREATE'
-                : 'ENGINE OFFLINE'}
+        <div className="header-inner">
+          <div className="header-left">
+            <a className="brand" href="/">
+              telaWebUI
+            </a>
+            <nav aria-label="画面切替">
+              <button
+                className={tab === 'generate' ? 'selected' : ''}
+                aria-current={tab === 'generate' ? 'page' : undefined}
+                onClick={() => setTab('generate')}
+              >
+                生成
+              </button>
+              <button
+                className={tab === 'settings' ? 'selected' : ''}
+                aria-current={tab === 'settings' ? 'page' : undefined}
+                onClick={() => setTab('settings')}
+              >
+                設定 {dirty && <span className="badge">未保存</span>}
+              </button>
+            </nav>
           </div>
-          <div className="memory-usage" title="システム全体の使用量 / 搭載量">
-            <div>
-              <span>VRAM</span>
-              <strong>
-                {gpuMemory
-                  ? `${(gpuMemory.usedMiB / 1024).toFixed(1)} / ${(gpuMemory.totalMiB / 1024).toFixed(1)}`
-                  : '— / —'}{' '}
-                <small>GiB</small>
-              </strong>
+          <div className="header-right">
+            <div className="top-meta">
+              <span className={`status-dot ${engineState}`} />
+              {engineState === 'loading'
+                ? 'LOADING ENGINE'
+                : engineState === 'online'
+                  ? 'READY TO CREATE'
+                  : 'ENGINE OFFLINE'}
             </div>
-            <div>
-              <span>RAM</span>
-              <strong>
-                {status?.memory
-                  ? `${(status.memory.ramUsedBytes / 1024 ** 3).toFixed(1)} / ${(status.memory.ramTotalBytes / 1024 ** 3).toFixed(1)}`
-                  : '— / —'}{' '}
-                <small>GiB</small>
-              </strong>
-            </div>
+            <ResourceMeters memory={status?.memory} health={health} />
           </div>
         </div>
       </header>

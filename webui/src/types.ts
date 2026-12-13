@@ -108,7 +108,12 @@ export interface LauncherStatus {
   memory?: {
     ramUsedBytes: number;
     ramTotalBytes: number;
-    gpu?: { usedMiB: number; totalMiB: number } | null;
+    gpu?: {
+      usedMiB?: number;
+      totalMiB?: number;
+      utilization?: number;
+      temperatureC?: number;
+    } | null;
   };
 }
 export interface Health {
