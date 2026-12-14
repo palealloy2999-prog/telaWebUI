@@ -110,6 +110,13 @@ export function remainingSeconds(elapsed, progress) {
     : undefined;
 }
 
+// relay_progress only forwards increases. The base render reaches 99 before upscale.
+export function isUpscaling({ status, progress, params }) {
+  if (status !== 'in_progress' || progress !== 99) return false;
+  const legacy = params.advanced?.upscaler?.trim();
+  return !!params.upscale || (!!legacy && !/^(off|none)$/i.test(legacy));
+}
+
 // tela v0.5.19 serve/http.cpp relay_progress reports integer percentages only.
 export function generationStage(progress, steps) {
   if (!Number.isFinite(progress) || progress < 1) return tr('generating');

@@ -201,6 +201,16 @@ In Ref2VA, ffprobe checks enabled videos for audio tracks. Audio numbering start
 
 All four modes are available with every checkpoint. Choose a mode your model supports. Switching modes alone requires no tela restart if the model configuration stays the same.
 
+### Upscale a generated video
+
+1. Place the upscaler in `user/tela-data/models/upscale_models/` and its VAE or decoder in `user/tela-data/models/vae/`. To reuse existing folders, enter both paths under **Settings → Upscale settings**. Paths can be absolute or relative to the WebUI root. Click **Save** to rescan the folders and their subfolders.
+2. Choose the **base resolution** in Generation settings and enable **Upscale** below Resolution. Select the model and scale, then check the final dimensions. A decoder selector appears if several files match.
+3. Click **Run**. tela generates the video, upscales it and returns only the enlarged version. For example, ×2 takes 1024 × 576 to 2048 × 1152. The launcher restarts tela when a change in configuration requires it.
+
+Upscale is off by default. SeedVR2 requires its EMA VAE and supports ×1.5, ×2 (default), ×2.5, ×3 and ×4 in the UI. RelayVSR requires a matching Flash decoder and uses its fixed ×2 or ×4 scale. Discovery relies on the distributed filenames. Avoid duplicate filenames in each search folder.
+
+MP4 metadata restores the base resolution and upscale settings. The ComfyUI workflow records the upscale step in a Note.
+
 ### Scene prompts
 
 **Template** appends a template for the current mode. An untouched initial template follows mode changes. T2VA uses three sections, I2VA and FL2VA add image placement instructions to those sections, and Ref2VA uses six sections. The default FL2VA template describes one shot. For multiple shots, update the shot number for Picture 2 at the beginning to match the final shot. Check the end time if you change the duration after editing.
@@ -235,6 +245,7 @@ The WebUI stores personal settings and job data under **`user/`**.
 |---|---|
 | `user/launcher.config.json` | Model root, video output folder, ports and other runtime settings |
 | `user/llm.config.json` | GGUF locations, processing mode, device, retention time and system prompt |
+| `user/upscale.json` | Folders for upscalers and their VAEs or decoders |
 | `user/presets/` | Personal presets for models, LoRAs and generation defaults |
 | `user/generation.json` | Most recently submitted settings, prompts and reference information |
 | `user/references/` | Reference media for restoring inputs |

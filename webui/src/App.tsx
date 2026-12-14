@@ -10,6 +10,9 @@ import {
 } from './i18n.mjs';
 import { useSyncExternalStore, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, request, toDataUri } from './api';
+import { UpscaleControls, upscaleEndpoint, upscaleProblem } from './Upscale';
+import type { UpscaleCatalog } from './types';
+import { upscaleSize } from '../../shared/upscale.mjs';
 import { References } from './References';
 import { readSettingsMetadata } from './metadata-drop';
 import { JobVideo } from './JobVideo';
@@ -31,6 +34,7 @@ import {
   formatSeconds,
   remainingSeconds,
   generationStage,
+  isUpscaling,
   timingRows,
   formDefaults,
 } from './generation.mjs';
@@ -97,6 +101,7 @@ export default function App() {
   const [inputLoaded, setInputLoaded] = useState(false);
   const [clock, setClock] = useState(Date.now());
   const { params, setParams } = useForm();
+  const [upscaleCatalog, setUpscaleCatalog] = useState<UpscaleCatalog>();
   const template = sceneTemplate(params);
   const [storedDraft, setDraft] = useState(() => originalDraft(template));
   const llmConfigured = !!status?.llm?.configured;
@@ -158,6 +163,9 @@ export default function App() {
   }, []);
   useEffect(() => {
     refresh().catch((e) => setInitError(errorMessage(e)));
+    request<UpscaleCatalog>(upscaleEndpoint)
+      .then(setUpscaleCatalog)
+      .catch((e) => notify(errorMessage(e)));
     initializeUserState(api, readState)
       .then((value) => {
         registerCatalogs(value.locales);
@@ -441,7 +449,7 @@ export default function App() {
     }
     setSwitching(true);
     try {
-      setStatus(await api.restart(preset, false));
+      setStatus(await api.restart(preset, false, params.upscale));
       setImportedPreset(undefined);
       notify(tr('ready'));
     } finally {
@@ -527,6 +535,10 @@ export default function App() {
     try {
       const selected = modeRefs(inputRefs, inputParams.mode, inputParams.audio, inputParams.frames);
       const preset = job?.preset || generationPreset;
+      if (inputParams.upscale) {
+        const issue = upscaleProblem(inputParams.upscale, upscaleCatalog);
+        if (issue) throw new Error(issue);
+      }
       if (!preset) throw new Error(tr('loadPreset'));
       const formParams = submissionParams(inputParams, configuredDefaults, !!job);
       inputParams = scheduledParams(formParams, preset);
@@ -650,6 +662,7 @@ export default function App() {
   const currentJobs = activeJobs.length ? activeJobs : jobs.slice(0, 1);
   const historyJobs = jobs.filter((job) => !active(job)).slice(0, 5);
   const renderJob = (job: JobRecord) => {
+    const upscaling = isUpscaling(job);
     const wallMs = job.result?.tela?.wall_ms;
     const timings = timingRows(job.result?.tela ?? {});
     let elapsed =
@@ -666,9 +679,11 @@ export default function App() {
       <article key={job.localId} className="panel job-card">
         <div className="section-title">
           <span className={`job-status ${job.status}`}>
-            {job.status === 'in_progress'
-              ? generationStage(job.progress, job.params.steps)
-              : statusNames()[job.status]}
+            {upscaling
+              ? tr('upscaling')
+              : job.status === 'in_progress'
+                ? generationStage(job.progress, job.params.steps)
+                : statusNames()[job.status]}
           </span>
           <small>{new Date(job.createdAt).toLocaleString(locale())}</small>
         </div>
@@ -679,10 +694,12 @@ export default function App() {
                 {tr('elapsed')}
                 {formatSeconds(elapsed)}
               </span>
-              <span title={tr('etaTip')}>
-                {tr('eta')}
-                {formatSeconds(remainingSeconds(elapsed ?? 0, job.progress))}
-              </span>
+              {!upscaling && (
+                <span title={tr('etaTip')}>
+                  {tr('eta')}
+                  {formatSeconds(remainingSeconds(elapsed ?? 0, job.progress))}
+                </span>
+              )}
             </>
           ) : job.status === 'completed' ? (
             <span>
@@ -707,8 +724,14 @@ export default function App() {
           <JobVideo job={job} directory={directory} />
         ) : (
           <div className="job-progress">
-            <progress max="100" value={job.progress} />
-            <span>{Math.round(job.progress)}%</span>
+            {upscaling ? (
+              <progress aria-label={tr('upscaling')} />
+            ) : (
+              <>
+                <progress max="100" value={job.progress} />
+                <span>{Math.round(job.progress)}%</span>
+              </>
+            )}
           </div>
         )}
         {job.finishing && <p className="hint">{tr('savingAuto')}</p>}
@@ -724,6 +747,8 @@ export default function App() {
           {job.params.mode && <span>{job.params.mode}</span>}
           <span>
             {job.params.size} · {job.params.frames}f
+            {job.params.upscale &&
+              ' → ' + upscaleSize(job.params.size, job.params.upscale.scale) + ' px'}
           </span>
           <span>
             seed {job.params.seed}
@@ -996,6 +1021,15 @@ export default function App() {
               <output className="hint resolution-output" aria-label={tr('resolution')}>
                 {params.size.replace('x', ' × ')} px
               </output>
+              <UpscaleControls
+                params={params}
+                catalog={upscaleCatalog}
+                change={(upscale) => {
+                  const advanced = { ...params.advanced };
+                  delete advanced.upscaler;
+                  patch({ upscale, advanced });
+                }}
+              />
               <div className="compact-field">
                 <label>
                   <Help topic="duration">Duration (s)</Help>
@@ -1108,7 +1142,11 @@ export default function App() {
                   <Help topic="advanced">Advanced Parameters</Help>
                 </summary>
                 {[
-                  ...advancedKeys.filter((key) => key !== 'pins' || mode === 'Ref2VA'),
+                  ...advancedKeys.filter((key) =>
+                    key === 'upscaler'
+                      ? !!params.advanced.upscaler
+                      : key !== 'pins' || mode === 'Ref2VA',
+                  ),
                   ...Object.keys(params.advanced).filter((key) => !advancedKeys.includes(key)),
                 ].map((key) => (
                   <div key={key}>
@@ -1336,6 +1374,8 @@ export default function App() {
         {config && presets.length > 0 && (
           <div hidden={tab !== 'settings'}>
             <Settings
+              upscaleCatalog={upscaleCatalog}
+              onUpscaleSaved={setUpscaleCatalog}
               active={tab === 'settings'}
               llmContext={tab === 'settings' ? llmContext : undefined}
               config={config}

@@ -1,6 +1,7 @@
 // ISO BMFF private UUID extension. Media samples and their offsets remain unchanged.
 import { advancedKeys, generationModes } from '../webui/src/request.mjs';
 import { comfyWorkflow } from './comfy-workflow.mjs';
+import { upscaleSelection } from './upscale.mjs';
 const uuid = Uint8Array.from([
   0x74, 0x65, 0x6c, 0x61, 0x57, 0x65, 0x42, 0x55, 0x89, 0x5e, 0xa2, 0x31, 0x69, 0x02, 0x51, 0x01,
 ]);
@@ -58,6 +59,7 @@ function normalizeMetadata(job, reading) {
   }
   if (params.mode !== undefined && !generationModes.includes(params.mode))
     throw new Error('METAの生成方式が不正です');
+  if (job.params.upscale !== undefined) params.upscale = upscaleSelection(job.params.upscale);
   params.advanced = Object.fromEntries(
     Object.entries(job.params.advanced || {}).filter(
       ([key, value]) => advancedKeys.includes(key) && typeof value === 'string',

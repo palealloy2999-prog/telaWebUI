@@ -6,6 +6,8 @@ import { PresetPicker } from './PresetPicker';
 import { LlmSettings } from './LlmSettings';
 import { LanguageSettings } from './LanguageSettings';
 import { CacheSettings } from './CacheSettings';
+import { UpscaleSettings } from './Upscale';
+import type { UpscaleCatalog } from './types';
 import type { promptContext } from './request.mjs';
 import './settings.css';
 import { matchingPreset, newPreset, newPresetDraft, presetDisplayName } from './presets.mjs';
@@ -23,6 +25,8 @@ const pathExamples = {
 
 const json = (v: unknown) => JSON.stringify(v, null, 2);
 export function Settings({
+  upscaleCatalog,
+  onUpscaleSaved,
   active,
   llmContext,
   config,
@@ -37,6 +41,8 @@ export function Settings({
 }: {
   llmContext?: ReturnType<typeof promptContext>;
   active: boolean;
+  upscaleCatalog?: UpscaleCatalog;
+  onUpscaleSaved: (data: UpscaleCatalog) => void;
   config: Config;
   presets: Preset[];
   status?: LauncherStatus;
@@ -77,7 +83,8 @@ export function Settings({
     extra,
     defaults,
   });
-  const dirty = runtimeDirty || presetDirty || llmDirty;
+  const [upscaleDirty, setUpscaleDirty] = useState(false);
+  const dirty = runtimeDirty || presetDirty || llmDirty || upscaleDirty;
   useEffect(() => {
     dirtyChange(dirty);
   }, [dirty, dirtyChange]);
@@ -326,6 +333,12 @@ export function Settings({
             </button>
           </div>
         </section>
+        <UpscaleSettings
+          catalog={upscaleCatalog}
+          onSaved={onUpscaleSaved}
+          dirtyChange={setUpscaleDirty}
+          notify={notify}
+        />
         <LlmSettings
           modelRoot={config.comfyModels}
           context={llmContext}

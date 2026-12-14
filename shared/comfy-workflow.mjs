@@ -50,6 +50,10 @@ export function comfyWorkflow({ params: p, prompt, preset = {}, refs }) {
     'Audio: ' + (p.audio || 'generate'),
   ];
   const checkpoint = (p.model || preset.checkpoint || '').split(/[\\/]/).pop();
+  if (p.upscale)
+    notes.push(
+      'tela Upscale ×' + p.upscale.scale + ' · ' + p.upscale.model + ' · ' + p.upscale.vae,
+    );
   let model = node('UNETLoader', 0, 0, [390, 92], [checkpoint, 'default'], ['MODEL']);
   const loras = preset.loras || [];
   for (const [i, lora] of loras.entries()) {

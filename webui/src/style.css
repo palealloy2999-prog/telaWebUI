@@ -763,6 +763,17 @@ nav button.selected {
   display: block;
 }
 
+.upscale-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 78px;
+  gap: 8px;
+}
+
+.upscale-fields select {
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
 .resolution-output {
   text-align: right;
 }

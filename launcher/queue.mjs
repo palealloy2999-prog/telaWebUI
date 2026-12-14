@@ -32,7 +32,7 @@ export function createQueue({
         try {
           entry.record.status = 'submitting';
           onChange();
-          const prepared = await prepare(entry.preset);
+          const prepared = await prepare(entry.preset, entry.options?.upscaleSpec);
           if (entry.cancelled || closed) throw new Error('キャンセルしました');
           Object.assign(entry.record, prepared);
           entry.submissionStarted = true;

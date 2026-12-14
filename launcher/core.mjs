@@ -165,6 +165,9 @@ export async function sourceFolder(config, dir) {
 export async function listFiles(config, root, dir) {
   const source = await sourceFolder(config, dir);
   if (!source) return [];
+  return scanSafetensors(source);
+}
+export async function scanSafetensors(source) {
   const result = [];
   const seen = new Set();
   async function walk(base, current, depth = 0) {
@@ -209,7 +212,7 @@ export async function resolveAsset(config, root, dir, name) {
     );
   return matches[0].path;
 }
-export async function commandFor(config, root, raw) {
+export async function commandFor(config, root, raw, upscaleSpec) {
   const p = validatePreset(raw);
   const checkpoint = await resolveAsset(config, root, 'diffusion_models', p.checkpoint);
   const textEncoder = p.textEncoder
@@ -248,6 +251,11 @@ export async function commandFor(config, root, raw) {
   if (p.platoKey)
     argv.push('--plato-key', await resolveAsset(config, root, 'plato_keys', p.platoKey));
   argv.push('--spark', p.spark ? 'on' : 'off', ...p.extraFlags);
+  if (upscaleSpec) {
+    if (p.extraFlags.some((flag) => /^-*upscaler(?:=|$)/i.test(flag)))
+      throw new Error('Remove --upscaler from Extra Flags before enabling Upscale.');
+    argv.push('--upscaler', upscaleSpec);
+  }
   return {
     executable: path.resolve(root, config.telaPath),
     argv,

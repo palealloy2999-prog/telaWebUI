@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { createQueue } from './queue.mjs';
+import { createUpscale } from './upscale.mjs';
 import { probeAudio } from './reference-audio.mjs';
 import { scheduledParams, validSeed } from '../webui/src/generation.mjs';
 import { requestPreview } from '../webui/src/request.mjs';
@@ -52,6 +53,7 @@ export async function createLauncher(
   const readCpuUsage = createCpuUsageReader();
   readCpuUsage();
   const savedVideos = await createSavedVideos(userDir);
+  const upscale = createUpscale(root);
   let config = validateConfig(JSON.parse(await fs.readFile(configFile, 'utf8')), root);
   const outputDirectory = () => config.saveDirectory && path.resolve(root, config.saveDirectory);
   const webPort = config.webPort;
@@ -153,14 +155,14 @@ export async function createLauncher(
     if (child === proc) child = null;
     applied = null;
   }
-  async function restart(raw, force = false) {
+  async function restart(raw, force = false, upscaleSpec) {
     if (llm.status().busy) throw new Error('LLM処理中です');
     if (busy) throw new Error('起動操作中です');
     busy = true;
     lastError = null;
     try {
       const p = validatePreset(raw);
-      const command = await commandFor(config, root, p);
+      const command = await commandFor(config, root, p, upscaleSpec);
       await fs.access(command.executable);
       await llm.stop();
       if (!child || config.telaPort !== activeConfig.telaPort) {
@@ -349,10 +351,10 @@ export async function createLauncher(
     onChange: () => {
       void writeHistory().catch((error) => log(error.message));
     },
-    async prepare(preset) {
+    async prepare(preset, upscaleSpec) {
       while (busy) await sleep(100);
       await llm.stop();
-      const command = await commandFor(config, root, preset);
+      const command = await commandFor(config, root, preset, upscaleSpec);
       const same =
         child &&
         JSON.stringify(command) ===
@@ -363,7 +365,7 @@ export async function createLauncher(
           }) &&
         config.comfyModels === activeConfig.comfyModels &&
         JSON.stringify(config.folderSources) === JSON.stringify(activeConfig.folderSources);
-      if (!same) await restart(preset);
+      if (!same) await restart(preset, false, upscaleSpec);
       return { serverGeneration: generation, version: (await getHealth())?.version };
     },
     submit: (payload) => nativeRequest('/v1/videos', 'POST', payload),
@@ -454,6 +456,10 @@ export async function createLauncher(
       const url = new URL(req.url, `http://127.0.0.1:${webPort}`),
         route = url.pathname,
         method = req.method;
+      if (route === '/launcher/upscale' && method === 'GET')
+        return json(res, 200, await upscale.settings());
+      if (route === '/launcher/upscale' && method === 'PUT')
+        return json(res, 200, await upscale.settings(await body(req)));
       if (route === '/launcher/cache' && method === 'GET')
         return json(res, 200, await manageCache(userDir));
       if (route === '/launcher/cache' && method === 'DELETE') {
@@ -553,7 +559,10 @@ export async function createLauncher(
         } else if (b.payload.steps !== undefined) params.steps = b.payload.steps;
         // Resolve auto quant against the checkpoint actually requested by this job.
         if (b.payload.model) preset.checkpoint = b.payload.model;
-        await commandFor(config, root, preset);
+        const upscaleSpec = await upscale.resolve(params.upscale);
+        if (upscaleSpec && options.some((v) => /^(-+)?upscaler=/i.test(v)))
+          throw new Error('Duplicate upscaler settings');
+        await commandFor(config, root, preset, upscaleSpec);
         if (llm.status().busy) throw new Error('LLM処理中です');
         const record = {
           ...b.record,
@@ -578,6 +587,7 @@ export async function createLauncher(
           res,
           200,
           queue.add(record, preset, b.payload, {
+            upscaleSpec,
             autoSave: b.autoSave === true,
             embedMetadata: b.embedMetadata === true,
             saveDirectory: outputDirectory(),
@@ -748,7 +758,11 @@ export async function createLauncher(
       if (route === '/launcher/restart' && method === 'POST') {
         const b = await body(req);
         if (queue.active()) throw new Error('ジョブを実行中です');
-        return json(res, 200, await restart(b.preset, b.force === true));
+        return json(
+          res,
+          200,
+          await restart(b.preset, b.force === true, await upscale.resolve(b.upscale)),
+        );
       }
       if (route === '/launcher/stop' && method === 'POST') {
         const b = await body(req);

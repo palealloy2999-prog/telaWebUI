@@ -11,6 +11,41 @@ import { createLauncher } from '../launcher/server.mjs';
 import { metadataJob } from './fixtures/mp4.mjs';
 import { readMetadata } from '../shared/mp4-metadata.mjs';
 import { buildRequest } from '../webui/src/request.mjs';
+import { upscaleDefaults, upscaleSize } from '../shared/upscale.mjs';
+import { createUpscale } from '../launcher/upscale.mjs';
+
+test('upscale catalog uses local defaults, checks decoder scale and refuses ambiguous or injected names', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tela-upscale-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const catalog = createUpscale(root);
+  assert.deepEqual(await catalog.settings(), { folders: upscaleDefaults, choices: [] });
+  const model = 'relayvsr_x4_lightx2v_int8_convrot.safetensors';
+  const vae = 'relayvsr_flash_vae_x4_fp16.safetensors';
+  for (const folder of Object.values(upscaleDefaults))
+    await fs.mkdir(path.join(root, folder), { recursive: true });
+  const dir = path.join(root, upscaleDefaults.models);
+  await fs.writeFile(path.join(dir, model), '');
+  for (const name of [vae, vae.replace('x4', 'x2')])
+    await fs.writeFile(path.join(root, upscaleDefaults.vaes, name), '');
+  const selected = { model, vae, scale: 4 };
+  assert.deepEqual((await catalog.settings()).choices, [
+    { name: model, fixed: 4, decoders: [vae] },
+  ]);
+  assert.match(await catalog.resolve(selected), /:x4:vae=/);
+  assert.equal(upscaleSize('1024x576', 1.5), '1536 × 864');
+  assert.equal(upscaleSize('1024x576', 2), '2048 × 1152');
+  for (const change of [
+    { scale: 2 },
+    { model: '../' + model },
+    { vae: 'C:/' + vae },
+    { model: model + ':vae=' + vae },
+    { vae: 'other.safetensors' },
+  ])
+    await assert.rejects(catalog.resolve({ ...selected, ...change }));
+  await fs.mkdir(path.join(dir, 'sub'));
+  await fs.writeFile(path.join(dir, 'sub', model), '');
+  await assert.rejects(catalog.resolve(selected), /ambiguous/);
+});
 
 async function port() {
   const server = http.createServer();
@@ -97,8 +132,18 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
     extraFlags: [],
   };
   assert.equal(app.status().running, false);
-  async function enqueue(id, p = preset, model = '', mode = 'I2VA') {
-    const params = { ...metadataJob.params, model, mode, steps: 4 };
+  const upscale = {
+    model: 'seedvr2_7b_int8_convrot.safetensors',
+    vae: 'seedvr2_ema_vae_fp16.safetensors',
+    scale: 2,
+  };
+  await model('upscale/nested', upscale.model);
+  await model('decoders', upscale.vae);
+  const folders = { models: 'models/upscale', vaes: path.join(config.comfyModels, 'decoders') };
+  const settings = await request('/launcher/upscale', 'PUT', folders);
+  assert.deepEqual(settings.choices, [{ name: upscale.model, fixed: 0, decoders: [upscale.vae] }]);
+  async function enqueue(id, p = preset, model = '', mode = 'I2VA', selection = undefined) {
+    const params = { ...metadataJob.params, model, mode, steps: 4, upscale: selection };
     const refs = mode === 'T2VA' ? [] : metadataJob.refs;
     return request('/launcher/jobs', 'POST', {
       record: {
@@ -122,7 +167,8 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
   await enqueue('one');
   await enqueue('two', { ...preset, defaults: { advanced: { knots: '1,0.65,0' } } }, '', 'T2VA');
   const changed = { ...preset, loras: [{ file: 'adapter.safetensors', strength: 0.4 }] };
-  await enqueue('three', changed, 'second.safetensors');
+  await enqueue('three', changed, 'second.safetensors', 'I2VA', upscale);
+  await request('/launcher/upscale', 'PUT', upscaleDefaults);
   await enqueue('cancelled');
   await request('/launcher/jobs/cancelled', 'DELETE');
   // Saving a preset never changes already queued snapshots.
@@ -140,6 +186,15 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
   assert.equal(spawned.length, 2);
   assert.ok(spawned[0].includes('dit=int8'));
   assert.ok(spawned[1].includes('dit=bf16'));
+  assert.ok(!spawned[0].includes('--upscaler'));
+  assert.ok(spawned[1].includes('--upscaler'));
+  assert.equal(
+    spawned[1][spawned[1].indexOf('--upscaler') + 1],
+    path.join(config.comfyModels, 'upscale', 'nested', upscale.model) +
+      ':x2:vae=' +
+      path.join(folders.vaes, upscale.vae),
+  );
+  assert.deepEqual(jobs[2].params.upscale, upscale);
   assert.ok(spawned[1].some((arg) => arg.endsWith('adapter.safetensors:0.4')));
   assert.equal(jobs[0].serverGeneration, jobs[1].serverGeneration);
   assert.equal(jobs[0].params.mode, 'I2VA');
@@ -151,7 +206,7 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
   assert.notEqual(jobs[1].serverGeneration, jobs[2].serverGeneration);
   assert.equal(jobs[0].temporaryAvailable, false);
   for (const job of jobs.slice(0, 3)) {
-    assert.ok(job.savedPath);
+    assert.ok(job.savedPath, job.localId + ' ' + job.saveError);
     assert.equal(path.dirname(job.savedPath), await fs.realpath(path.join(root, 'output')));
     const metadata = await readMetadata(new Blob([await fs.readFile(job.savedPath)]));
     assert.equal(metadata.prompt, job.prompt);
@@ -160,6 +215,8 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
     assert.equal(metadata.params.steps, job.params.steps);
     assert.equal(metadata.params.advanced.knots, job.params.advanced.knots);
     assert.equal(metadata.params.mode, job.params.mode);
+    assert.deepEqual(metadata.params.upscale, job.params.upscale);
+    assert.ok(!JSON.stringify(metadata).includes('decoders'));
     assert.equal(metadata.preset.label, preset.label);
   }
   const savedUrl = base + '/launcher/saved-videos/one';

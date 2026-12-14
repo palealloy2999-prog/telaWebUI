@@ -1,6 +1,7 @@
 import { tr } from './i18n.mjs';
 import type {
   Config,
+  UpscaleSelection,
   Health,
   LauncherStatus,
   Model,
@@ -140,8 +141,8 @@ export const api = {
       'POST',
       p,
     ),
-  restart: (p: Preset, force: boolean) =>
-    request<LauncherStatus>('/launcher/restart', 'POST', { preset: p, force }),
+  restart: (p: Preset, force: boolean, upscale?: UpscaleSelection) =>
+    request<LauncherStatus>('/launcher/restart', 'POST', { preset: p, force, upscale }),
   stop: (force: boolean) => request<LauncherStatus>('/launcher/stop', 'POST', { force }),
   logs: () => request<{ lines: string[] }>('/launcher/logs?tail=250'),
   free: () => request('/tela/free', 'POST', {}),

@@ -17,6 +17,7 @@ import {
   formatSeconds,
   remainingSeconds,
   generationStage,
+  isUpscaling,
   timingRows,
 } from '../webui/src/generation.mjs';
 import {
@@ -48,6 +49,20 @@ test('job stages follow tela progress boundaries and the submitted schedule', ()
   assert.equal(generationStage(50, null), 'サンプリング中');
   const params = scheduledParams({ steps: 20, advanced: { knots: '1,0.5,0' } });
   assert.equal(generationStage(51, params.steps), 'サンプリング中 Step 2 / 2');
+});
+
+test('only active upscale jobs at the 99% plateau use indeterminate progress', () => {
+  const job = { status: 'in_progress', progress: 99, params: { upscale: { scale: 2 } } };
+  assert.equal(isUpscaling(job), true);
+  for (const progress of [95, 98, 100]) assert.equal(isUpscaling({ ...job, progress }), false);
+  for (const status of ['queued', 'completed', 'failed'])
+    assert.equal(isUpscaling({ ...job, status }), false);
+  assert.equal(isUpscaling({ ...job, params: {} }), false);
+  for (const upscaler of ['off', 'none', '', 'seedvr2-7b'])
+    assert.equal(
+      isUpscaling({ ...job, params: { advanced: { upscaler } } }),
+      upscaler === 'seedvr2-7b',
+    );
 });
 
 test('timings use reported milliseconds in pipeline order and omit unavailable measurements', () => {

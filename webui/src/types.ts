@@ -26,7 +26,17 @@ export interface RefMeta {
   height?: number;
   durationS?: number;
 }
+export interface UpscaleSelection {
+  model: string;
+  vae: string;
+  scale: number;
+}
+export interface UpscaleCatalog {
+  folders: { models: string; vaes: string };
+  choices: { name: string; fixed: number; decoders: string[] }[];
+}
 export interface GenerateParams {
+  upscale?: UpscaleSelection;
   mode?: string;
   model: string;
   size: string;
