@@ -65,6 +65,8 @@
     "media": "Reference media",
     "drop": "Drop or paste reference media",
     "choose": "Choose files",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
     "enable": "Enable all",
     "disable": "Disable all",
     "removeDisabled": "Remove disabled",

@@ -514,15 +514,19 @@ export function Settings({
               {options('plato_keys', preset.platoKey)}
             </select>
           </div>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={preset.spark}
-              onChange={(e) => setPreset({ ...preset, spark: e.target.checked })}
-            />
-            Spark
-            <Help topic="spark" />
-          </label>
+          <div>
+            <FieldHeading id="spark-heading" topic="spark">
+              Spark
+            </FieldHeading>
+            <select
+              aria-labelledby="spark-heading"
+              value={preset.spark ? 'on' : 'off'}
+              onChange={(e) => setPreset({ ...preset, spark: e.target.value === 'on' })}
+            >
+              <option value="on">{tr('enabled')}</option>
+              <option value="off">{tr('disabled')}</option>
+            </select>
+          </div>
           <fieldset className="form-defaults">
             <FieldHeading as="legend" topic="defaults">
               Generation Defaults

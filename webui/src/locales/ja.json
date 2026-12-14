@@ -65,6 +65,8 @@
     "media": "参照メディア",
     "drop": "参照メディアをドロップまたは貼り付け",
     "choose": "ファイルを選択",
+    "enabled": "有効",
+    "disabled": "無効",
     "enable": "全有効",
     "disable": "全無効",
     "removeDisabled": "無効を削除",
