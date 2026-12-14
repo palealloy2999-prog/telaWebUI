@@ -1,3 +1,4 @@
+import { version as webuiVersion } from '../package.json';
 import { Help } from './Help';
 import {
   tr,
@@ -1369,7 +1370,9 @@ export default function App() {
               Queue {jobs.filter((j) => j.status === 'queued').length} · Active{' '}
               {jobs.filter((j) => j.status === 'in_progress' || j.status === 'submitting').length}
             </span>
-            <span>{health?.version ? `v${health.version}` : ''}</span>
+            <span>
+              {health?.version ? `tela v${health.version} / ` : ''}telaWebUI v{webuiVersion}
+            </span>
           </div>
           <div className="toolbar">
             <button
