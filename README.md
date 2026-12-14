@@ -1,5 +1,7 @@
 # telaWebUI
 
+[English](README_en.md)
+
 MiniMax-H3向けのローカルWebUIとWindows用ランチャーです。[tela](https://github.com/sfumato-ai/tela)を使って、テキストからの動画生成、開始・終了画像を指定した動画生成、画像・動画・音声を参照した動画生成ができます。
 ComfyUIなどで既にモデルを持っている場合は既存のモデルフォルダを参照できます。
 
@@ -255,7 +257,8 @@ PLaMo Translateでは地の文を英訳し、各節の見出し、ショット�
 ```text
 telaWebUI/
   start-ui.cmd        # 起動
-  README.md
+  README.md           # 日本語
+  README_en.md        # 英語
   LICENSE
   webui/
     src/              # 画面・index.html
