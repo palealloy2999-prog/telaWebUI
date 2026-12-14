@@ -200,7 +200,7 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
     path.join(localeDir, 'en.json'),
   );
   assert.ok((await preferences({ language: 'en' })).ok);
-  assert.deepEqual(await readPrefs(), { autoSave: false, embedMetadata: false, language: 'en' });
+  assert.deepEqual(await readPrefs(), { autoSave: false, embedMetadata: true, language: 'en' });
   assert.ok((await preferences({ autoSave: true, embedMetadata: true })).ok);
   assert.equal((await readPrefs()).language, 'en');
   assert.equal((await preferences({ language: 'invalid' })).ok, false);

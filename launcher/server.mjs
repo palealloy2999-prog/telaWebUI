@@ -700,7 +700,7 @@ export async function createLauncher(
         const previous = await readUserJson(userDir, 'preferences.json');
         await atomicJson(path.join(userDir, 'preferences.json'), {
           autoSave: value.autoSave ?? previous?.autoSave ?? true,
-          embedMetadata: value.embedMetadata ?? previous?.embedMetadata ?? false,
+          embedMetadata: value.embedMetadata ?? previous?.embedMetadata ?? true,
           language: value.language ?? previous?.language ?? 'ja',
         });
         return json(res, 200, { ok: true });

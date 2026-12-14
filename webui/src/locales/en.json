@@ -96,7 +96,6 @@
     "waitRefs": "Wait for reference uploads to finish before restarting",
     "ready": "tela is ready",
     "meta": "Embed metadata",
-    "share": "For sharing · Video only (no metadata)",
     "missingConfirm": "Some references are missing. Submit with the current references?",
     "loadPreset": "Select a server preset",
     "largeRefs": "References exceed the 256 MB request limit. Shorten the video or audio.",

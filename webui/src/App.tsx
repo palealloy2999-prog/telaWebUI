@@ -89,7 +89,7 @@ export default function App() {
     [missing, setMissing] = useState<JobRecord['refs']>([]);
   const [directory, setDirectory] = useState<SaveDirectory>(),
     [autoSave, setAutoSave] = useState(true),
-    [embedMetadata, setEmbedMetadata] = useState(false),
+    [embedMetadata, setEmbedMetadata] = useState(true),
     [saving, setSaving] = useState<string>();
   const [importedPreset, setImportedPreset] = useState<Preset>();
   const [initError, setInitError] = useState('');
@@ -493,22 +493,19 @@ export default function App() {
   }
   function metadataCheckbox() {
     return (
-      <>
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={embedMetadata}
-            onChange={(event) => {
-              setEmbedMetadata(event.target.checked);
-              api
-                .savePreferences({ autoSave, embedMetadata: event.target.checked })
-                .catch((error) => notify(errorMessage(error)));
-            }}
-          />
-          <Help topic="meta">{tr('meta')}</Help>
-        </label>
-        {!embedMetadata && <span className="hint">{tr('share')}</span>}
-      </>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={embedMetadata}
+          onChange={(event) => {
+            setEmbedMetadata(event.target.checked);
+            api
+              .savePreferences({ autoSave, embedMetadata: event.target.checked })
+              .catch((error) => notify(errorMessage(error)));
+          }}
+        />
+        <Help topic="meta">{tr('meta')}</Help>
+      </label>
     );
   }
   async function submit(job?: JobRecord) {

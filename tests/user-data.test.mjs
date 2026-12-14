@@ -272,7 +272,7 @@ test('browser migration imports only missing state and preserves explicit empty 
   const imported = await initializeUserState(service, async (key) => legacy[key]);
   assert.equal(imported.language, 'ja');
   assert.equal(imported.auto, false);
-  assert.equal(imported.embed, false);
+  assert.equal(imported.embed, true);
   assert.equal(imported.saved.prompt, 'old prompt');
   assert.equal(calls.length, 3);
   calls.length = 0;

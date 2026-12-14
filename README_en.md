@@ -209,7 +209,7 @@ Write in **User input** and click **Run LLM**. The result appears in the **LLM**
 
 **Run sends the text from the active tab.** The WebUI saves both tabs and the active selection locally when you submit a job.
 
-For a video-only copy to share, leave **Embed metadata** off. It defaults to off and remembers your last saved choice. When enabled, a video generated from **User input** includes only the original prompt, while a video generated from **LLM** includes both the original prompt and the LLM output. Both include the negative prompt, model names, reference filenames and generation settings. The WebUI omits startup Extra Flags from exports and discards them when importing older metadata.
+For a video-only copy to share, turn **Embed metadata** off. It defaults to on and remembers your last saved choice. When enabled, a video generated from **User input** includes only the original prompt, while a video generated from **LLM** includes both the original prompt and the LLM output. Both include the negative prompt, model names, reference filenames and generation settings. The WebUI omits startup Extra Flags from exports and discards them when importing older metadata.
 
 PLaMo Translate translates narration into English while preserving section headings, shot numbers, reference tokens, `||` and text in straight double quotes. Use `<d>[japanese]また明日。</d>` to keep dialogue in Japanese or `<d>[english]また明日。</d>` to translate it into English. In Chat Completion, specify dialogue handling in the system prompt.
 
