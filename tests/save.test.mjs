@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { saveJob } from '../webui/src/storage.ts';
 import { readMetadata } from '../shared/mp4-metadata.mjs';
-import { mp4, metadataJob } from './fixtures/mp4.mjs';
+import { mp4, metadataJob, readWorkflow } from './fixtures/mp4.mjs';
 
 test('browser export writes only MP4 and respects META choice and directory permission', async () => {
   const written = new Map();
@@ -38,6 +38,7 @@ test('browser export writes only MP4 and respects META choice and directory perm
   const url = URL.createObjectURL(mp4());
   try {
     await saveJob({ ...job, ...metadataJob }, url, dir, false, true);
+    assert.equal((await readWorkflow(written.get('20261211_123456_42_01234567.mp4'))).version, 0.4);
     assert.equal(
       (await readMetadata(written.get('20261211_123456_42_01234567.mp4'))).prompt,
       metadataJob.prompt,

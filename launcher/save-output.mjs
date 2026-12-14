@@ -51,11 +51,12 @@ export async function saveOutput(directory, job, download, embed = false) {
     files = await reserveVideo(root, stem);
     await pipeline(Readable.fromWeb(response.body), files.video.createWriteStream());
     if (embed) {
-      const { box, patch } = await metadataPlan(await openAsBlob(files.videoPath), job);
+      const { box, patch, offset } = await metadataPlan(await openAsBlob(files.videoPath), job);
       const file = await fs.open(files.videoPath, 'r+');
       try {
         if (patch) await writeAll(file, patch.bytes, patch.offset);
-        await writeAll(file, box, (await file.stat()).size);
+        await writeAll(file, box, offset);
+        await file.truncate(offset + box.length);
       } finally {
         await file.close();
       }

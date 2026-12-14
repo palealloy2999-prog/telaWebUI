@@ -557,6 +557,7 @@ export async function createLauncher(
         if (llm.status().busy) throw new Error('LLM処理中です');
         const record = {
           ...b.record,
+          prompt: b.payload.prompt,
           params,
           requestParameters: requestPreview({ ...b.payload, refs: b.payload.refs || [] }),
           managed: true,

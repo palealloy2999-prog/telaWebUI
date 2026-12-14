@@ -562,6 +562,7 @@ export default function App() {
           kind: r.kind,
           enabled: r.enabled,
           sourcePath: r.sourcePath || r.file.webkitRelativePath || r.name,
+          hasAudio: r.hasAudio,
           bytes: r.file.size,
           lastModified: r.file.lastModified,
           width: r.width,

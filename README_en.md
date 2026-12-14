@@ -253,6 +253,14 @@ When you specify a video output folder, the launcher saves files directly and ad
 
 History retains job settings. After a reload, thumbnails and playback return only for videos still available in the save folder. The WebUI keeps no backup of unsaved videos.
 
+### Open generation settings in ComfyUI
+
+Save an MP4 with **Embed metadata** enabled and drop it onto the ComfyUI canvas. Use a version with native MiniMax-H3 nodes and MP4 workflow import. Both manual export and autosave include the workflow. Turning the option off omits both the telaWebUI metadata and the ComfyUI workflow.
+
+The connected core nodes contain the model and LoRA selections, LoRA strengths, seed, CFG, resolution, frame count, negative prompt and the exact prompt sent to tela, including edits made on the LLM tab. Reference nodes store filenames and connections only. Reselect files if references are missing, your model subfolders differ or tela chose a default model without recording its filename.
+
+Regular schedules use **BasicScheduler** with `simple` and the selected step count. Fixed knots use **ManualSigmas**. The node title and Note show the number of intervals as steps. For `piflow` and `res_2s`, the Note preserves the original name and the sampler defaults to `euler` as a placeholder. Output may differ between engines.
+
 ### Cache management
 
 Open **Settings → Cache management** to see how much space tela uses for temporary files, prompt encodings and converted text encoder weights. Before clearing files manually, save any videos you need, let jobs finish and stop tela.

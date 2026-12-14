@@ -290,7 +290,7 @@
     "scene": "Describe the scene, motion and sound. Generation uses the selected tab.",
     "negative": "Describe what to avoid. Requires CFG above 1.",
     "autoSave": "Save the MP4 to the selected destination when generation finishes.",
-    "meta": "Embed settings, prompts, model and reference names in the MP4. LLM jobs also include the original text.",
+    "meta": "Embed settings, prompts, model and reference names, and a ComfyUI workflow in the MP4. LLM jobs also include the original text.",
     "advanced": "Set only the options you need. Blank entries are omitted.",
     "spark-warmup": "Set the initial warmup before Spark takes effect.",
     "shift": "Set the noise schedule shift.",

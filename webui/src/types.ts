@@ -14,6 +14,7 @@ export interface RefItem {
   durationS?: number;
 }
 export interface RefMeta {
+  hasAudio?: boolean | null;
   id: string;
   name: string;
   kind: RefKind;

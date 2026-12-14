@@ -7,7 +7,7 @@ import { saveOutput } from '../launcher/save-output.mjs';
 import { artifactStem } from '../shared/artifacts.mjs';
 import { validateConfig } from '../launcher/core.mjs';
 import { readMetadata } from '../shared/mp4-metadata.mjs';
-import { mp4, metadataJob } from './fixtures/mp4.mjs';
+import { mp4, metadataJob, readWorkflow } from './fixtures/mp4.mjs';
 
 const job = {
   localId: 'local',
@@ -58,6 +58,7 @@ test('server export embeds restorable META and leaves old sidecar JSON untouched
     metadataJob.prompt,
   );
   assert.equal(await fs.readFile(existing, 'utf8'), 'keep');
+  assert.equal((await readWorkflow(new Blob([await fs.readFile(saved.savedPath)]))).version, 0.4);
   assert.deepEqual(
     (await fs.readdir(root)).sort(),
     [path.basename(existing), path.basename(saved.savedPath)].sort(),

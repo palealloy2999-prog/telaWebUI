@@ -1,3 +1,28 @@
+// Independent reader for the ComfyUI udta/meta/keys + ilst structure.
+export async function readWorkflow(blob) {
+  const data = Buffer.from(await blob.arrayBuffer());
+  function child(parent, type, skip = 0) {
+    for (let i = skip; i + 8 <= parent.length;) {
+      const size = parent.readUInt32BE(i);
+      if (size < 8 || i + size > parent.length) break;
+      if (
+        typeof type === 'string'
+          ? parent.toString('ascii', i + 4, i + 8) === type
+          : parent.readUInt32BE(i + 4) === type
+      )
+        return parent.subarray(i + 8, i + size);
+      i += size;
+    }
+    return null;
+  }
+  const udta = child(data, 'udta');
+  if (!udta) return null;
+  const meta = child(udta, 'meta');
+  const keys = child(meta, 'keys', 4);
+  if (child(keys, 'mdta', 8).toString() !== 'workflow') throw Error('Expected workflow key');
+  const item = child(child(meta, 'ilst', 4), 1);
+  return JSON.parse(child(item, 'data').subarray(8).toString());
+}
 export function box(type, payload = new Uint8Array(), size = payload.length + 8) {
   const result = new Uint8Array(payload.length + 8);
   new DataView(result.buffer).setUint32(0, size);
