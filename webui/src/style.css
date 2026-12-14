@@ -805,6 +805,8 @@ nav button.selected {
 
 .job-card .section-title {
   margin-bottom: 12px;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .job-status {

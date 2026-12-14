@@ -20,6 +20,8 @@ import {
   scheduledParams,
   formatSeconds,
   remainingSeconds,
+  generationStage,
+  timingRows,
   formDefaults,
 } from './generation.mjs';
 import {
@@ -678,6 +680,7 @@ export default function App() {
   const historyJobs = jobs.filter((job) => !active(job)).slice(0, 5);
   const renderJob = (job: JobRecord) => {
     const wallMs = job.result?.tela?.wall_ms;
+    const timings = timingRows(job.result?.tela ?? {});
     let elapsed =
       job.elapsedS > 0
         ? job.elapsedS
@@ -691,7 +694,11 @@ export default function App() {
     return (
       <article key={job.localId} className="panel job-card">
         <div className="section-title">
-          <span className={`job-status ${job.status}`}>{statusNames[job.status]}</span>
+          <span className={`job-status ${job.status}`}>
+            {job.status === 'in_progress'
+              ? generationStage(job.progress, job.params.steps)
+              : statusNames[job.status]}
+          </span>
           <small>{new Date(job.createdAt).toLocaleString('ja-JP')}</small>
         </div>
         <div className="job-duration">
@@ -744,13 +751,13 @@ export default function App() {
           )}
           <span>{job.preset?.label || job.presetName}</span>
         </div>
-        {job.result?.tela && (
+        {timings.length > 0 && (
           <details>
             <summary>計測内訳</summary>
             <div className="timings">
-              {Object.entries(job.result.tela).map(([key, val]) => (
-                <span key={key}>
-                  {key} <b>{typeof val === 'number' ? val.toFixed(1) : String(val)}</b>
+              {timings.map(([label, value]) => (
+                <span key={label}>
+                  {label} <b>{value}</b>
                 </span>
               ))}
             </div>

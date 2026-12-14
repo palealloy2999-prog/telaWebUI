@@ -16,6 +16,8 @@ import {
   scheduledParams,
   formatSeconds,
   remainingSeconds,
+  generationStage,
+  timingRows,
 } from '../webui/src/generation.mjs';
 import {
   buildRequest,
@@ -27,6 +29,48 @@ import {
   refWarnings,
 } from '../webui/src/request.mjs';
 import { inferGenerationDefaults } from '../launcher/generation-defaults.mjs';
+
+test('job stages follow tela progress boundaries and the submitted schedule', () => {
+  for (const [pct, label] of [
+    [1, '生成準備中'],
+    [5, 'エンコード中'],
+    [15, 'サンプリング準備中'],
+    [18, 'サンプリング中 Step 1 / 6'],
+    [29, 'サンプリング中 Step 2 / 6'],
+    [48, 'サンプリング中 Step 3 / 6'],
+    [85, 'サンプリング中 Step 6 / 6'],
+    [86, 'デコード中'],
+    [95, '出力処理中'],
+    [99, '最終処理中'],
+    [100, '完了'],
+  ])
+    assert.equal(generationStage(pct, 6), label);
+  assert.equal(generationStage(50, null), 'サンプリング中');
+  const params = scheduledParams({ steps: 20, advanced: { knots: '1,0.5,0' } });
+  assert.equal(generationStage(51, params.steps), 'サンプリング中 Step 2 / 2');
+});
+
+test('timings use reported milliseconds in pipeline order and omit unavailable measurements', () => {
+  assert.deepEqual(
+    timingRows({
+      wall_ms: 2000,
+      encode_ms: 0,
+      dit_ms: 1234,
+      decode_ms: 20,
+      io_ms: 5,
+      cache_hit: false,
+    }),
+    [
+      ['エンコード', '0.000秒'],
+      ['DiT推論', '1.234秒'],
+      ['デコード', '0.020秒'],
+      ['入出力', '0.005秒'],
+      ['総処理時間', '2.000秒'],
+      ['キャッシュヒット', 'なし'],
+    ],
+  );
+  assert.deepEqual(timingRows({ wall_ms: null }), []);
+});
 
 test('all four modes are available regardless of checkpoint', () => {
   assert.deepEqual(generationModes, ['T2VA', 'I2VA', 'FL2VA', 'Ref2VA']);

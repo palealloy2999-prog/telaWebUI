@@ -110,3 +110,42 @@ export function remainingSeconds(elapsed, progress) {
     ? (elapsed * (100 - progress)) / progress
     : undefined;
 }
+
+// tela v0.5.19 serve/http.cpp relay_progress reports integer percentages only.
+export function generationStage(progress, steps) {
+  if (!Number.isFinite(progress) || progress < 1) return '生成中';
+  if (progress < 5) return '生成準備中';
+  if (progress < 15) return 'エンコード中';
+  if (progress < 18) return 'サンプリング準備中';
+  if (progress < 86) {
+    if (!Number.isSafeInteger(steps) || steps < 1) return 'サンプリング中';
+    // Invert floor(67 * fraction), advancing at each rounded-down boundary.
+    const step =
+      progress === 18 ? 1 : Math.min(steps, Math.ceil(((progress - 18 + 1) * steps) / 67));
+    return `サンプリング中 Step ${step} / ${steps}`;
+  }
+  if (progress < 95) return 'デコード中';
+  if (progress < 99) return '出力処理中';
+  return progress < 100 ? '最終処理中' : '完了';
+}
+
+export function timingRows(tela) {
+  const labels = {
+    encode_ms: 'エンコード',
+    dit_ms: 'DiT推論',
+    decode_ms: 'デコード',
+    io_ms: '入出力',
+    wall_ms: '総処理時間',
+    cache_hit: 'キャッシュヒット',
+  };
+  const rows = [];
+  for (const [key, label] of Object.entries(labels)) {
+    const value = tela[key];
+    if (key === 'cache_hit') {
+      if (typeof value === 'boolean') rows.push([label, value ? 'あり' : 'なし']);
+    } else if (Number.isFinite(value) && value >= 0) {
+      rows.push([label, (value / 1000).toFixed(3) + '秒']);
+    }
+  }
+  return rows;
+}
