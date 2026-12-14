@@ -25,5 +25,6 @@ export async function initializeUserState(service, readLegacy) {
     saved,
     dir: directory,
     language: state.preferences?.language ?? 'ja',
+    locales: state.locales ?? [],
   };
 }

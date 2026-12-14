@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { settingsChanges } from '../webui/src/settings-changes.mjs';
 import {
   matchingPreset,
   newPreset,
@@ -17,6 +18,42 @@ const source = {
   defaults: { steps: 6 },
   extraFlags: ['--vram-budget', '12gb'],
 };
+test('runtime and preset changes are tracked separately, including unfinished JSON edits', () => {
+  const config = { defaultPreset: source.name, folderSources: {} };
+  const initial = {
+    config,
+    draft: structuredClone(config),
+    mapping: '{}',
+    base: source,
+    preset: structuredClone(source),
+    presetQuery: source.label,
+    extra: JSON.stringify(source.extraFlags, null, 2),
+    defaults: JSON.stringify(source.defaults, null, 2),
+  };
+  const changes = (edits) => settingsChanges({ ...initial, ...edits });
+  assert.deepEqual(changes({}), { runtimeDirty: false, presetDirty: false });
+  for (const edit of [
+    { preset: { ...source, spark: true } },
+    { presetQuery: '別名' },
+    { extra: '[' },
+    { defaults: '{' },
+  ]) {
+    assert.deepEqual(changes(edit), { runtimeDirty: false, presetDirty: true });
+    assert.deepEqual(changes({ ...edit, mapping: '{' }), { runtimeDirty: true, presetDirty: true });
+  }
+  const draft = { ...config, defaultPreset: 'other' };
+  assert.deepEqual(changes({ draft }), { runtimeDirty: true, presetDirty: false });
+  assert.deepEqual(changes({ draft, config: draft, defaults: '{' }), {
+    runtimeDirty: false,
+    presetDirty: true,
+  });
+  const saved = { ...source, spark: true };
+  assert.deepEqual(changes({ base: saved, preset: saved, mapping: '{' }), {
+    runtimeDirty: true,
+    presetDirty: false,
+  });
+});
+
 test('preset picker matches the single visible name and filters suggestions without exposing legacy IDs', () => {
   const presets = [source, { ...source, name: 'other-id', label: 'Portrait' }];
   assert.equal(presetDisplayName(source), '動画設定');

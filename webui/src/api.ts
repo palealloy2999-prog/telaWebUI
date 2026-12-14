@@ -69,7 +69,7 @@ export const api = {
   cancelQueued: (id: string) => request(`/launcher/jobs/${encodeURIComponent(id)}`, 'DELETE'),
   browserSaved: (id: string, savedPath?: string, error?: string) =>
     request(`/launcher/jobs/${encodeURIComponent(id)}/saved`, 'POST', { savedPath, error }),
-  userState: () => request<UserState>('/launcher/user-state'),
+  userState: () => request<UserState>('/launcher/user-state?locales=1'),
   saveHistory: (history: JobRecord[]) => {
     historyWrites = historyWrites
       .catch(() => undefined)
@@ -77,7 +77,7 @@ export const api = {
     return historyWrites;
   },
   savePreferences: (
-    preferences: { autoSave: boolean; embedMetadata?: boolean } | { language: 'ja' | 'en' },
+    preferences: { autoSave: boolean; embedMetadata?: boolean } | { language: string },
   ) => {
     preferenceWrites = preferenceWrites
       .catch(() => undefined)

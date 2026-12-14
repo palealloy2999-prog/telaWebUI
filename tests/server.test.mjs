@@ -193,12 +193,27 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
   const readPrefs = async () =>
     (await (await fetch(base + '/launcher/user-state')).json()).preferences;
   assert.equal(userState.preferences.language, 'ja');
+  const localeDir = path.join(root, 'webui', 'src', 'locales');
+  await fs.mkdir(localeDir, { recursive: true });
+  await fs.copyFile(
+    new URL('../webui/src/locales/en.json', import.meta.url),
+    path.join(localeDir, 'en.json'),
+  );
   assert.ok((await preferences({ language: 'en' })).ok);
   assert.deepEqual(await readPrefs(), { autoSave: false, embedMetadata: false, language: 'en' });
   assert.ok((await preferences({ autoSave: true, embedMetadata: true })).ok);
   assert.equal((await readPrefs()).language, 'en');
   assert.equal((await preferences({ language: 'invalid' })).ok, false);
   assert.equal((await readPrefs()).language, 'en');
+  const extra = { locale: 'fr', name: 'Français', text: { save: 'Enregistrer' }, help: {} };
+  await fs.writeFile(path.join(localeDir, 'another.json'), JSON.stringify(extra));
+  const localized = await (await fetch(base + '/launcher/user-state?locales=1')).json();
+  assert.deepEqual(
+    localized.locales.find((c) => c.locale === 'fr'),
+    extra,
+  );
+  assert.ok((await preferences({ language: 'fr' })).ok);
+  assert.equal((await readPrefs()).language, 'fr');
   assert.equal(userState.history[0].localId, 'private-job');
   assert.equal(
     JSON.parse(await fs.readFile(path.join(root, 'user', 'generation.json'), 'utf8')).params.seed,

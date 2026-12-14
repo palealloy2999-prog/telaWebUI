@@ -75,7 +75,13 @@ export interface StoredGeneration extends Omit<SavedGeneration, 'refs'> {
 export interface UserState {
   generation: StoredGeneration | null;
   history: JobRecord[] | null;
-  preferences: { autoSave: boolean; embedMetadata?: boolean; language?: 'ja' | 'en' } | null;
+  preferences: { autoSave: boolean; embedMetadata?: boolean; language?: string } | null;
+  locales?: {
+    locale: string;
+    name: string;
+    text: Record<string, string>;
+    help: Record<string, string>;
+  }[];
 }
 export interface Preset {
   name: string;

@@ -4,6 +4,7 @@ import { probeAudio } from './reference-audio.mjs';
 import { scheduledParams, validSeed } from '../webui/src/generation.mjs';
 import { requestPreview } from '../webui/src/request.mjs';
 import { createLlm } from './llm.mjs';
+import { readCatalogs } from './locales.mjs';
 import { openBrowser } from './browser.mjs';
 import net from 'node:net';
 import os from 'node:os';
@@ -639,6 +640,7 @@ export async function createLauncher(
           generation,
           history: history === null && !queue.list().length ? null : mergeHistory(history || []),
           preferences,
+          ...(url.searchParams.get('locales') === '1' ? { locales: await readCatalogs(root) } : {}),
         });
       }
       if (route.startsWith('/launcher/saved-videos/') && ['GET', 'HEAD'].includes(method)) {
@@ -687,7 +689,11 @@ export async function createLauncher(
           !(value?.language && value.autoSave === undefined)
         )
           throw new Error('設定の形式が不正です');
-        if (value.language !== undefined && !['ja', 'en'].includes(value.language))
+        if (
+          value.language !== undefined &&
+          value.language !== 'ja' &&
+          !(await readCatalogs(root)).some(({ locale }) => locale === value.language)
+        )
           throw new Error('Invalid display language');
         if (value.embedMetadata !== undefined && typeof value.embedMetadata !== 'boolean')
           throw new Error('META設定の形式が不正です');

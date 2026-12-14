@@ -1,5 +1,12 @@
 import { Help } from './Help';
-import { tr, setLocale, locale, subscribeLocale, advancedTopic } from './i18n.mjs';
+import {
+  tr,
+  setLocale,
+  locale,
+  subscribeLocale,
+  advancedTopic,
+  registerCatalogs,
+} from './i18n.mjs';
 import { useSyncExternalStore, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, request, toDataUri } from './api';
 import { References } from './References';
@@ -152,6 +159,7 @@ export default function App() {
     refresh().catch((e) => setInitError(errorMessage(e)));
     initializeUserState(api, readState)
       .then((value) => {
+        registerCatalogs(value.locales);
         setLocale(value.language);
         const records = value.records as JobRecord[],
           dir = value.dir as SaveDirectory | undefined,
@@ -1333,7 +1341,8 @@ export default function App() {
               config={config}
               presets={presets}
               status={status}
-              onRefresh={refresh}
+              onConfigSaved={setConfig}
+              onPresetsChange={setPresets}
               onLlmSaved={(configured) =>
                 setStatus((current) =>
                   current?.llm ? { ...current, llm: { ...current.llm, configured } } : current,

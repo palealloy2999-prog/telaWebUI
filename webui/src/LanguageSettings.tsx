@@ -1,21 +1,21 @@
-import { SectionTitle, FieldHeading } from './SettingsHeading';
+import { SectionTitle } from './SettingsHeading';
 import { useState } from 'react';
 import { api } from './api';
-import { locale, setLocale, tr } from './i18n.mjs';
+import { languages, locale, setLocale } from './i18n.mjs';
+
+const title = 'Language settings';
 
 export function LanguageSettings({ notify }: { notify: (message: string) => void }) {
   const current = locale();
-  const [choice, setChoice] = useState<typeof current | null>(null);
   const [saving, setSaving] = useState(false);
-  async function apply() {
-    if (!choice || saving || choice === current) return;
+  async function apply(language: typeof current) {
+    if (saving || language === current) return;
     setSaving(true);
+    setLocale(language);
     try {
-      await api.savePreferences({ language: choice });
-      setLocale(choice);
-      setChoice(null);
-      notify(tr('languageSaved'));
+      await api.savePreferences({ language });
     } catch (error) {
+      setLocale(current);
       notify(error instanceof Error ? error.message : String(error));
     } finally {
       setSaving(false);
@@ -23,32 +23,19 @@ export function LanguageSettings({ notify }: { notify: (message: string) => void
   }
   return (
     <section className="panel">
-      <SectionTitle title={tr('language')} />
-      <FieldHeading id="language-heading" topic="language">
-        {tr('displayLanguage')}
-      </FieldHeading>
-      <div className="input-row">
-        <select
-          aria-labelledby="language-heading"
-          disabled={saving}
-          value={choice ?? current}
-          onChange={(e) => setChoice(e.target.value === 'en' ? 'en' : 'ja')}
-        >
-          <option lang="ja" value="ja">
-            日本語
+      <SectionTitle title={title} />
+      <select
+        aria-label={title}
+        disabled={saving}
+        value={current}
+        onChange={(e) => void apply(e.target.value)}
+      >
+        {languages().map(({ locale: code, name }) => (
+          <option key={code} lang={code} value={code}>
+            {name}
           </option>
-          <option lang="en" value="en">
-            English
-          </option>
-        </select>
-        <button
-          className="primary"
-          disabled={saving || !choice || choice === current}
-          onClick={() => void apply()}
-        >
-          {tr('apply')}
-        </button>
-      </div>
+        ))}
+      </select>
     </section>
   );
 }

@@ -8,6 +8,7 @@ import { LanguageSettings } from './LanguageSettings';
 import type { promptContext } from './request.mjs';
 import './settings.css';
 import { matchingPreset, newPreset, newPresetDraft, presetDisplayName } from './presets.mjs';
+import { settingsChanges } from './settings-changes.mjs';
 import { api, request } from './api';
 import { formDefaults, schedule } from './generation.mjs';
 import samplers from './generated/samplers.json';
@@ -25,7 +26,8 @@ export function Settings({
   config,
   presets,
   status,
-  onRefresh,
+  onConfigSaved,
+  onPresetsChange,
   onLlmSaved,
   notify,
   dirtyChange,
@@ -35,7 +37,8 @@ export function Settings({
   config: Config;
   presets: Preset[];
   status?: LauncherStatus;
-  onRefresh: () => Promise<void>;
+  onConfigSaved: (config: Config) => void;
+  onPresetsChange: (presets: Preset[]) => void;
   onLlmSaved: (configured: boolean) => void;
   notify: (s: string) => void;
   dirtyChange: (b: boolean) => void;
@@ -61,15 +64,20 @@ export function Settings({
   const selected = matched?.name === preset.name ? matched : undefined;
   const canCreate = !!presetQuery.trim() && !matched && !working;
   const canSave = !!selected || canCreate;
-  const dirty =
-    json(draft) !== json(config) ||
-    json(base) !== json(preset) ||
-    extra !== json(preset.extraFlags) ||
-    defaults !== json(preset.defaults) ||
-    mapping !== json(draft.folderSources);
+  const { runtimeDirty, presetDirty } = settingsChanges({
+    config,
+    draft,
+    mapping,
+    base,
+    preset,
+    presetQuery,
+    extra,
+    defaults,
+  });
+  const dirty = runtimeDirty || presetDirty || llmDirty;
   useEffect(() => {
-    dirtyChange(dirty || llmDirty);
-  }, [dirty, llmDirty, dirtyChange]);
+    dirtyChange(dirty);
+  }, [dirty, dirtyChange]);
   useEffect(() => {
     let live = true;
     Promise.all(
@@ -102,14 +110,6 @@ export function Settings({
     setExtra(json(p.extraFlags));
     setDefaults(json(p.defaults));
     setPreview('');
-  }
-  async function createPreset() {
-    if (!canCreate) return;
-    const next = newPreset(parsed(), presetQuery) as Preset;
-    await api.savePreset(next);
-    await onRefresh();
-    select(next);
-    notify(duplicating ? tr('duplicated') : tr('created'));
   }
   function changePresetQuery(value: string) {
     setPresetQuery(value);
@@ -155,20 +155,21 @@ export function Settings({
       notify((e as Error).message);
     }
   }
-  async function save() {
-    const next = { ...draft, folderSources: JSON.parse(mapping) };
+  async function saveRuntime() {
+    const saved = await api.saveConfig({ ...draft, folderSources: JSON.parse(mapping) });
+    setDraft(saved);
+    setMapping(json(saved.folderSources));
+    onConfigSaved(saved);
+    setPreview('');
+    notify(tr('runtimeSaved'));
+  }
+  async function savePreset() {
     if (!canSave) throw new Error(tr('presetRequired'));
     const p = selected ? parsed() : (newPreset(parsed(), presetQuery) as Preset);
-    await api.savePreset(p);
-    setDraft(await api.saveConfig(next));
-    setPreset(p);
-    setPresetQuery(presetDisplayName(p));
-    setDuplicating(false);
-    setExtra(json(p.extraFlags));
-    setDefaults(json(p.defaults));
-    setMapping(json(next.folderSources));
-    await onRefresh();
-    return p;
+    const saved = await api.savePreset(p);
+    onPresetsChange(await api.presets());
+    select(saved);
+    notify(selected ? tr('presetSaved') : duplicating ? tr('duplicated') : tr('created'));
   }
   const options = (dir: string, value: string, blank = tr('default')) => (
     <>
@@ -215,7 +216,7 @@ export function Settings({
       <div className="runtime-settings">
         <section className="panel">
           <SectionTitle title={tr('runtime')}>
-            {dirty && <span className="badge">{tr('unsaved')}</span>}
+            {runtimeDirty && <span className="badge">{tr('unsaved')}</span>}
           </SectionTitle>
           <div>
             <FieldHeading id="output-directory-heading" topic="output">
@@ -312,6 +313,15 @@ export function Settings({
             </div>
           </div>
           <p className="hint">{tr('portHint')}</p>
+          <div className="toolbar actions">
+            <button
+              className="primary"
+              disabled={!runtimeDirty || working || status?.busy}
+              onClick={() => void run(saveRuntime)}
+            >
+              {tr('save')}
+            </button>
+          </div>
         </section>
         <LlmSettings
           modelRoot={config.comfyModels}
@@ -324,7 +334,10 @@ export function Settings({
       <div className="preset-settings">
         <section className="panel">
           <SectionTitle title={tr('presets')}>
-            <Help topic="presets" />
+            <span>
+              {presetDirty && <span className="badge">{tr('unsaved')}</span>}
+              <Help topic="presets" />
+            </span>
           </SectionTitle>
           <div className="toolbar">
             <PresetPicker
@@ -341,7 +354,7 @@ export function Settings({
                 setEditRequest((value) => value + 1);
               }}
               onCreate={() => {
-                if (canCreate) void run(createPreset);
+                if (canCreate) void run(savePreset);
               }}
             />
             <button
@@ -362,7 +375,7 @@ export function Settings({
                   await api.deletePreset(preset.name);
                   const next = presets.find((p) => p.name !== preset.name);
                   if (next) select(next);
-                  await onRefresh();
+                  onPresetsChange(await api.presets());
                 })
               }
             >
@@ -652,13 +665,8 @@ export function Settings({
           <div className="toolbar actions">
             <button
               className="primary"
-              disabled={!canSave || working || status?.busy}
-              onClick={() =>
-                run(async () => {
-                  await save();
-                  notify(tr('presetSaved'));
-                })
-              }
+              disabled={!presetDirty || !canSave || working || status?.busy}
+              onClick={() => void run(savePreset)}
             >
               {tr('save')}
             </button>

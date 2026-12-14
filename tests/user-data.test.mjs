@@ -12,13 +12,31 @@ import {
   readUserJson,
 } from '../launcher/user-data.mjs';
 import { initializeUserState } from '../webui/src/user-state.mjs';
-import { tr, locale, setLocale, subscribeLocale, helpText } from '../webui/src/i18n.mjs';
+import {
+  tr,
+  locale,
+  setLocale,
+  subscribeLocale,
+  helpText,
+  languages,
+  registerCatalogs,
+} from '../webui/src/i18n.mjs';
 import { advancedKeys } from '../webui/src/request.mjs';
 import { generationStage } from '../webui/src/generation.mjs';
 import ja from '../webui/src/locales/ja.json' with { type: 'json' };
 import en from '../webui/src/locales/en.json' with { type: 'json' };
 
 test('language catalogs match and live labels, help and progress switch together', (t) => {
+  registerCatalogs([
+    en,
+    ja,
+    { locale: 'fr', name: 'Français', text: { settings: 'Paramètres' }, help: {} },
+  ]);
+  assert.deepEqual(languages(), [
+    { locale: 'ja', name: '日本語' },
+    { locale: 'en', name: 'English' },
+    { locale: 'fr', name: 'Français' },
+  ]);
   for (const group of ['text', 'help']) {
     assert.deepEqual(Object.keys(ja[group]).sort(), Object.keys(en[group]).sort());
     for (const key of Object.keys(ja[group])) {
@@ -31,17 +49,22 @@ test('language catalogs match and live labels, help and progress switch together
   const unsubscribe = subscribeLocale(() => changes.push(locale()));
   t.after(() => {
     unsubscribe();
+    registerCatalogs([]);
     setLocale('ja');
   });
-  assert.equal(tr('apply'), '決定');
+  assert.equal(tr('settings'), '設定');
   setLocale('en');
-  assert.equal(tr('apply'), 'Apply');
+  assert.equal(tr('settings'), 'Settings');
   assert.equal(tr('removeFile', 'sample.mp4'), 'Remove sample.mp4');
   for (const key of advancedKeys) assert.ok(helpText(key), key);
   assert.equal(generationStage(48, 6), 'Sampling Step 3 / 6');
-  setLocale('ja');
+  setLocale('fr');
+  assert.equal(tr('settings'), 'Paramètres');
+  assert.equal(helpText('mode'), ja.help.mode);
+  assert.equal(tr('save'), ja.text.save);
+  setLocale('missing');
   assert.equal(tr('settings'), '設定');
-  assert.deepEqual(changes, ['en', 'ja']);
+  assert.deepEqual(changes, ['en', 'fr', 'ja']);
 });
 import { buildRequest } from '../webui/src/request.mjs';
 import { scheduledParams } from '../webui/src/generation.mjs';
