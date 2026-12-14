@@ -31,6 +31,9 @@ const baseName = (value) =>
     .pop();
 const record = (value) => value && typeof value === 'object' && !Array.isArray(value);
 export function generationMetadata(job) {
+  return normalizeMetadata(job, false);
+}
+function normalizeMetadata(job, reading) {
   if (typeof job?.prompt !== 'string' || !record(job.params))
     throw new Error('METAの生成設定が不正です');
   const params = Object.fromEntries(
@@ -96,7 +99,8 @@ export function generationMetadata(job) {
     };
   }
   const metadata = { format: 'telaWebUI', version: 1, prompt: job.prompt, params, refs, preset };
-  if (job.embedDraft === true && record(job.draft)) {
+  // The top-level prompt already holds the full user input for non-LLM jobs.
+  if (record(job.draft) && (reading || job.draft.useLlm === true)) {
     const { original, output, useLlm } = job.draft;
     if (
       typeof original !== 'string' ||
@@ -105,8 +109,8 @@ export function generationMetadata(job) {
       (useLlm ? output : original) !== job.prompt
     )
       throw new Error('METAのプロンプトが不正です');
-    metadata.embedDraft = true;
-    metadata.draft = { original, output, useLlm, edited: !!output };
+    metadata.embedDraft = true; // Older readers require this marker to restore both tabs.
+    metadata.draft = { original, output, useLlm };
   }
   return metadata;
 }
@@ -171,5 +175,5 @@ export async function readMetadata(blob) {
   );
   if (value.format !== 'telaWebUI' || value.version !== 1)
     throw new Error('未対応のMETAバージョンです');
-  return generationMetadata(value);
+  return normalizeMetadata(value, true);
 }

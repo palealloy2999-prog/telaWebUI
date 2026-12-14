@@ -8,6 +8,8 @@ test('legacy META flags are discarded without losing seed zero, prompts or model
   assert(!JSON.stringify(data).includes('extraFlags'));
   const legacy = {
     ...data,
+    embedDraft: true,
+    draft: { original: data.prompt, output: 'previous output', useLlm: false },
     params: { ...data.params, seed: 0, promptNeg: 'negative' },
     preset: { ...data.preset, extraFlags: ['--allow-local-paths', '--work-dir=C:/private'] },
   };
@@ -20,6 +22,7 @@ test('legacy META flags are discarded without losing seed zero, prompts or model
   assert.equal(restored.params.seed, 0);
   assert.equal(restored.params.promptNeg, 'negative');
   assert.equal(restored.prompt, metadataJob.prompt);
+  assert.deepEqual(restored.draft, legacy.draft);
   assert(!JSON.stringify(restored).includes('extraFlags'));
 });
 test('META accepts all modes independently of checkpoint naming', async () => {

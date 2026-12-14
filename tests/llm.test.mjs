@@ -117,18 +117,30 @@ test('PLaMo preserves H3 syntax, quoted literals and language-specific dialogue'
   );
 });
 
-test('MP4 never includes private draft by default and restores both tabs on opt-in', async () => {
+test('MP4 META includes both tabs only for jobs generated from LLM output', async () => {
   const job = {
     ...metadataJob,
     draft: { original: 'private', output: metadataJob.prompt, useLlm: true, source: 'old input' },
   };
   const read = async (j) => readMetadata(await embedMetadata(mp4(), j));
-  assert(!JSON.stringify(await read(job)).includes('private'));
-  const saved = await read({ ...job, embedDraft: true });
+  const saved = await read(job);
+  assert.equal(saved.embedDraft, true);
   assert.equal(saved.draft.original, 'private');
   assert.equal(saved.draft.output, job.prompt);
   assert.equal(saved.draft.useLlm, true);
   assert(!JSON.stringify(saved).includes('old input'));
+  const video = await embedMetadata(mp4(), {
+    ...job,
+    prompt: job.draft.original,
+    embedDraft: true,
+    draft: { ...job.draft, output: 'unrelated output', useLlm: false },
+  });
+  assert(!(await video.text()).includes('unrelated output'));
+  const original = await readMetadata(video);
+  assert.equal(original.prompt, job.draft.original);
+  assert.equal(original.draft, undefined);
+  assert.equal(original.embedDraft, undefined);
+  assert.equal((await read(metadataJob)).draft, undefined);
 });
 
 test('local llama lifecycle, device selection, language prompts, interruption and idle release', async (t) => {

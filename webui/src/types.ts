@@ -50,7 +50,6 @@ export interface PromptDraft {
   output: string;
   useLlm: boolean;
   source?: string;
-  edited?: boolean;
 }
 export interface SavedGeneration {
   draft?: PromptDraft;
@@ -184,7 +183,6 @@ export interface JobRecord {
   elapsedS: number;
   createdAt: number;
   completedAt?: number;
-  embedDraft?: boolean;
   draft?: PromptDraft;
   prompt: string;
   params: GenerateParams;

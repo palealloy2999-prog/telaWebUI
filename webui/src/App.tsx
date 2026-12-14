@@ -96,16 +96,13 @@ export default function App() {
     if (status?.llm?.configured === false && storedDraft.useLlm)
       setDraft((current) => ({ ...current, useLlm: false }));
   }, [status?.llm?.configured, storedDraft.useLlm]);
-  const [embedDraft, setEmbedDraft] = useState(false);
   const [executing, setExecuting] = useState(false);
   const [stoppingLlm, setStoppingLlm] = useState(false);
   const llmBusy = executing || stoppingLlm || !!status?.llm?.busy;
   const prompt = draft.useLlm ? draft.output : draft.original;
   const stale = draft.source !== undefined && draft.original !== draft.source;
   function setPrompt(value: string) {
-    setDraft(
-      draft.useLlm ? { ...draft, output: value, edited: true } : { ...draft, original: value },
-    );
+    setDraft(draft.useLlm ? { ...draft, output: value } : { ...draft, original: value });
   }
   const refs = useRefs((s) => s.items),
     jobs = useJobs((s) => s.items),
@@ -247,7 +244,6 @@ export default function App() {
   }, [inputLoaded, presets, config, generationPreset]);
   const monitors = useRef(new Map<string, () => void>());
   const saveContext = useRef({
-    embedDraft,
     directory,
     autoSave,
     embedMetadata,
@@ -255,7 +251,6 @@ export default function App() {
   });
   const browserSaving = useRef(new Set<string>());
   saveContext.current = {
-    embedDraft,
     directory,
     autoSave,
     embedMetadata,
@@ -263,7 +258,6 @@ export default function App() {
   };
   const save = useCallback(
     async (job: JobRecord, interactive = true) => {
-      if (!job.browserSavePending) job = { ...job, embedDraft: saveContext.current.embedDraft };
       if (!job.telaJobId) return;
       setSaving(job.localId);
       try {
@@ -509,21 +503,7 @@ export default function App() {
           />
           META情報を埋め込む
         </label>
-        <span className="hint">
-          {embedMetadata
-            ? 'プロンプト（ネガティブ含む）・モデル名・参照ファイル名を含みます'
-            : '共有用 · 動画のみ（METAなし）'}
-        </span>
-        {embedMetadata && (
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={embedDraft}
-              onChange={(e) => setEmbedDraft(e.target.checked)}
-            />
-            両タブの文章を含める
-          </label>
-        )}
+        {!embedMetadata && <span className="hint">共有用 · 動画のみ（METAなし）</span>}
       </>
     );
   }
@@ -580,7 +560,6 @@ export default function App() {
         elapsedS: 0,
         createdAt: Date.now(),
         prompt: inputPrompt,
-        embedDraft,
         draft: inputDraft,
         params: structuredClone(inputParams),
         requestParameters: requestPreview(payload),
@@ -642,8 +621,6 @@ export default function App() {
   );
   async function executeLlm() {
     if (!llmConfigured || llmBusy || videoBusy || !draft.original.trim()) return;
-    if (draft.edited && draft.output && !confirm('編集したLLM出力を実行結果に置き換えますか？'))
-      return;
     setExecuting(true);
     try {
       const { output } = await request<{ output: string }>('/launcher/llm/run', 'POST', {
