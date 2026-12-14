@@ -1,3 +1,4 @@
+import { tr } from './i18n.mjs';
 import type { JobRecord } from './types';
 import { artifactStem } from '../../shared/artifacts.mjs';
 import { embedMetadata } from '../../shared/mp4-metadata.mjs';
@@ -28,7 +29,7 @@ export async function writeState(key: string, value: unknown) {
     };
     const fail = () => {
       database.close();
-      reject(tx.error || new Error('ブラウザ内への保存に失敗しました'));
+      reject(tx.error || new Error(tr('browserSave')));
     };
     tx.onerror = fail;
     tx.onabort = fail;
@@ -53,7 +54,7 @@ export async function chooseDirectory(): Promise<SaveDirectory> {
   const picker = (
     window as unknown as { showDirectoryPicker?: (o: object) => Promise<SaveDirectory> }
   ).showDirectoryPicker;
-  if (!picker) throw new Error('ChromeのFile System Access APIが必要です');
+  if (!picker) throw new Error(tr('chrome'));
   const directory = await picker.call(window, { mode: 'readwrite' });
   await writeState('directory', directory);
   return directory;
@@ -70,9 +71,9 @@ export async function saveJob(
     permission !== 'granted' &&
     (!interactive || (await directory.requestPermission({ mode: 'readwrite' })) !== 'granted')
   )
-    throw new Error('保存先の書き込み許可が必要です。「保存」から再許可してください');
+    throw new Error(tr('writePermission'));
   const response = await fetch(url);
-  if (!response.ok) throw new Error('成果物がサーバにありません（再起動・期限切れの可能性）');
+  if (!response.ok) throw new Error(tr('expired'));
   const original = await response.blob();
   const blob = embed ? await embedMetadata(original, job) : original;
   const stem = artifactStem(job);

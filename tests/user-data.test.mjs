@@ -12,6 +12,37 @@ import {
   readUserJson,
 } from '../launcher/user-data.mjs';
 import { initializeUserState } from '../webui/src/user-state.mjs';
+import { tr, locale, setLocale, subscribeLocale, helpText } from '../webui/src/i18n.mjs';
+import { advancedKeys } from '../webui/src/request.mjs';
+import { generationStage } from '../webui/src/generation.mjs';
+import ja from '../webui/src/locales/ja.json' with { type: 'json' };
+import en from '../webui/src/locales/en.json' with { type: 'json' };
+
+test('language catalogs match and live labels, help and progress switch together', (t) => {
+  for (const group of ['text', 'help']) {
+    assert.deepEqual(Object.keys(ja[group]).sort(), Object.keys(en[group]).sort());
+    for (const key of Object.keys(ja[group])) {
+      const slots = (text) => (text.match(/\{\d+\}/g) || []).sort();
+      assert.deepEqual(slots(ja[group][key]), slots(en[group][key]), key);
+      assert.ok(ja[group][key].trim() && en[group][key].trim());
+    }
+  }
+  const changes = [];
+  const unsubscribe = subscribeLocale(() => changes.push(locale()));
+  t.after(() => {
+    unsubscribe();
+    setLocale('ja');
+  });
+  assert.equal(tr('apply'), '決定');
+  setLocale('en');
+  assert.equal(tr('apply'), 'Apply');
+  assert.equal(tr('removeFile', 'sample.mp4'), 'Remove sample.mp4');
+  for (const key of advancedKeys) assert.ok(helpText(key), key);
+  assert.equal(generationStage(48, 6), 'Sampling Step 3 / 6');
+  setLocale('ja');
+  assert.equal(tr('settings'), '設定');
+  assert.deepEqual(changes, ['en', 'ja']);
+});
 import { buildRequest } from '../webui/src/request.mjs';
 import { scheduledParams } from '../webui/src/generation.mjs';
 import { commandFor, prepareModelView, validateConfig } from '../launcher/core.mjs';
@@ -21,7 +52,7 @@ async function temporary(t) {
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   return root;
 }
-test('fresh defaults resolve local Models folders independently of the current working directory', async (t) => {
+test('a new installation uses a portable model root for both reads and writes', async (t) => {
   const root = await temporary(t);
   await fs.mkdir(path.join(root, 'defaults'), { recursive: true });
   await fs.copyFile(
@@ -35,9 +66,27 @@ test('fresh defaults resolve local Models folders independently of the current w
   );
   const { configFile, presetsDir } = await initializeUserData(root);
   const config = validateConfig(JSON.parse(await fs.readFile(configFile, 'utf8')), root);
-  assert.equal(config.comfyModels, path.join(root, 'Models'));
+  assert.equal(config.comfyModels, path.join(root, 'user', 'tela-data', 'models'));
+  assert.equal(
+    JSON.parse(await fs.readFile(configFile, 'utf8')).comfyModels,
+    'user/tela-data/models',
+  );
+  assert.equal(
+    validateConfig({ ...config, comfyModels: '' }, root).comfyModels,
+    config.comfyModels,
+  );
+  assert.equal('telaModels' in config, false);
+  await assert.rejects(fs.access(path.join(root, 'Models')));
   assert.deepEqual(config.folderSources, {});
-  for (const folder of ['diffusion_models', 'text_encoders', 'vae', 'loras', 'plato_keys'])
+  for (const folder of [
+    'diffusion_models',
+    'text_encoders',
+    'vae',
+    'loras',
+    'plato_keys',
+    'llm',
+    'refmods',
+  ])
     assert.ok((await fs.stat(path.join(config.comfyModels, folder))).isDirectory());
   assert.equal(
     validateConfig({ ...config, comfyModels: 'Models' }, root).comfyModels,
@@ -92,6 +141,7 @@ test('fresh defaults resolve local Models folders independently of the current w
     );
   }
   const command = await commandFor(config, root, preset);
+  assert.equal(command.env.TELA_MODELS, config.comfyModels);
   assert.equal(command.argv[command.argv.indexOf('--checkpoint') + 1], checkpoint);
   await fs.writeFile(
     path.join(presetsDir, preset.name + '.json'),
@@ -114,7 +164,7 @@ test('migration preserves model roots and private presets while moving logs/cach
   await fs.mkdir(path.join(root, 'presets'));
   await fs.mkdir(path.join(root, 'runtime', 'cache'), { recursive: true });
   await fs.mkdir(path.join(root, 'runtime', 'tela-data', 'models'), { recursive: true });
-  const modelRoot = path.join(root, 'external-models');
+  const modelRoot = await temporary(t);
   await fs.writeFile(
     path.join(root, 'launcher.config.json'),
     JSON.stringify({
@@ -129,7 +179,7 @@ test('migration preserves model roots and private presets while moving logs/cach
   const paths = await initializeUserData(root);
   const config = JSON.parse(await fs.readFile(paths.configFile, 'utf8'));
   assert.equal(config.comfyModels, modelRoot);
-  assert.equal(config.telaModels, 'user/tela-data/models');
+  assert.equal('telaModels' in config, false);
   assert.equal(
     await fs.readFile(path.join(paths.userDir, 'cache', 'prompt.txt'), 'utf8'),
     'private prompt',
@@ -197,6 +247,7 @@ test('browser migration imports only missing state and preserves explicit empty 
     loadGeneration: async (value) => value,
   };
   const imported = await initializeUserState(service, async (key) => legacy[key]);
+  assert.equal(imported.language, 'ja');
   assert.equal(imported.auto, false);
   assert.equal(imported.embed, false);
   assert.equal(imported.saved.prompt, 'old prompt');
@@ -215,10 +266,11 @@ test('browser migration imports only missing state and preserves explicit empty 
   assert.equal(selected.embed, false);
   service.userState = async () => ({
     history: [],
-    preferences: { autoSave: true, embedMetadata: true },
+    preferences: { autoSave: true, embedMetadata: true, language: 'en' },
     generation: {},
   });
   assert.equal((await initializeUserState(service, async () => undefined)).embed, true);
+  assert.equal((await initializeUserState(service, async () => undefined)).language, 'en');
   assert.equal(selected.saved.prompt, 'disk prompt');
   assert.equal(calls.length, 0);
 });

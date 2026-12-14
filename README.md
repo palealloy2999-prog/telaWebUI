@@ -67,16 +67,17 @@ cd ..
 
 ### 4. モデルと起動設定
 
-モデルはWebUI直下の次のフォルダへ配置してください。
+新規環境では、モデルを次のフォルダに配置します。初回起動時に既定のフォルダが作成されます。
 
 ```text
 telaWebUI/
-  Models/
+  user/tela-data/models/
     diffusion_models/  # チェックポイント
     text_encoders/     # テキストエンコーダー
     vae/               # 動画・音声VAE
     loras/             # LoRA
     plato_keys/        # Plato Key（任意）
+    refmods/           # RefMod（任意）
     llm/               # プロンプト用GGUF（任意）
 ```
 
@@ -86,26 +87,26 @@ telaWebUI/
 
 | 種類 | ダウンロード（Hugging Face） | 配置先 |
 |---|---|---|
-| T2VA・I2VA・FL2VA | [minimax_h3_fl2va_pruned_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors) | `Models/diffusion_models/` |
-| Ref2VA · Pika / AnyFlow 共通 | [Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors](https://huggingface.co/WarmBloodAban/Minimax-h3_Singularity/blob/main/Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors) | `Models/diffusion_models/` |
-| Pika H3 Flex LoRA | [pika_h3_flex_ref2va_v1_bf16.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/loras/pika_h3_flex_ref2va_v1_bf16.safetensors) | `Models/loras/` |
-| AnyFlow 2.0 LoRA | [anyflow2_h3_ref2va_33b_4step_bf16.safetensors](https://huggingface.co/sfumato-ai/AnyFlow2-H3-safetensors/blob/main/anyflow2_h3_ref2va_33b_4step_bf16.safetensors) | `Models/loras/` |
-| Ref2VA · Base | [minimax_h3_ref2va_pruned_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors) | `Models/diffusion_models/` |
-| テキストエンコーダー | [qwen3vl_32b_minimax_h3_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors) | `Models/text_encoders/` |
-| 映像VAE | [minimax_h3_video_vae_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_video_vae_int8_convrot.safetensors) | `Models/vae/` |
-| 音声VAE | [minimax_h3_audio_vae_fp32.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_audio_vae_fp32.safetensors) | `Models/vae/` |
-| 映像エンコード用（任意） | [minimax_h3_video_vae_fp16.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_video_vae_fp16.safetensors) | `Models/vae/` |
-| LoRA（任意） | [FL2V・Ref2V用LoRA一覧](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/loras) | `Models/loras/` |
+| T2VA・I2VA・FL2VA | [minimax_h3_fl2va_pruned_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors) | `user/tela-data/models/diffusion_models/` |
+| Ref2VA · Pika / AnyFlow 共通 | [Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors](https://huggingface.co/WarmBloodAban/Minimax-h3_Singularity/blob/main/Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors) | `user/tela-data/models/diffusion_models/` |
+| Pika H3 Flex LoRA | [pika_h3_flex_ref2va_v1_bf16.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/loras/pika_h3_flex_ref2va_v1_bf16.safetensors) | `user/tela-data/models/loras/` |
+| AnyFlow 2.0 LoRA | [anyflow2_h3_ref2va_33b_4step_bf16.safetensors](https://huggingface.co/sfumato-ai/AnyFlow2-H3-safetensors/blob/main/anyflow2_h3_ref2va_33b_4step_bf16.safetensors) | `user/tela-data/models/loras/` |
+| Ref2VA · Base | [minimax_h3_ref2va_pruned_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors) | `user/tela-data/models/diffusion_models/` |
+| テキストエンコーダー | [qwen3vl_32b_minimax_h3_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors) | `user/tela-data/models/text_encoders/` |
+| 映像VAE | [minimax_h3_video_vae_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_video_vae_int8_convrot.safetensors) | `user/tela-data/models/vae/` |
+| 音声VAE | [minimax_h3_audio_vae_fp32.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_audio_vae_fp32.safetensors) | `user/tela-data/models/vae/` |
+| 映像エンコード用（任意） | [minimax_h3_video_vae_fp16.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_video_vae_fp16.safetensors) | `user/tela-data/models/vae/` |
+| LoRA（任意） | [FL2V・Ref2V用LoRA一覧](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/loras) | `user/tela-data/models/loras/` |
 
 映像エンコード用のFP16版がない場合はINT8版に含まれるエンコーダーを使用します。
 
-Qwen3-VLの小型エンコーダー（2B・4B・8B）を使用する場合は、対応するPlato Keyの `.safetensors` を `Models/plato_keys/` に配置し、設定画面の `plato-key` で選択します。Qwen3-VL-32Bを使用する場合は通常不要です。
+Qwen3-VLの小型エンコーダー（2B・4B・8B）を使用する場合は、対応するPlato Keyの `.safetensors` を `user/tela-data/models/plato_keys/` に配置し、設定画面の `plato-key` で選択します。Qwen3-VL-32Bを使用する場合は通常不要です。
 
 #### 起動設定
 
 1. `start-ui.cmd` をダブルクリックします。
 2. ブラウザで **http://127.0.0.1:5174** を開き、「設定」を選択します。
-3. 「既存モデルルート」は初期状態でWebUI直下の `Models/` を参照します。別の場所にあるモデルを使用する場合は変更してください。成果物の保存先もここで指定できます。
+3. 「モデル」は初期状態で `user/tela-data/models/` を参照します。「動画出力フォルダ」「モデル」「tela実行ファイル」の相対パスはWebUIフォルダが基準です。動画をWebUI配下に保存する場合は `output` などの相対パス、外部に保存する場合は絶対パスを指定します。
 4. プリセットでチェックポイント、テキストエンコーダー、映像VAE、音声VAE、必要なLoRAを選択します。映像VAEはエンコード・デコード共通で使用し、VAEを未指定にするとtela既定値を使います。付属プリセットは例なので、所有モデルに合わせて変更してください。
 5. 設定を保存し、生成画面でプリセットを選択します。Runを押すとtelaが自動で起動します。
 
@@ -125,7 +126,11 @@ PikaのknotsはプリセットのForm Defaultsにあります。AnyFlowとBase�
 
 既存の `user/presets/` は更新時に上書きしません。追加する場合はWebUIを終了し、`defaults/presets/` から必要なJSONをコピーします。同名のファイルを残すには、コピーする側のファイル名とJSON内の `name` を同じ未使用の識別子に変更してください（例は `ref2va-pika.json` と `"name": "ref2va-pika"`）。Pikaの配布ファイル名は `ref2va-int8.json` です。
 
-既定ではtela標準のフォルダ名をそのまま使用します。別の配置を使用する場合は「設定 → モデルフォルダの対応」に、モデルルートからの相対フォルダを指定してください。
+「モデル」はtelaの読み込み先と書き込み先を兼ねます。WebUIフォルダを基準にした相対パス、または外部フォルダの絶対パスを指定できます。空欄で保存すると既定値に戻ります。外部フォルダを使う場合は、telaがRefModなどを書き込める場所を選んでください。
+
+旧版からの更新では、既存のモデルルートを引き継ぎます。旧「telaデータフォルダ」にだけあるモデルは自動移動されません。必要なファイルは選択したモデルルートにまとめてください。
+
+既定ではtela標準のフォルダ名をそのまま使用します。別の配置を使用する場合は「設定 → 実行環境 → モデルフォルダの対応」に、モデルルートからの相対フォルダを指定してください。
 
 `user/model-view/` には既存モデルへのディレクトリ参照リンクを作成します。同名モデルが複数見つかった場合は起動前に選択を拒否します。
 
@@ -136,17 +141,17 @@ PikaのknotsはプリセットのForm Defaultsにあります。AnyFlowとBase�
 - CPU版は `llama-b13171-bin-win-cpu-x64.zip` を `runtime/llama/cpu/` に展開します。
 - CUDA版は `llama-b13171-bin-win-cuda-13.5-x64.zip` と `cudart-llama-bin-win-cuda-13.5-x64.zip` を両方とも `runtime/llama/cuda/` に展開します。GPUとドライバーに対応するCUDA版を使用してください。
 
-例として [PLaMo 3 Translate 0.8B GGUF](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF) の `plamo-3-translate-0.8b-Q4_K_M.gguf` を `Models/llm/` に配置します。既存のGGUFは「設定 → LLM設定 → Model Root」にフォルダを1行ずつ指定すれば、そのまま使えます。Modelでファイルを選択し、以下の設定を保存します。
+例として [PLaMo 3 Translate 0.8B GGUF](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF) の `plamo-3-translate-0.8b-Q4_K_M.gguf` を `user/tela-data/models/llm/` に配置します。LLM設定を保存するまではモデルルートの `llm/` が検索先です。既存のGGUFは「設定 → LLM設定 → モデルルート」にフォルダを1行ずつ指定すれば、そのまま使えます。「モデル」でファイルを選択し、以下の設定を保存します。
 
 | 項目 | 設定 |
 |---|---|
-| Processing Mode | PLaMo専用の翻訳は **PLaMo Translate**、Qwenなどのチャットモデルは **Chat Completion** |
-| Device | CPU または CUDA。実行中にデバイスは自動変更されません。 |
-| Timeout (s) | 推論後にモデルを保持する秒数。既定は300秒、0は即時解放です。 |
-| Context Size (tokens) | Chat Completionの入力と出力を合わせた上限です。既定は32,768です。モデルの対応長と空きメモリに合わせて16,384～131,072から選択できます。変更は次回のLLM実行時に反映されます。 |
-| System Prompt | Chat Completion用の指示文です。Autoは生成画面のModeに連動し、Customは全Modeで同じ入力欄を使います。 |
+| 処理モード | PLaMo専用の翻訳は **PLaMo Translate**、Qwenなどのチャットモデルは **Chat Completion** |
+| 実行デバイス | CPU または CUDA。実行中にデバイスは自動変更されません。 |
+| モデル保持時間（秒） | 推論後にモデルを保持する秒数。既定は300秒、0は即時解放です。 |
+| コンテキスト長（トークン） | Chat Completionの入力と出力を合わせた上限です。既定は32,768です。モデルの対応長と空きメモリに合わせて16,384～131,072から選択できます。変更は次回のLLM実行時に反映されます。 |
+| システムプロンプト | Chat Completion用の指示文です。Autoは生成画面のModeに連動し、Customは全Modeで同じ入力欄を使います。 |
 
-**Auto** は [MiniMax H3 公式ガイド](https://github.com/MiniMax-AI/MiniMax-H3/tree/main/skills/h3-prompt-writing) を使ってMode別のSystem Promptを作成します。ガイド本文は同梱していません。導入スキルで準備済みの場合は以下の操作は不要です。
+**Auto** は [MiniMax H3 公式ガイド](https://github.com/MiniMax-AI/MiniMax-H3/tree/main/skills/h3-prompt-writing) を使ってMode別のシステムプロンプトを作成します。ガイド本文は同梱していません。導入スキルで準備済みの場合は以下の操作は不要です。
 
 手動で導入する場合は、[MiniMax H3 Community License Agreement](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE) の対象地域と利用条件を確認し、同意する場合のみWebUI直下で実行してください。
 
@@ -156,7 +161,7 @@ PikaのknotsはプリセットのForm Defaultsにあります。AnyFlowとBase�
 
 公式GitHubから取得したデータを検証し、`LLM/system_prompt/` に `T2VA.txt`、`I2VA.txt`、`FL2VA.txt`、`Ref2VA.txt` の不足分を作成します。既存ファイルは上書きしません。編集内容は次のLLM実行時に反映されます。旧版から更新する際は、編集したファイルを事前に退避してください。
 
-**Custom** とPLaMo Translateにはこの手順は不要です。Customの入力内容はAutoに切り替えても保持されます。PLaMo TranslateではSystem Promptを使用しません。
+**Custom** とPLaMo Translateにはこの手順は不要です。Customの入力内容はAutoに切り替えても保持されます。PLaMo Translateではシステムプロンプトを使用しません。
 
 各ファイルには公式ガイドの共通記述規則と該当Modeの詳細規則・完成例が含まれます。Ref2VAには専用ガイド全文も収録しています。
 
@@ -173,6 +178,12 @@ PikaのknotsはプリセットのForm Defaultsにあります。AnyFlowとBase�
 WebUIは既定で `127.0.0.1:5174`、telaは `127.0.0.1:8765` に限定して待ち受けます。別途起動されたtelaを検出した場合は、WebUIからそのプロセスを停止・再起動しません。
 
 ## 使い方と保存
+
+### 表示言語と項目ヘルプ
+
+「設定」画面のプリセット下にある「言語設定」で日本語またはEnglishを選び、「決定」（Apply）を押します。初期値は日本語です。切り替え時に再起動は不要です。プロンプトやプリセット名はそのまま保持されます。
+
+生成画面では項目の見出し、設定画面では項目の右の「？」にカーソルを合わせるか、Tabキーでフォーカスすると説明が表示されます。文言と説明は [ja.json](webui/src/locales/ja.json) と [en.json](webui/src/locales/en.json) にあります。ファイルを編集した場合はWebUIを再ビルドしてください。
 
 ### 生成方式の選択
 
@@ -199,7 +210,7 @@ Ref2VAでは、ffprobeで音声トラックを確認した有効な動画から�
 
 **Runは選択中のタブの文章を送信します。** 生成時に両方の文章と選択タブをローカルに保存します。共有用の動画だけを保存するときは「META情報を埋め込む」をオフにします。初期値はオフで、以前に保存した選択は維持します。オンの場合、「ユーザー入力」で生成したMP4には原文のみ、「LLM」で生成したMP4には原文とLLM出力の両方を保存します。どちらにもネガティブプロンプト、モデル名、参照ファイル名、生成設定が含まれます。起動用のExtra Flagsは書き出さず、旧METAからの読み込み時にも除外します。
 
-PLaMo Translateでは地の文を英訳し、各節の見出し、ショット番号、参照トークン、`||`、半角の二重引用符で囲んだ文を維持します。セリフは `<d>[japanese]また明日。</d>` なら日本語、`<d>[english]また明日。</d>` なら英語にします。Chat CompletionではSystem Promptで指定します。
+PLaMo Translateでは地の文を英訳し、各節の見出し、ショット番号、参照トークン、`||`、半角の二重引用符で囲んだ文を維持します。セリフは `<d>[japanese]また明日。</d>` なら日本語、`<d>[english]また明日。</d>` なら英語にします。Chat Completionではシステムプロンプトで指定します。
 
 動画の起動・生成・キュー待ち中はLLMを実行できません。LLM実行中は動画を送信できません。動画生成前にllama-serverを停止し、CUDAでLLMを使うときは起動中のtelaにVRAM解放を要求します。画面下部の「llama停止」でも読み込みや推論を中止してモデルを解放できます。
 
@@ -224,16 +235,16 @@ PLaMo Translateでは地の文を英訳し、各節の見出し、ショット�
 | `user/references/`                            | 入力復元用の参照メディア本体                   |
 | `user/history.json`                           | ジョブ履歴                                     |
 | `user/saved-videos.json`                      | 保存済み動画とジョブIDの対応                   |
-| `user/preferences.json`                       | 自動保存設定                                   |
+| `user/preferences.json`                       | 表示言語、自動保存、METAの埋め込み             |
 | `user/model-view/`                            | 既存モデルへの参照リンク                       |
-| `user/cache/`、`user/tmp/`、`user/tela-data/` | キャッシュ・一時ファイル・補助データ           |
+| `user/cache/`、`user/tmp/` | キャッシュ・一時ファイル           |
 | `user/doctor.json`                            | 診断結果                                       |
 
 生成ボタン押下時の入力を保存し、リロード時に復元します。生成後に編集した未送信の内容は次の生成まで保存されません。
 
 本WebUIで生成したMETA付きMP4を「生成設定」のエリアへドロップすると、プロンプト・生成設定・モデルやLoRAの設定を復元し、次の生成に使用します。参照メディアへのドロップ・貼り付け・ファイル選択では、METAがあっても設定を復元せず参照素材として追加します。参照素材の本体はMP4へ格納しないため、不足分は元の素材を追加してください。METAはこのWebUI専用のMP4拡張情報です。
 
-成果物の保存先をフルパスで指定すると、ランチャーが直接保存します。同名ファイルは連番にし、自動保存は初期状態でONです。保存先が空欄の場合はブラウザによるフォルダ選択を使います。tela上の動画は一時データなので、再起動や期限切れ前に必要な動画を保存してください。
+動画出力フォルダを指定すると、ランチャーが直接保存します。同名ファイルは連番にし、自動保存は初期状態でONです。保存先が空欄の場合はブラウザによるフォルダ選択を使います。tela上の動画は一時データなので、再起動や期限切れ前に必要な動画を保存してください。
 
 履歴の設定は保持し、保存先に動画が残っている場合だけリロード後のサムネイルと再生を復元します。未保存動画のバックアップは作りません。ブラウザの保存先を使用する場合、自動保存にはWebUIを開いている必要があります。
 
@@ -258,8 +269,8 @@ telaWebUI/
   docs/licenses/      # NOTICE・外部コンポーネントの案内
   dist/               # ビルドしたWebUI（Git対象外）
   runtime/            # Node.js・tela・FFmpeg（Git対象外）
-  Models/             # モデル本体（Git対象外）
   user/               # 個人設定・履歴・キャッシュ（Git対象外）
+    tela-data/models/ # 既定のモデルルート（読み書き共通）
 ```
 
 コードの確認は `scripts/check.cmd`、環境診断は `scripts/doctor.cmd` を使用します。

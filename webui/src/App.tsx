@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Help } from './Help';
+import { tr, setLocale, locale, subscribeLocale, advancedTopic } from './i18n.mjs';
+import { useSyncExternalStore, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, request, toDataUri } from './api';
 import { References } from './References';
 import { readSettingsMetadata } from './metadata-drop';
@@ -57,14 +59,15 @@ import type {
 const active = (j: JobRecord) => ['submitting', 'queued', 'in_progress'].includes(j.status);
 const originalDraft = (original: string): PromptDraft => ({ original, output: '', useLlm: false });
 const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const statusNames = {
-  submitting: '送信中',
-  queued: '待機中',
-  in_progress: '生成中',
-  completed: '完了',
-  failed: '失敗 / 中止',
-};
+const statusNames = () => ({
+  submitting: tr('sending'),
+  queued: tr('waiting'),
+  in_progress: tr('generating'),
+  completed: tr('complete'),
+  failed: tr('failed'),
+});
 export default function App() {
+  useSyncExternalStore(subscribeLocale, locale);
   const [tab, setTab] = useState('generate'),
     [dirty, setDirty] = useState(false),
     [notice, setNotice] = useState('');
@@ -89,7 +92,7 @@ export default function App() {
   const template = sceneTemplate(params);
   const [storedDraft, setDraft] = useState(() => originalDraft(template));
   const llmConfigured = !!status?.llm?.configured;
-  const llmHint = llmConfigured ? undefined : '設定 → LLM設定でモデルを選択して保存してください';
+  const llmHint = llmConfigured ? undefined : tr('llmSetup');
   const draft =
     !llmConfigured && storedDraft.useLlm ? { ...storedDraft, useLlm: false } : storedDraft;
   useEffect(() => {
@@ -149,6 +152,7 @@ export default function App() {
     refresh().catch((e) => setInitError(errorMessage(e)));
     initializeUserState(api, readState)
       .then((value) => {
+        setLocale(value.language);
         const records = value.records as JobRecord[],
           dir = value.dir as SaveDirectory | undefined,
           auto = value.auto as boolean,
@@ -163,8 +167,7 @@ export default function App() {
               ? {
                   ...j,
                   status: 'failed',
-                  error:
-                    'ページ終了時に送信結果を確認できませんでした。重複送信を避けるためサーバログを確認してください。',
+                  error: tr('lost'),
                 }
               : { ...j, temporaryAvailable: false },
           ),
@@ -183,7 +186,7 @@ export default function App() {
             useRefs.getState().set(restoredRefs);
             restoredInput.current = true;
           } catch (e) {
-            notify(`保存した入力の復元に失敗しました: ${errorMessage(e)}`);
+            notify(tr('inputRestore', errorMessage(e)));
           }
         }
         if (saved?.preset) {
@@ -193,7 +196,7 @@ export default function App() {
         setInputLoaded(true);
       })
       .catch((e) => {
-        notify(`履歴読込失敗: ${errorMessage(e)}`);
+        notify(tr('historyLoad', errorMessage(e)));
         useJobs.getState().load([]);
         setInputLoaded(true);
       });
@@ -204,7 +207,7 @@ export default function App() {
     const key = JSON.stringify(legacy);
     if (historyRestored.current === key) return;
     historyRestored.current = key;
-    api.saveHistory(legacy).catch((e) => notify(`履歴保存失敗: ${errorMessage(e)}`));
+    api.saveHistory(legacy).catch((e) => notify(tr('historySave', errorMessage(e))));
   }, [jobs, loaded, notify]);
   useEffect(() => {
     let live = true;
@@ -273,19 +276,16 @@ export default function App() {
             dir = await chooseDirectory();
             setDirectory(dir);
           }
-          if (!dir)
-            throw new Error(
-              '設定画面で保存先のフルパスを指定するか、保存先フォルダを選択してください',
-            );
+          if (!dir) throw new Error(tr('dirRequired'));
           savedPath = await saveJob(job, api.content(job.telaJobId), dir, interactive, embed);
         }
         useJobs.getState().update(job.localId, { savedPath });
         if (job.browserSavePending || (job.managed && !saveContext.current.saveDirectory))
           await api.browserSaved(job.localId, savedPath);
-        notify('保存しました');
+        notify(tr('saved'));
       } catch (e) {
         if (job.browserSavePending) await api.browserSaved(job.localId, undefined, errorMessage(e));
-        notify(`保存失敗: ${errorMessage(e)}`);
+        notify(tr('saveFailed') + ' ' + errorMessage(e));
       } finally {
         setSaving(undefined);
       }
@@ -325,7 +325,7 @@ export default function App() {
           )
             useJobs.getState().update(job.localId, {
               status: 'failed',
-              error: 'WebUIの終了によりジョブが中断されました',
+              error: tr('interrupted'),
             });
         }
       } catch {
@@ -366,7 +366,7 @@ export default function App() {
           void save({ ...old, ...patch }, false);
       };
       const close = api.events(serverId, update, () => {
-        useJobs.getState().update(id, { connectionError: '進捗接続を再試行中' });
+        useJobs.getState().update(id, { connectionError: tr('retry') });
       });
       // A polling fallback also detects expired / removed jobs when EventSource retries a 404.
       const timer = setInterval(() => {
@@ -377,7 +377,7 @@ export default function App() {
             if (/not found|見つかりません/i.test(errorMessage(e)))
               useJobs.getState().update(id, {
                 status: 'failed',
-                error: 'サーバにジョブがありません（再起動・削除・期限切れ）',
+                error: tr('lostJob'),
               });
           });
       }, 5000);
@@ -427,14 +427,14 @@ export default function App() {
   }
   async function restart(preset: Preset) {
     if (sending) {
-      notify('参照を送信中です。送信完了後に再起動してください');
+      notify(tr('waitRefs'));
       return;
     }
     setSwitching(true);
     try {
       setStatus(await api.restart(preset, false));
       setImportedPreset(undefined);
-      notify('telaの準備が完了しました');
+      notify(tr('ready'));
     } finally {
       setSwitching(false);
     }
@@ -458,9 +458,7 @@ export default function App() {
         .map((r) => ({ ...r, enabled: false })),
     ]);
     if (absent.length) {
-      notify(
-        `参照が不足しています: ${absent.map((r) => r.name).join(', ')}。再ドロップして復元を再実行してください。`,
-      );
+      notify(tr('missingFiles', absent.map((r) => r.name).join(', ')));
       return null;
     }
     return matched;
@@ -483,9 +481,7 @@ export default function App() {
         .map((ref) => ({ ...ref, enabled: false })),
     ]);
     setTab('generate');
-    notify(
-      `METAからプロンプト・設定を復元しました。${absent.length ? '不足する参照素材を追加してください。' : ''}`,
-    );
+    notify(tr('metaRestored') + (absent.length ? ' ' + tr('addMissing') : ''));
   }
   function metadataCheckbox() {
     return (
@@ -501,9 +497,9 @@ export default function App() {
                 .catch((error) => notify(errorMessage(error)));
             }}
           />
-          META情報を埋め込む
+          <Help topic="meta">{tr('meta')}</Help>
         </label>
-        {!embedMetadata && <span className="hint">共有用 · 動画のみ（METAなし）</span>}
+        {!embedMetadata && <span className="hint">{tr('share')}</span>}
       </>
     );
   }
@@ -519,17 +515,13 @@ export default function App() {
       inputRefs = restored;
       inputParams = job.params;
       inputPrompt = job.prompt;
-    } else if (
-      missing.length &&
-      !confirm('不足している参照があります。現在の参照構成で新しいジョブを送信しますか？')
-    )
-      return;
+    } else if (missing.length && !confirm(tr('missingConfirm'))) return;
     setSending(true);
     let record: JobRecord | undefined;
     try {
       const selected = modeRefs(inputRefs, inputParams.mode, inputParams.audio, inputParams.frames);
       const preset = job?.preset || generationPreset;
-      if (!preset) throw new Error('サーバプリセットを読み込んでください');
+      if (!preset) throw new Error(tr('loadPreset'));
       const formParams = submissionParams(inputParams, configuredDefaults, !!job);
       inputParams = scheduledParams(formParams, preset);
       buildRequest(inputPrompt, inputParams, [], selected);
@@ -537,13 +529,8 @@ export default function App() {
       const estimated =
         enabled.reduce((sum, r) => sum + Math.ceil(r.file.size / 3) * 4 + 200, 0) +
         inputPrompt.length * 4;
-      if (estimated > 256 * 1024 * 1024)
-        throw new Error('参照が256MBのリクエスト上限を超えます。動画・音声を短くしてください');
-      if (
-        estimated > 220 * 1024 * 1024 &&
-        !confirm('リクエストが上限256MBに近づいています。送信しますか？')
-      )
-        return;
+      if (estimated > 256 * 1024 * 1024) throw new Error(tr('largeRefs'));
+      if (estimated > 220 * 1024 * 1024 && !confirm(tr('largeConfirm'))) return;
       await api.saveGeneration({
         ...captureGeneration(inputPrompt, formParams, inputRefs),
         draft: inputDraft,
@@ -552,7 +539,7 @@ export default function App() {
       const dataRefs = await Promise.all(enabled.map((r) => toDataUri(r.file)));
       const payload = buildRequest(inputPrompt, inputParams, dataRefs, selected);
       if (new Blob([JSON.stringify(payload)]).size > 256 * 1024 * 1024)
-        throw new Error('本文が256MBを超えています');
+        throw new Error(tr('largeBody'));
       record = {
         localId: crypto.randomUUID(),
         status: 'submitting',
@@ -577,7 +564,7 @@ export default function App() {
         })),
         managed: true,
         temporaryAvailable: true,
-        presetName: status?.external ? '外部起動・構成不明' : generationPreset?.name || '',
+        presetName: status?.external ? tr('external') : generationPreset?.name || '',
         preset: structuredClone(job?.preset || generationPreset),
         version: health?.version,
         serverGeneration: status?.generation,
@@ -591,7 +578,7 @@ export default function App() {
       }
       useJobs.getState().update(record.localId, queued);
       setMissing([]);
-      notify('ジョブをキューに追加しました');
+      notify(tr('queued'));
     } catch (e) {
       if (record)
         useJobs.getState().update(record.localId, { status: 'failed', error: errorMessage(e) });
@@ -674,29 +661,39 @@ export default function App() {
           <span className={`job-status ${job.status}`}>
             {job.status === 'in_progress'
               ? generationStage(job.progress, job.params.steps)
-              : statusNames[job.status]}
+              : statusNames()[job.status]}
           </span>
-          <small>{new Date(job.createdAt).toLocaleString('ja-JP')}</small>
+          <small>{new Date(job.createdAt).toLocaleString(locale())}</small>
         </div>
         <div className="job-duration">
           {job.status === 'in_progress' ? (
             <>
-              <span>経過時間：{formatSeconds(elapsed)}</span>
-              <span title="進捗率から計算した概算です">
-                残り推定時間：{formatSeconds(remainingSeconds(elapsed ?? 0, job.progress))}
+              <span>
+                {tr('elapsed')}
+                {formatSeconds(elapsed)}
+              </span>
+              <span title={tr('etaTip')}>
+                {tr('eta')}
+                {formatSeconds(remainingSeconds(elapsed ?? 0, job.progress))}
               </span>
             </>
           ) : job.status === 'completed' ? (
-            <span>生成時間：{formatSeconds(elapsed)}</span>
+            <span>
+              {tr('total')}
+              {formatSeconds(elapsed)}
+            </span>
           ) : job.status === 'failed' ? (
-            <span>実行時間：{formatSeconds(elapsed)}</span>
+            <span>
+              {tr('runtimeTime')}
+              {formatSeconds(elapsed)}
+            </span>
           ) : status?.busy && job.status === 'submitting' ? (
             <span>
               <span className="status-dot loading" aria-hidden="true" />
-              tela起動中
+              {tr('starting')}
             </span>
           ) : (
-            <span>生成待ち</span>
+            <span>{tr('waitingJob')}</span>
           )}
         </div>
         {job.status === 'completed' && job.telaJobId ? (
@@ -707,8 +704,12 @@ export default function App() {
             <span>{Math.round(job.progress)}%</span>
           </div>
         )}
-        {job.finishing && <p className="hint">自動保存中…</p>}
-        {job.saveError && <p className="inline-warning">保存失敗: {job.saveError}</p>}
+        {job.finishing && <p className="hint">{tr('savingAuto')}</p>}
+        {job.saveError && (
+          <p className="inline-warning">
+            {tr('saveFailed')} {job.saveError}
+          </p>
+        )}
         {job.error && <p className="inline-warning">{job.error}</p>}
         {job.connectionError && active(job) && <p className="hint">{job.connectionError}</p>}
         <p className="job-prompt">{job.prompt}</p>
@@ -719,7 +720,7 @@ export default function App() {
           </span>
           <span>
             seed {job.params.seed}
-            {job.params.seed === 0 && '（再現不可）'}
+            {job.params.seed === 0 && tr('unreproducible')}
           </span>
           {job.params.steps != null && (
             <span title={job.params.advanced?.knots}>
@@ -730,7 +731,7 @@ export default function App() {
         </div>
         {timings.length > 0 && (
           <details>
-            <summary>計測内訳</summary>
+            <summary>{tr('timings')}</summary>
             <div className="timings">
               {timings.map(([label, value]) => (
                 <span key={label}>
@@ -742,14 +743,14 @@ export default function App() {
         )}
         <div className="toolbar">
           <button disabled={executing} onClick={() => restore(job)}>
-            フォームへ復元
+            {tr('restore')}
           </button>
           <button
             disabled={sending || !inputLoaded || llmBusy || job.params.seed === 0}
-            title={job.params.seed === 0 ? seedWarning : undefined}
+            title={job.params.seed === 0 ? seedWarning() : undefined}
             onClick={() => void submit(job)}
           >
-            同じ条件で再実行
+            {tr('rerun')}
           </button>
           {job.status === 'completed' && (
             <>
@@ -757,7 +758,7 @@ export default function App() {
                 disabled={saving === job.localId || job.finishing}
                 onClick={() => void save(job)}
               >
-                {saving === job.localId ? '保存中…' : '保存'}
+                {saving === job.localId ? tr('saving') : tr('save')}
               </button>
               {metadataCheckbox()}
             </>
@@ -767,17 +768,17 @@ export default function App() {
               className="danger"
               onClick={() =>
                 (job.managed ? api.cancelQueued(job.localId) : api.cancel(job.telaJobId!))
-                  .then(() => notify('中止を要求しました'))
+                  .then(() => notify(tr('abortRequested')))
                   .catch((e) => notify(errorMessage(e)))
               }
             >
-              {job.status === 'queued' ? 'キューをキャンセル' : 'ジョブを中止'}
+              {job.status === 'queued' ? tr('cancelQueue') : tr('abort')}
             </button>
           )}
         </div>
-        {job.savedPath && <small className="saved">✓ 保存済み</small>}
+        {job.savedPath && <small className="saved">{tr('savedMark')}</small>}
         <details>
-          <summary>パラメータ詳細</summary>
+          <summary>{tr('parameters')}</summary>
           <pre>
             {JSON.stringify(
               {
@@ -792,11 +793,11 @@ export default function App() {
           </pre>
         </details>
         <details>
-          <summary>telaへの送信パラメータ</summary>
+          <summary>{tr('request')}</summary>
           {job.requestParameters ? (
             <pre>{JSON.stringify(job.requestParameters, null, 2)}</pre>
           ) : (
-            <p className="hint">送信内容の記録がありません。</p>
+            <p className="hint">{tr('noRequest')}</p>
           )}
         </details>
       </article>
@@ -810,20 +811,20 @@ export default function App() {
             <a className="brand" href="/">
               telaWebUI
             </a>
-            <nav aria-label="画面切替">
+            <nav aria-label={tr('tabs')}>
               <button
                 className={tab === 'generate' ? 'selected' : ''}
                 aria-current={tab === 'generate' ? 'page' : undefined}
                 onClick={() => setTab('generate')}
               >
-                生成
+                {tr('generate')}
               </button>
               <button
                 className={tab === 'settings' ? 'selected' : ''}
                 aria-current={tab === 'settings' ? 'page' : undefined}
                 onClick={() => setTab('settings')}
               >
-                設定 {dirty && <span className="badge">未保存</span>}
+                {tr('settings')} {dirty && <span className="badge">{tr('unsaved')}</span>}
               </button>
             </nav>
           </div>
@@ -844,7 +845,7 @@ export default function App() {
         {notice && (
           <div role="status" className="notice">
             <span>{notice}</span>
-            <button aria-label="通知を閉じる" onClick={dismissNotice}>
+            <button aria-label={tr('dismiss')} onClick={dismissNotice}>
               ×
             </button>
           </div>
@@ -872,20 +873,24 @@ export default function App() {
                       const metadata = await readSettingsMetadata(file);
                       if (metadata) importMetadata(metadata);
                     } catch (error) {
-                      notify(`META読込失敗（${file.name}）: ${errorMessage(error)}`);
+                      notify(tr('metaFailed', file.name, errorMessage(error)));
                     }
                   }
                 })();
               }}
             >
               <div className="section-title">
-                <h2>生成設定</h2>
+                <h2>
+                  <Help topic="generation">{tr('generation')}</Help>
+                </h2>
                 <span className="counter">VIDEO</span>
               </div>
               <div className="preset-box">
-                <span className="eyebrow">PRESET</span>
+                <span className="eyebrow">
+                  <Help topic="preset">PRESET</Help>
+                </span>
                 <select
-                  aria-label="適用するプリセット"
+                  aria-label={tr('applyPreset')}
                   value={selectedPreset}
                   onChange={(e) => {
                     const preset = presets.find((p) => p.name === e.target.value);
@@ -893,7 +898,7 @@ export default function App() {
                   }}
                 >
                   <option value="" disabled>
-                    プリセットを選択
+                    {tr('choosePreset')}
                   </option>
                   {generationPreset && !presets.some((p) => p.name === generationPreset.name) && (
                     <option value={generationPreset.name}>{generationPreset.label}</option>
@@ -920,7 +925,7 @@ export default function App() {
                 <ModelSummary preset={generationPreset} checkpoint={params.model} />
               </div>
               <label>
-                Mode
+                <Help topic="mode">Mode</Help>
                 <select value={mode} onChange={(e) => patch({ mode: e.target.value })}>
                   {generationModes.map((name) => (
                     <option key={name}>{name}</option>
@@ -929,7 +934,7 @@ export default function App() {
               </label>
               <div className="two-col">
                 <label>
-                  Aspect Ratio
+                  <Help topic="aspect">Aspect Ratio</Help>
                   <select
                     value={params.aspectRatio || ''}
                     onChange={(e) => {
@@ -944,7 +949,7 @@ export default function App() {
                   >
                     {!params.aspectRatio && (
                       <option value="" disabled>
-                        履歴の解像度
+                        {tr('historySize')}
                       </option>
                     )}
                     {aspectRatios.map(([ratio, label]) => (
@@ -955,7 +960,7 @@ export default function App() {
                   </select>
                 </label>
                 <label>
-                  Mpx
+                  <Help topic="mpx">Mpx</Help>
                   <select
                     value={params.megapixels ?? ''}
                     onChange={(e) => {
@@ -970,7 +975,7 @@ export default function App() {
                   >
                     {params.megapixels === undefined && (
                       <option value="" disabled>
-                        履歴の解像度
+                        {tr('historySize')}
                       </option>
                     )}
                     {megapixelChoices.map((mp) => (
@@ -981,12 +986,12 @@ export default function App() {
                   </select>
                 </label>
               </div>
-              <output className="hint resolution-output" aria-label="計算後の幅と高さ">
+              <output className="hint resolution-output" aria-label={tr('resolution')}>
                 {params.size.replace('x', ' × ')} px
               </output>
               <div className="compact-field">
                 <label>
-                  Duration (s)
+                  <Help topic="duration">Duration (s)</Help>
                   <input
                     type="number"
                     min="4"
@@ -1006,7 +1011,7 @@ export default function App() {
               </div>
               <div className="compact-field">
                 <label>
-                  Seed
+                  <Help topic="seed">Seed</Help>
                   <input
                     type="number"
                     min="1"
@@ -1017,7 +1022,7 @@ export default function App() {
                   />
                 </label>
                 <select
-                  aria-label="生成時のseed"
+                  aria-label={tr('seedMode')}
                   value={params.seedMode || 'fix'}
                   onChange={(e) =>
                     patch({ seedMode: e.target.value as GenerateParams['seedMode'] })
@@ -1029,11 +1034,11 @@ export default function App() {
                   <option value="fix">fix</option>
                 </select>
               </div>
-              {params.seed === 0 && <p className="inline-warning">{seedWarning}</p>}
+              {params.seed === 0 && <p className="inline-warning">{seedWarning()}</p>}
               <div className="two-col">
                 {(['steps', 'cfg'] as const).map((key) => (
                   <label key={key}>
-                    {key.toUpperCase()}
+                    <Help topic={key}>{key.toUpperCase()}</Help>
                     <input
                       type="number"
                       step="1"
@@ -1057,7 +1062,7 @@ export default function App() {
                 </p>
               )}
               <label>
-                Sampler
+                <Help topic="sampler">Sampler</Help>
                 <select
                   value={params.sampler || configuredDefaults.sampler}
                   onChange={(e) => patch({ sampler: e.target.value })}
@@ -1073,7 +1078,7 @@ export default function App() {
                 </select>
               </label>
               <label>
-                Audio
+                <Help topic="audio">Audio</Help>
                 <select
                   value={params.audio}
                   onChange={(e) => patch({ audio: e.target.value as GenerateParams['audio'] })}
@@ -1089,19 +1094,21 @@ export default function App() {
                   checked={params.spark ?? false}
                   onChange={(e) => patch({ spark: e.target.checked })}
                 />
-                Spark
+                <Help topic="spark">Spark</Help>
               </label>
               <details>
-                <summary>Advanced Parameters</summary>
+                <summary>
+                  <Help topic="advanced">Advanced Parameters</Help>
+                </summary>
                 {[
                   ...advancedKeys.filter((key) => key !== 'pins' || mode === 'Ref2VA'),
                   ...Object.keys(params.advanced).filter((key) => !advancedKeys.includes(key)),
                 ].map((key) => (
                   <div key={key}>
                     <label>
-                      {key}
+                      <Help topic={advancedTopic(key)}>{key}</Help>
                       <input
-                        placeholder="未指定"
+                        placeholder={tr('unset')}
                         value={params.advanced[key] || ''}
                         onChange={(e) => changeAdvanced(key, e.target.value)}
                       />
@@ -1109,9 +1116,9 @@ export default function App() {
                     {!advancedKeys.includes(key) && (
                       <p className="hint">
                         {' '}
-                        未対応{' '}
+                        {tr('unsupported')}{' '}
                         <button type="button" onClick={() => changeAdvanced(key, '')}>
-                          削除
+                          {tr('remove')}
                         </button>
                       </p>
                     )}
@@ -1122,16 +1129,18 @@ export default function App() {
             <References notify={notify} active={tab === 'generate'} />
             <section className="panel prompt-panel">
               <div className="section-title">
-                <h2>シーンプロンプト</h2>
+                <h2>
+                  <Help topic="scene">{tr('scene')}</Help>
+                </h2>
                 <span className="counter">{prompt.length.toLocaleString()} chars</span>
               </div>
-              <nav className="prompt-tabs" aria-label="生成に使うプロンプト">
+              <nav className="prompt-tabs" aria-label={tr('activePrompt')}>
                 <button
                   className={!draft.useLlm ? 'selected' : ''}
                   aria-pressed={!draft.useLlm}
                   onClick={() => setDraft({ ...draft, useLlm: false })}
                 >
-                  ユーザー入力
+                  {tr('input')}
                 </button>
                 <button
                   className={draft.useLlm ? 'selected' : ''}
@@ -1142,7 +1151,7 @@ export default function App() {
                 >
                   LLM
                   {stale && (
-                    <span className="prompt-stale" title="ユーザー入力が変更されています">
+                    <span className="prompt-stale" title={tr('stale')}>
                       {' '}
                       ●
                     </span>
@@ -1155,7 +1164,7 @@ export default function App() {
                     disabled={executing}
                     onClick={() => setPrompt(prompt ? `${prompt}\n\n${template}` : template)}
                   >
-                    テンプレート
+                    {tr('template')}
                   </button>
                 )}
                 <button
@@ -1167,25 +1176,23 @@ export default function App() {
                   {llmBusy ? (
                     <>
                       <span className="status-dot loading" />
-                      {stoppingLlm ? '停止中' : '実行中'}
+                      {stoppingLlm ? tr('stopping') : tr('running')}
                     </>
                   ) : draft.useLlm ? (
-                    'LLM再実行'
+                    tr('llmAgain')
                   ) : (
-                    'LLM実行'
+                    tr('llmRun')
                   )}
                 </button>
               </div>
-              {stale && draft.useLlm && (
-                <span className="prompt-stale">ユーザー入力が変更されています</span>
-              )}
+              {stale && draft.useLlm && <span className="prompt-stale">{tr('stale')}</span>}
               <textarea
                 ref={promptArea}
                 readOnly={executing}
-                aria-label={draft.useLlm ? 'LLM出力' : 'ユーザー入力'}
+                aria-label={draft.useLlm ? tr('llmOutput') : tr('input')}
                 className="prompt-input"
                 spellCheck={false}
-                placeholder={'Describe your scene…\n\n<Picture 1> を使って参照を指定できます。'}
+                placeholder={tr('sceneHint')}
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
               />
@@ -1203,14 +1210,16 @@ export default function App() {
               ))}
               {missing.length > 0 && (
                 <p className="inline-warning">
-                  不足参照: {missing.map((r) => r.name).join(', ')}{' '}
-                  <button onClick={() => setMissing([])}>現在の構成を使う</button>
+                  {tr('missing')} {missing.map((r) => r.name).join(', ')}{' '}
+                  <button onClick={() => setMissing([])}>{tr('keep')}</button>
                 </p>
               )}
               <details>
-                <summary>ネガティブプロンプト</summary>
+                <summary>
+                  <Help topic="negative">{tr('negative')}</Help>
+                </summary>
                 {(params.cfg ?? configuredDefaults.cfg) <= 1 && (
-                  <p className="hint">CFGが1以下のときはネガティブプロンプトが効きません。</p>
+                  <p className="hint">{tr('cfgHint')}</p>
                 )}
                 <textarea
                   rows={3}
@@ -1220,7 +1229,7 @@ export default function App() {
               </details>
               <div className="generate-actions">
                 <span className="hint">
-                  生成に使用 <b>{draft.useLlm ? 'LLM' : 'ユーザー入力'}</b>
+                  {tr('use')} <b>{draft.useLlm ? 'LLM' : tr('input')}</b>
                 </span>
                 <div className="toolbar">
                   <button
@@ -1241,17 +1250,19 @@ export default function App() {
             </section>
             <section className="panel current-jobs">
               <div className="section-title">
-                <h2>ジョブ</h2>
+                <h2>
+                  <Help topic="jobs">{tr('jobs')}</Help>
+                </h2>
                 <span className="counter">{activeJobs.length} active</span>
               </div>
               {!loaded ? (
-                <p className="hint">読み込み中…</p>
+                <p className="hint">{tr('loading')}</p>
               ) : currentJobs.length ? (
                 <div className="current-job-list">{currentJobs.map(renderJob)}</div>
               ) : (
                 <div className="empty-state">
                   <span>◇</span>
-                  <p>生成したジョブがここに表示されます。</p>
+                  <p>{tr('emptyJobs')}</p>
                 </div>
               )}
             </section>
@@ -1261,29 +1272,30 @@ export default function App() {
               <div>
                 <p className="eyebrow">YOUR CREATIONS</p>
                 <h2>
-                  履歴 <span className="counter">{historyJobs.length}</span>
+                  <Help topic="history">{tr('history')}</Help>{' '}
+                  <span className="counter">{historyJobs.length}</span>
                 </h2>
               </div>
               <div className="toolbar">
                 <button
                   className="save-destination"
-                  title={config?.saveDirectory ? '設定画面で保存先を変更' : '保存先フォルダを選択'}
+                  title={config?.saveDirectory ? tr('dirSettings') : tr('chooseDir')}
                   onClick={() =>
                     config?.saveDirectory
                       ? setTab('settings')
                       : chooseDirectory()
                           .then((dir) => {
                             setDirectory(dir);
-                            notify('保存先を設定しました');
+                            notify(tr('dirSaved'));
                           })
                           .catch((e) => notify(errorMessage(e)))
                   }
                 >
                   {config?.saveDirectory
-                    ? '保存先設定'
+                    ? tr('dir')
                     : directory
-                      ? '保存先を変更'
-                      : '保存先を選択'}
+                      ? tr('dirChange')
+                      : tr('dirSelect')}
                 </button>
                 <label className="check">
                   <input
@@ -1296,18 +1308,18 @@ export default function App() {
                         .catch((e) => notify(errorMessage(e)));
                     }}
                   />
-                  自動保存
+                  <Help topic="autoSave">{tr('autoSave')}</Help>
                 </label>
                 {metadataCheckbox()}
               </div>
             </div>
             {!loaded ? (
-              <p>履歴を読み込み中…</p>
+              <p>{tr('loadHistory')}</p>
             ) : !historyJobs.length ? (
               <div className="empty-state">
                 <span>◇</span>
-                <h3>まだ履歴がありません</h3>
-                <p>完了・失敗したジョブと設定がここに並びます。</p>
+                <h3>{tr('emptyHistory')}</h3>
+                <p>{tr('historyHint')}</p>
               </div>
             ) : (
               <div className="job-grid">{historyJobs.map(renderJob)}</div>
@@ -1358,17 +1370,17 @@ export default function App() {
               onClick={() =>
                 api
                   .free()
-                  .then(() => notify('VRAM解放を要求しました'))
+                  .then(() => notify(tr('releaseRequested')))
                   .catch((e) => notify(errorMessage(e)))
               }
             >
-              VRAM解放
+              {tr('release')}
             </button>
             <button
               disabled={stoppingLlm || (!status?.llm?.running && !llmBusy)}
               onClick={() => void stopLlm()}
             >
-              llama停止
+              {tr('stopLlama')}
             </button>
             <button
               disabled={
@@ -1381,7 +1393,7 @@ export default function App() {
               }
               onClick={() => {
                 if (status?.running) {
-                  if (confirm('telaを停止します。実行中のジョブも中止しますか？'))
+                  if (confirm(tr('stopConfirm')))
                     api
                       .stop(true)
                       .then(setStatus)
@@ -1392,12 +1404,14 @@ export default function App() {
                 }
               }}
             >
-              {status?.running ? 'tela停止' : 'tela起動'}
+              {status?.running ? tr('stop') : tr('start')}
             </button>
-            <button onClick={() => setShowLogs(!showLogs)}>ログ {showLogs ? '▾' : '▴'}</button>
+            <button onClick={() => setShowLogs(!showLogs)}>
+              {tr('logs')} {showLogs ? '▾' : '▴'}
+            </button>
           </div>
         </div>
-        {showLogs && <pre className="logs">{logs.join('\n') || 'まだログがありません'}</pre>}
+        {showLogs && <pre className="logs">{logs.join('\n') || tr('noLogs')}</pre>}
       </footer>
     </>
   );

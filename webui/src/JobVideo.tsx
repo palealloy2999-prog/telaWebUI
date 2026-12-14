@@ -1,3 +1,4 @@
+import { tr } from './i18n.mjs';
 import { useEffect, useState } from 'react';
 import { api } from './api';
 import type { JobRecord } from './types';
@@ -63,7 +64,7 @@ export function JobVideo({ job, directory }: { job: JobRecord; directory?: SaveD
                   .catch(() => {});
               }}
             >
-              保存済み動画を再読み込み
+              {tr('reloadVideo')}
             </button>
           )}
         </p>

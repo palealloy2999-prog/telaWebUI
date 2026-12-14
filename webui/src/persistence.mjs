@@ -1,3 +1,4 @@
+import { tr } from './i18n.mjs';
 export function captureGeneration(prompt, params, refs) {
   return {
     version: 1,
@@ -34,7 +35,7 @@ export function restoreGenerationRefs(snapshot) {
         !['picture', 'video', 'audio'].includes(ref.kind),
     )
   )
-    throw new Error('保存された入力の形式が不正です');
+    throw new Error(tr('invalidInput'));
   return snapshot.refs.map((ref) => {
     const file = new File([ref.file], ref.name, { type: ref.type, lastModified: ref.lastModified });
     return {

@@ -184,6 +184,21 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
   const userState = await (await fetch(base + '/launcher/user-state')).json();
   assert.equal(userState.generation.prompt, 'private prompt');
   assert.equal(userState.preferences.autoSave, false);
+  const preferences = (value) =>
+    fetch(base + '/launcher/preferences', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(value),
+    });
+  const readPrefs = async () =>
+    (await (await fetch(base + '/launcher/user-state')).json()).preferences;
+  assert.equal(userState.preferences.language, 'ja');
+  assert.ok((await preferences({ language: 'en' })).ok);
+  assert.deepEqual(await readPrefs(), { autoSave: false, embedMetadata: false, language: 'en' });
+  assert.ok((await preferences({ autoSave: true, embedMetadata: true })).ok);
+  assert.equal((await readPrefs()).language, 'en');
+  assert.equal((await preferences({ language: 'invalid' })).ok, false);
+  assert.equal((await readPrefs()).language, 'en');
   assert.equal(userState.history[0].localId, 'private-job');
   assert.equal(
     JSON.parse(await fs.readFile(path.join(root, 'user', 'generation.json'), 'utf8')).params.seed,
@@ -195,7 +210,7 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
       await fetch(base + '/launcher/config', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...config, saveDirectory }),
+        body: JSON.stringify({ ...config, saveDirectory: 'exports' }),
       })
     ).status,
     200,
@@ -253,7 +268,7 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
   assert.equal(
     JSON.parse(await fs.readFile(path.join(root, 'user', 'launcher.config.json'), 'utf8'))
       .saveDirectory,
-    saveDirectory,
+    'exports',
   );
   const sse = await fetch(base + '/tela/v1/videos/job/events');
   const reader = sse.body.getReader();

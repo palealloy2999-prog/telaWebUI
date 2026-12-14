@@ -31,7 +31,7 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
     defaultPreset: 'test',
     readyTimeoutMs: 5000,
     folderSources: {},
-    saveDirectory: path.join(root, 'saved'),
+    saveDirectory: 'output',
   };
   async function model(dir, name, dtype = 'I8') {
     await fs.mkdir(path.join(config.comfyModels, dir), { recursive: true });
@@ -152,6 +152,7 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
   assert.equal(jobs[0].temporaryAvailable, false);
   for (const job of jobs.slice(0, 3)) {
     assert.ok(job.savedPath);
+    assert.equal(path.dirname(job.savedPath), await fs.realpath(path.join(root, 'output')));
     const metadata = await readMetadata(new Blob([await fs.readFile(job.savedPath)]));
     assert.equal(metadata.prompt, job.prompt);
     assert.equal(metadata.params.seed, job.params.seed);

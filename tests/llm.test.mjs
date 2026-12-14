@@ -145,7 +145,7 @@ test('MP4 META includes both tabs only for jobs generated from LLM output', asyn
 
 test('local llama lifecycle, device selection, language prompts, interruption and idle release', async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tela-llm-'));
-  const models = path.join(root, 'Models', 'llm');
+  const models = path.join(root, 'user', 'tela-data', 'models', 'llm');
   await fs.mkdir(path.join(root, 'user'));
   await fs.mkdir(models, { recursive: true });
   await fs.writeFile(path.join(models, 'model.gguf'), '');
@@ -186,7 +186,8 @@ test('local llama lifecycle, device selection, language prompts, interruption an
     await fs.rm(root, { recursive: true, force: true });
   });
   await assert.rejects(llm.run('test'), /選択/);
-  const [model] = await llm.list(['Models/llm']);
+  assert.deepEqual(llm.config().roots, [path.join('user', 'tela-data', 'models', 'llm')]);
+  const [model] = await llm.list(llm.config().roots);
   const config = { ...llm.config(), model };
   await assert.rejects(llm.save({ ...config, model: path.join(root, 'other.gguf') }), /GGUF/);
   await assert.rejects(llm.save({ ...config, timeout: -1 }), /Timeout/);

@@ -5,10 +5,10 @@ import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { setTimeout as wait } from 'node:timers/promises';
-import { inside, atomicJson } from './core.mjs';
+import { inside, atomicJson, defaultModelRoot } from './core.mjs';
 
 const defaults = {
-  roots: ['Models/llm'],
+  roots: [path.join(defaultModelRoot, 'llm')],
   model: '',
   mode: 'plamo',
   device: 'CPU',
@@ -196,7 +196,10 @@ async function localPort() {
   return port;
 }
 
-export async function createLlm(root, { beforeRun, launch = spawn }) {
+export async function createLlm(
+  root,
+  { beforeRun, launch = spawn, modelRoot = () => defaultModelRoot },
+) {
   const file = path.join(root, 'user', 'llm.config.json');
   let config = defaults;
   try {
@@ -367,8 +370,22 @@ export async function createLlm(root, { beforeRun, launch = spawn }) {
       running: !!engine,
       configured: !!config.model,
     }),
-    config: () => config,
-    list: (roots) => models(root, validate({ ...defaults, roots }).roots),
+    config: () =>
+      config === defaults ? { ...defaults, roots: [path.join(modelRoot(), 'llm')] } : config,
+    async list(roots) {
+      try {
+        return await models(root, validate({ ...defaults, roots }).roots);
+      } catch (error) {
+        if (
+          error.code === 'ENOENT' &&
+          config === defaults &&
+          roots.length === 1 &&
+          roots[0] === path.join(modelRoot(), 'llm')
+        )
+          return [];
+        throw error;
+      }
+    },
     async save(value) {
       const next = validate(value);
       if (next.model && !(await models(root, next.roots)).includes(next.model))

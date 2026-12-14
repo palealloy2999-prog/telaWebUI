@@ -1,10 +1,11 @@
+import { tr } from './i18n.mjs';
 import type { Health, LauncherStatus } from './types';
 
 function Meter({ label, value, detail }: { label: string; value?: number; detail?: string }) {
   const temperature = label === 'Temp';
   const reading = value !== undefined && Number.isFinite(value) ? value : undefined;
   const text = reading === undefined ? '—' : Math.round(reading) + (temperature ? '°C' : '%');
-  const title = `${temperature ? 'GPU温度' : label + '使用率'} ${text}${detail ? ' · ' + detail : ''}`;
+  const title = `${temperature ? tr('gpuTemp') : label + tr('usage')} ${text}${detail ? ' · ' + detail : ''}`;
   return (
     <div
       className="resource-meter"

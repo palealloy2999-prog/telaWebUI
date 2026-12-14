@@ -1,3 +1,4 @@
+import { tr } from './i18n.mjs';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { Preset } from './types';
 import { presetDisplayName, presetSuggestions } from './presets.mjs';
@@ -52,7 +53,7 @@ export function PresetPicker({
       <div className="preset-combobox">
         <input
           ref={input}
-          aria-label="プリセット名"
+          aria-label={tr('presetName')}
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={open}
@@ -64,7 +65,7 @@ export function PresetPicker({
           maxLength={80}
           value={value}
           disabled={disabled}
-          placeholder="プリセット名を入力・選択"
+          placeholder={tr('presetInput')}
           onFocus={() => {
             setShowAll(true);
             setOpen(true);
@@ -103,7 +104,7 @@ export function PresetPicker({
         <button
           type="button"
           disabled={disabled}
-          aria-label="プリセット候補を表示"
+          aria-label={tr('presetShow')}
           tabIndex={-1}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
@@ -117,7 +118,7 @@ export function PresetPicker({
         </button>
       </div>
       {open && (
-        <div id={id} role="listbox" aria-label="プリセット候補" className="preset-suggestions">
+        <div id={id} role="listbox" aria-label={tr('presetOptions')} className="preset-suggestions">
           <button
             type="button"
             id={`${id}-0`}
@@ -129,7 +130,7 @@ export function PresetPicker({
             onMouseEnter={() => setActive(0)}
             onClick={() => choose(null)}
           >
-            ＋ 新規作成
+            {tr('create')}
           </button>
           {suggestions.length ? (
             suggestions.map((preset, index) => (
@@ -149,7 +150,7 @@ export function PresetPicker({
               </button>
             ))
           ) : (
-            <p className="hint">一致するプリセットはありません</p>
+            <p className="hint">{tr('noMatch')}</p>
           )}
         </div>
       )}

@@ -1,3 +1,4 @@
+import { tr } from './i18n.mjs';
 import type {
   Config,
   Health,
@@ -32,15 +33,14 @@ async function uploadReference(file: Blob) {
   let upload = referenceUploads.get(file);
   if (!upload) {
     upload = (async () => {
-      if (file.size > 256 * 1024 * 1024)
-        throw new Error('保存する参照ファイルは256MiB以内で指定してください');
+      if (file.size > 256 * 1024 * 1024) throw new Error(tr('refLimit'));
       const response = await fetch('/launcher/references', {
         method: 'POST',
         headers: { 'Content-Type': 'application/octet-stream' },
         body: file,
       });
       const value = await response.json();
-      if (!response.ok) throw new Error(value.error || '参照ファイルの保存に失敗しました');
+      if (!response.ok) throw new Error(value.error || tr('refSave'));
       return value.storageKey as string;
     })().catch((error) => {
       referenceUploads.delete(file);
@@ -76,7 +76,9 @@ export const api = {
       .then(() => request('/launcher/history', 'PUT', history));
     return historyWrites;
   },
-  savePreferences: (preferences: { autoSave: boolean; embedMetadata?: boolean }) => {
+  savePreferences: (
+    preferences: { autoSave: boolean; embedMetadata?: boolean } | { language: 'ja' | 'en' },
+  ) => {
     preferenceWrites = preferenceWrites
       .catch(() => undefined)
       .then(() => request('/launcher/preferences', 'PUT', preferences));
@@ -95,7 +97,7 @@ export const api = {
     const refs = await Promise.all(
       snapshot.refs.map(async (ref) => {
         const response = await fetch(`/launcher/references/${ref.storageKey}`);
-        if (!response.ok) throw new Error(`参照ファイルを復元できません: ${ref.name}`);
+        if (!response.ok) throw new Error(tr('refRestore', ref.name));
         return { ...ref, file: await response.blob() };
       }),
     );
@@ -163,6 +165,6 @@ export const toDataUri = (file: File) =>
   new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error(`読み込み失敗: ${file.name}`));
+    reader.onerror = () => reject(new Error(tr('readFailed', file.name)));
     reader.readAsDataURL(file);
   });

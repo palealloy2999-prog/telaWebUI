@@ -1,3 +1,5 @@
+import { SectionTitle, FieldHeading } from './SettingsHeading';
+import { tr } from './i18n.mjs';
 import { useEffect, useState } from 'react';
 import { request } from './api';
 import type { promptContext } from './request.mjs';
@@ -14,11 +16,13 @@ interface Configuration {
 }
 const url = '/launcher/llm';
 export function LlmSettings({
+  modelRoot,
   context,
   notify,
   dirtyChange,
   onSaved,
 }: {
+  modelRoot: string;
   context?: ReturnType<typeof promptContext>;
   notify: (text: string) => void;
   dirtyChange: (dirty: boolean) => void;
@@ -58,13 +62,12 @@ export function LlmSettings({
   }, [dirty, dirtyChange]);
   useEffect(() => {
     let live = true;
+    if (dirty) return;
     request<Configuration>(url)
       .then((value) => {
         if (!live) return;
         if (value.promptSource === undefined || value.contextSize === undefined) {
-          setError(
-            '起動中のランチャーが古いため、LLM設定を使用できません。scripts/restart.cmd でWebUIを再起動し、ページを再読み込みしてください。',
-          );
+          setError(tr('llmOld'));
           return;
         }
         setSaved(value);
@@ -72,12 +75,12 @@ export function LlmSettings({
         setPaths(value.roots.join('\n'));
       })
       .catch(() => {
-        if (live) setError('LLM設定を取得できません。ランチャーを再起動してください。');
+        if (live) setError(tr('llmError'));
       });
     return () => {
       live = false;
     };
-  }, []);
+  }, [modelRoot]);
   const [scan, setScan] = useState(0);
   useEffect(() => {
     let live = true;
@@ -124,7 +127,7 @@ export function LlmSettings({
       onSaved(!!config.model);
       setDraft(config);
       setPaths(config.roots.join('\n'));
-      notify('LLM設定を保存しました');
+      notify(tr('llmSaved'));
     } catch (e) {
       notify(String(e));
     } finally {
@@ -133,34 +136,39 @@ export function LlmSettings({
   }
   return (
     <section className="panel llm-settings">
-      <div className="section-title">
-        <h2>LLM設定</h2>
-        {dirty && <span className="badge">未保存</span>}
-      </div>
+      <SectionTitle title={tr('llm')}>
+        {dirty && <span className="badge">{tr('unsaved')}</span>}
+      </SectionTitle>
       {error && <p className="inline-warning">{error}</p>}
       {draft && (
         <fieldset disabled={saving}>
-          <label>
-            Model Root
+          <div>
+            <FieldHeading id="llm-root-heading" topic="llmRoot">
+              {tr('root')}
+            </FieldHeading>
             <textarea
+              aria-labelledby="llm-root-heading"
               rows={2}
               spellCheck={false}
               value={paths}
               onChange={(e) => setPaths(e.target.value)}
             />
-          </label>
-          <div className="toolbar">
-            <span className="hint">GGUFフォルダを1行に1つ指定</span>
-            <button onClick={() => setScan(scan + 1)}>再検索</button>
           </div>
-          <label>
-            Model
+          <div className="toolbar">
+            <span className="hint">{tr('gguf')}</span>
+            <button onClick={() => setScan(scan + 1)}>{tr('rescan')}</button>
+          </div>
+          <div>
+            <FieldHeading id="llm-model-heading" topic="llmModel">
+              {tr('model')}
+            </FieldHeading>
             <select
+              aria-labelledby="llm-model-heading"
               title={draft.model}
               value={draft.model}
               onChange={(e) => setDraft({ ...draft, model: e.target.value })}
             >
-              <option value="">未選択</option>
+              <option value="">{tr('unselected')}</option>
               {draft.model && !files.includes(draft.model) && (
                 <option value={draft.model} disabled>
                   {draft.model}
@@ -175,31 +183,40 @@ export function LlmSettings({
                 );
               })}
             </select>
-          </label>
-          <label>
-            Processing Mode
+          </div>
+          <div>
+            <FieldHeading id="llm-mode-heading" topic="processing">
+              {tr('processing')}
+            </FieldHeading>
             <select
+              aria-labelledby="llm-mode-heading"
               value={draft.mode}
               onChange={(e) => setDraft({ ...draft, mode: e.target.value })}
             >
               <option value="plamo">PLaMo Translate</option>
               <option value="chat">Chat Completion</option>
             </select>
-          </label>
+          </div>
           <div className="two-col">
-            <label>
-              Device
+            <div>
+              <FieldHeading id="llm-device-heading" topic="device">
+                {tr('device')}
+              </FieldHeading>
               <select
+                aria-labelledby="llm-device-heading"
                 value={draft.device}
                 onChange={(e) => setDraft({ ...draft, device: e.target.value })}
               >
                 <option>CPU</option>
                 <option>CUDA</option>
               </select>
-            </label>
-            <label>
-              Timeout (s)
+            </div>
+            <div>
+              <FieldHeading id="llm-timeout-heading" topic="keepAlive">
+                {tr('keepAlive')}
+              </FieldHeading>
               <input
+                aria-labelledby="llm-timeout-heading"
                 type="number"
                 min={0}
                 max={86400}
@@ -207,13 +224,16 @@ export function LlmSettings({
                 value={draft.timeout}
                 onChange={(e) => setDraft({ ...draft, timeout: Number(e.target.value) })}
               />
-            </label>
+            </div>
           </div>
-          <p className="hint">実行後のモデル保持時間。0で即解放します。</p>
+          <p className="hint">{tr('keepHint')}</p>
           {chat && (
-            <label>
-              Context Size (tokens)
+            <div>
+              <FieldHeading id="llm-context-heading" topic="context">
+                {tr('context')}
+              </FieldHeading>
               <select
+                aria-labelledby="llm-context-heading"
                 value={draft.contextSize}
                 onChange={(e) => setDraft({ ...draft, contextSize: Number(e.target.value) })}
               >
@@ -223,10 +243,12 @@ export function LlmSettings({
                   </option>
                 ))}
               </select>
-            </label>
+            </div>
           )}
           <fieldset disabled={!chat}>
-            <legend>System Prompt</legend>
+            <FieldHeading as="legend" id="system-prompt-heading" topic="system">
+              {tr('system')}
+            </FieldHeading>
             <div className="toolbar">
               {(['auto', 'custom'] as const).map((source) => (
                 <label className="check" key={source}>
@@ -245,7 +267,7 @@ export function LlmSettings({
             )}
             {previewError && <p className="inline-warning">{previewError}</p>}
             <textarea
-              aria-label="System Prompt"
+              aria-labelledby="system-prompt-heading"
               rows={6}
               value={auto ? preview : draft.systemPrompt}
               readOnly={auto}
@@ -254,7 +276,7 @@ export function LlmSettings({
           </fieldset>
           <div className="toolbar actions">
             <button className="primary" disabled={!dirty} onClick={() => void save()}>
-              保存
+              {tr('save')}
             </button>
           </div>
         </fieldset>

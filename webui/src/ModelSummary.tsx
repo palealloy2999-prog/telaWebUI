@@ -1,3 +1,4 @@
+import { tr } from './i18n.mjs';
 import type { Preset } from './types';
 import './model-summary.css';
 
@@ -7,8 +8,8 @@ export function ModelSummary({ preset, checkpoint }: { preset?: Preset; checkpoi
       <summary>Models</summary>
       <dl>
         <dt>Checkpoint</dt>
-        <dd title={checkpoint || preset?.checkpoint || '未読込'}>
-          {checkpoint || preset?.checkpoint || '未読込'}
+        <dd title={checkpoint || preset?.checkpoint || tr('unloaded')}>
+          {checkpoint || preset?.checkpoint || tr('unloaded')}
         </dd>
         <dt>LoRA</dt>
         <dd>
@@ -21,15 +22,21 @@ export function ModelSummary({ preset, checkpoint }: { preset?: Preset; checkpoi
               ))}
             </ul>
           ) : (
-            'なし'
+            tr('none')
           )}
         </dd>
         <dt>Video VAE</dt>
-        <dd title={preset?.videoVae || 'tela既定'}>{preset?.videoVae || 'tela既定'}</dd>
+        <dd title={preset?.videoVae || tr('telaDefault')}>
+          {preset?.videoVae || tr('telaDefault')}
+        </dd>
         <dt>Audio VAE</dt>
-        <dd title={preset?.audioVae || 'tela既定'}>{preset?.audioVae || 'tela既定'}</dd>
+        <dd title={preset?.audioVae || tr('telaDefault')}>
+          {preset?.audioVae || tr('telaDefault')}
+        </dd>
         <dt>Text Encoder</dt>
-        <dd title={preset?.textEncoder || 'tela既定'}>{preset?.textEncoder || 'tela既定'}</dd>
+        <dd title={preset?.textEncoder || tr('telaDefault')}>
+          {preset?.textEncoder || tr('telaDefault')}
+        </dd>
       </dl>
     </details>
   );

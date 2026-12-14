@@ -18,5 +18,12 @@ export async function initializeUserState(service, readLegacy) {
     await service.saveGeneration(oldGeneration);
     saved = oldGeneration;
   }
-  return { records, auto, embed, saved, dir: directory };
+  return {
+    records,
+    auto,
+    embed,
+    saved,
+    dir: directory,
+    language: state.preferences?.language ?? 'ja',
+  };
 }

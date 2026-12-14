@@ -28,6 +28,9 @@ import {
 import {
   atomicJson,
   commandFor,
+  defaultModelRoot,
+  prepareDefaultModels,
+  storedConfig,
   folders,
   inside,
   listFiles,
@@ -48,6 +51,7 @@ export async function createLauncher(
   readCpuUsage();
   const savedVideos = await createSavedVideos(userDir);
   let config = validateConfig(JSON.parse(await fs.readFile(configFile, 'utf8')), root);
+  const outputDirectory = () => config.saveDirectory && path.resolve(root, config.saveDirectory);
   const webPort = config.webPort;
   let activeConfig = structuredClone(config);
   let child = null,
@@ -61,6 +65,7 @@ export async function createLauncher(
   let directVideos = 0;
   let closing = false;
   const llm = await createLlm(root, {
+    modelRoot: () => storedConfig(config, root).comfyModels,
     async beforeRun(settings) {
       if (closing || busy || directVideos || queue.active())
         throw new Error('動画処理中はLLMを実行できません');
@@ -550,7 +555,7 @@ export async function createLauncher(
           queue.add(record, preset, b.payload, {
             autoSave: b.autoSave === true,
             embedMetadata: b.embedMetadata === true,
-            saveDirectory: config.saveDirectory,
+            saveDirectory: outputDirectory(),
           }),
         );
       }
@@ -608,14 +613,18 @@ export async function createLauncher(
         }
       }
       if (route === '/launcher/config') {
-        if (method === 'GET') return json(res, 200, config);
+        if (method === 'GET') return json(res, 200, storedConfig(config, root));
         if (method === 'PUT') {
           if (busy) throw new Error('起動操作中');
           const next = validateConfig(await body(req), root);
-          if (next.comfyModels) await fs.access(next.comfyModels);
-          await atomicJson(configFile, next);
+          if (next.comfyModels === path.resolve(root, defaultModelRoot))
+            await prepareDefaultModels(root);
+          if (!(await fs.stat(next.comfyModels)).isDirectory())
+            throw new Error('モデルルートにフォルダを指定してください');
+          const stored = storedConfig(next, root);
+          await atomicJson(configFile, stored);
           config = next;
-          return json(res, 200, config);
+          return json(res, 200, stored);
         }
       }
       if (route === '/launcher/preview' && method === 'POST')
@@ -635,7 +644,7 @@ export async function createLauncher(
       if (route.startsWith('/launcher/saved-videos/') && ['GET', 'HEAD'].includes(method)) {
         const file = await savedVideos.resolve(
           decodeURIComponent(route.slice('/launcher/saved-videos/'.length)),
-          config,
+          { saveDirectory: outputDirectory() },
         );
         if (!file) return json(res, 404, { error: '保存済み動画が見つかりません' });
         await streamSavedVideo(req, res, file);
@@ -673,22 +682,27 @@ export async function createLauncher(
       }
       if (route === '/launcher/preferences' && method === 'PUT') {
         const value = await body(req);
-        if (typeof value?.autoSave !== 'boolean') throw new Error('設定の形式が不正です');
+        if (
+          typeof value?.autoSave !== 'boolean' &&
+          !(value?.language && value.autoSave === undefined)
+        )
+          throw new Error('設定の形式が不正です');
+        if (value.language !== undefined && !['ja', 'en'].includes(value.language))
+          throw new Error('Invalid display language');
         if (value.embedMetadata !== undefined && typeof value.embedMetadata !== 'boolean')
           throw new Error('META設定の形式が不正です');
+        const previous = await readUserJson(userDir, 'preferences.json');
         await atomicJson(path.join(userDir, 'preferences.json'), {
-          autoSave: value.autoSave,
-          embedMetadata:
-            value.embedMetadata ??
-            (await readUserJson(userDir, 'preferences.json'))?.embedMetadata ??
-            false,
+          autoSave: value.autoSave ?? previous?.autoSave ?? true,
+          embedMetadata: value.embedMetadata ?? previous?.embedMetadata ?? false,
+          language: value.language ?? previous?.language ?? 'ja',
         });
         return json(res, 200, { ok: true });
       }
       if (route === '/launcher/save-output' && method === 'POST') {
         const { job, embedMetadata } = await body(req);
         const saved = await saveOutput(
-          config.saveDirectory,
+          outputDirectory(),
           job,
           (id) =>
             fetch(

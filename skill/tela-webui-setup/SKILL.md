@@ -42,7 +42,7 @@ telaWebUI/
     tools/
       ffmpeg.exe
       ffprobe.exe
-  Models/
+  user/tela-data/models/
     diffusion_models/
       Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors
     text_encoders/
@@ -52,17 +52,19 @@ telaWebUI/
       minimax_h3_audio_vae_fp32.safetensors
     loras/
       pika_h3_flex_ref2va_v1_bf16.safetensors
+    refmods/          # RefMod（任意）
+    llm/              # GGUF（任意）
     plato_keys/       # 小型テキストエンコーダーを使用する場合
 ```
 
 モデルの入手先は末尾の一覧を参照する。標準構成ではQwen3-VL-32Bを使用するためPlato Keyは通常不要。
-2B・4B・8Bのテキストエンコーダーを使用する場合は、対応するPlato Keyを`Models/plato_keys/`へ配置してプリセットで選択する。
+2B・4B・8Bのテキストエンコーダーを使用する場合は、対応するPlato Keyを`user/tela-data/models/plato_keys/`へ配置してプリセットで選択する。
 映像エンコード専用の`minimax_h3_video_vae_fp16.safetensors`は任意で、未配置の場合はINT8版に含まれるエンコーダーを使用する。
 
 ### 補足: 既存モデルの利用
 
-ComfyUIなどのモデルを既に持っている場合は、再ダウンロードやコピーをせず、「設定 → 実行環境 → Model Root」に既存のモデルルートを指定できる。
-フォルダ名がtela標準と異なる場合は、`Model Folder Mapping`にモデルルートからの相対パスを指定する。
+ComfyUIなどのモデルを既に持っている場合は、再ダウンロードやコピーをせず、「設定 → 実行環境 → モデル」に既存のモデルルートを指定できる。WebUIフォルダ基準の相対パスまたは絶対パスを使用する。指定先はtelaの書き込み先も兼ねる。既存モデルの自動移動は行わない。
+フォルダ名がtela標準と異なる場合は、`モデルフォルダの対応`にモデルルートからの相対パスを指定する。
 
 例えば既存のフォルダ名が`DiffusionModels`、`TextEncoders`、`VAE`、`Lora`なら次の対応を使用する。
 
@@ -79,7 +81,7 @@ ComfyUIなどのモデルを既に持っている場合は、再ダウンロー�
 
 ### ローカルLLM（任意）
 
-翻訳・プロンプト拡張もセットアップする場合は[READMEの手順5](../../README.md#5-ローカルllmの準備任意)に従い、llama.cppのCPU版を `runtime/llama/cpu/`、CUDA版を `runtime/llama/cuda/` に配置する。使用するデバイスに対応した版を選ぶ。GGUFは `Models/llm/` または既存フォルダを使い、LLM設定のModel Rootに1行ずつ指定する。PLaMo TranslateとChat Completionの選択、Device、Timeout、System Promptを確認して保存する。LLMを使わない場合は省略できる。
+翻訳・プロンプト拡張もセットアップする場合は[READMEの手順5](../../README.md#5-ローカルllmの準備任意)に従い、llama.cppのCPU版を `runtime/llama/cpu/`、CUDA版を `runtime/llama/cuda/` に配置する。使用するデバイスに対応した版を選ぶ。GGUFは `user/tela-data/models/llm/` または既存フォルダを使い、LLM設定のモデルルートに1行ずつ指定する。PLaMo TranslateとChat Completionの選択、実行デバイス、モデル保持時間、システムプロンプトを確認して保存する。LLMを使わない場合は省略できる。
 
 #### Chat CompletionのAutoを準備する場合
 
@@ -110,7 +112,7 @@ cd ..
 ## 4. 初回起動と設定
 
 1. ルートの`start-ui.cmd`を実行する。WebUIの準備完了後、既定ブラウザで画面が開く。初期URLは`http://127.0.0.1:5174`。
-2. 「設定 → 実行環境」で`Model Root`がWebUI直下の`Models/`を参照していることを確認し、`Output Directory (Full Path)`へMP4の保存先を指定する。
+2. 「設定 → 実行環境」で`モデル`が`user/tela-data/models/`を参照していることを確認し、`動画出力フォルダ`にWebUI配下の相対パス（例 `output`）または絶対パスを指定する。
 3. 「プリセット」でCheckpoint、Text Encoder、Video VAE、Audio VAE、必要なLoRAを選択する。付属プリセットを所有モデルと搭載VRAMに合わせる。量子化は`auto`が初期値で、明示指定を優先する。
 4. 初期選択の `Ref2VA - Pika H3 Flex` はPika LoRA 1.0、固定knotsの6ステップ、CFG 1.0、Sampler `lcm`。AnyFlow 2.0とBaseの構成は[README](../../README.md#付属のref2vaプリセット)を参照する。
 5. 生成画面で使用する`PRESET`を選択する。選択変更で各モデル・LoRA、STEP・CFG・Samplerを反映する。初回設定で最初から選択中のプリセットを編集した場合は、生成前に画面をリロードして反映を確認する。生成後に既存プリセットを更新した場合は、一度別のプリセットを選んでから選び直す。Seed・比率・解像度・時間・プロンプト・参照素材は変更されない。
@@ -125,7 +127,7 @@ Video VAEの選択はエンコード・デコード共通で使用する。VAE�
 
 この手順では、pi-H3 1.5の4ステップアダプタをLoRAとして適用し、Video VAEでデコードする。
 プリセットを「複製」し、CheckpointをFL2VAに変更する。元のLoRA、Form Defaultsのknots、Extra Flagsのshiftを外し、pi-H3用の名前で保存して使い分ける。
-アダプタを`Models/loras/`へ配置し、プリセットのLoRA欄で選択して重みを`1.0`にする。
+アダプタを`user/tela-data/models/loras/`へ配置し、プリセットのLoRA欄で選択して重みを`1.0`にする。
 複数のアダプタを配置する場合は、同名ファイルが重複しないようにする。
 
 - `Generation Defaults`: Sampler `piflow`、STEP `4`、CFG `1.0`
@@ -166,7 +168,7 @@ T2VA・I2VA・FL2VAには[FL2VAチェックポイント](https://huggingface.co/
 
 ### 任意モデル
 
-- pi-H3 1.5アダプタ: [Lakonik/pi-H3](https://huggingface.co/Lakonik/pi-H3) → `Models/loras/`
+- pi-H3 1.5アダプタ: [Lakonik/pi-H3](https://huggingface.co/Lakonik/pi-H3) → `user/tela-data/models/loras/`
 - INT4版: [sfumato-ai/MiniMax-H3-INT4](https://huggingface.co/sfumato-ai/MiniMax-H3-INT4)
 - NVFP4版: [sfumato-ai/MiniMax-H3-NVFP4](https://huggingface.co/sfumato-ai/MiniMax-H3-NVFP4)
 - AnyFlow 2.0 LoRA: [sfumato-ai/AnyFlow2-H3-safetensors](https://huggingface.co/sfumato-ai/AnyFlow2-H3-safetensors)

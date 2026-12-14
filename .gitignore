@@ -6,14 +6,8 @@ dist/
 *.log
 tela/
 /user/
+/output/
 /LLM/system_prompt/*.txt
 /launcher.config.json
 /presets/
-/Models/**
-!/Models/diffusion_models/
-!/Models/text_encoders/
-!/Models/vae/
-!/Models/loras/
-!/Models/plato_keys/
-!/Models/llm/
-!/Models/*/.gitkeep
+/Models/

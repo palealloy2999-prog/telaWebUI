@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { readModelQuant } from './model-format.mjs';
 
+export const defaultModelRoot = 'user/tela-data/models';
 export const folders = [
   'diffusion_models',
   'loras',
@@ -67,7 +68,7 @@ export function validatePreset(p) {
     p.extraFlags.some((v) => typeof v !== 'string' || /[\x00\r\n]/.test(v))
   )
     throw new Error('extraFlags は文字列配列で指定');
-  // These would override loopback binding, read-only model roots, or server authentication.
+  // These would override loopback binding, managed model paths, or server authentication.
   const blocked =
     /^(?:listen|host|port|models|checkpoint|lora|text-encoder|plato-key|tokenizer|spill-dir|api-key|api-key-file|cors-origin|allow-local-paths|allow-legacy-render|work-dir|max-body-mb|max-work-mb|max-queue|job-ttl-s|reset|preset)$/i;
   if (
@@ -98,18 +99,19 @@ export function validateConfig(c, root) {
   if (
     c.saveDirectory !== undefined &&
     (typeof c.saveDirectory !== 'string' ||
-      (c.saveDirectory && !path.isAbsolute(c.saveDirectory)) ||
+      (c.saveDirectory &&
+        !path.isAbsolute(c.saveDirectory) &&
+        !inside(root, path.resolve(root, c.saveDirectory))) ||
       /[\x00\r\n]/.test(c.saveDirectory))
   )
-    throw new Error('saveDirectoryは保存先のフルパスで指定してください');
-  for (const key of ['telaPath', 'telaModels'])
-    if (typeof c[key] !== 'string' || !c[key] || /[\x00\r\n]/.test(c[key]))
-      throw new Error(`${key} を指定してください`);
+    throw new Error('WebUI外の動画出力フォルダは絶対パスで指定してください');
+  if (typeof c.telaPath !== 'string' || !c.telaPath || /[\x00\r\n]/.test(c.telaPath))
+    throw new Error('telaPath を指定してください');
   if (typeof c.comfyModels !== 'string' || /[\x00\r\n]/.test(c.comfyModels))
     throw new Error('モデルルートが不正です');
-  const modelsRoot = c.comfyModels ? path.resolve(root, c.comfyModels) : '';
-  if (!inside(path.join(root, 'user'), path.resolve(root, c.telaModels)))
-    throw new Error('tela書き込み領域は本環境のuser配下に指定してください');
+  const modelsRoot = path.resolve(root, c.comfyModels.trim() || defaultModelRoot);
+  if (inside(path.join(root, 'user', 'model-view'), modelsRoot))
+    throw new Error('モデルルートには参照リンクではなく実フォルダを指定してください');
   if (!Number.isInteger(c.readyTimeoutMs) || c.readyTimeoutMs < 1000 || c.readyTimeoutMs > 1800000)
     throw new Error('readyTimeoutMs は1000〜1800000');
   presetName(c.defaultPreset);
@@ -123,7 +125,20 @@ export function validateConfig(c, root) {
     )
       throw new Error('folderSources はモデルルート配下の相対パスのみ');
   }
-  return structuredClone({ ...c, comfyModels: modelsRoot });
+  const config = structuredClone({ ...c, comfyModels: modelsRoot });
+  delete config.telaModels;
+  return config;
+}
+
+export function storedConfig(config, root) {
+  const absolute = path.resolve(root, config.comfyModels);
+  const relative = path.relative(root, absolute).split(path.sep).join('/');
+  return { ...config, comfyModels: inside(root, absolute) ? relative || '.' : absolute };
+}
+
+export async function prepareDefaultModels(root) {
+  for (const dir of [...folders, 'llm'])
+    await fs.mkdir(path.join(root, defaultModelRoot, dir), { recursive: true });
 }
 export async function atomicJson(file, value) {
   await fs.mkdir(path.dirname(file), { recursive: true });
@@ -148,10 +163,8 @@ export async function sourceFolder(config, dir) {
   return real;
 }
 export async function listFiles(config, root, dir) {
-  const sources = [
-    await sourceFolder(config, dir),
-    path.resolve(root, config.telaModels, dir),
-  ].filter(Boolean);
+  const source = await sourceFolder(config, dir);
+  if (!source) return [];
   const result = [];
   const seen = new Set();
   async function walk(base, current, depth = 0) {
@@ -182,7 +195,7 @@ export async function listFiles(config, root, dir) {
       }
     }
   }
-  for (const src of sources) await walk(src, src);
+  await walk(source, source);
   return result.sort((a, b) => a.name.localeCompare(b.name));
 }
 export async function resolveAsset(config, root, dir, name) {
@@ -240,7 +253,7 @@ export async function commandFor(config, root, raw) {
     argv,
     env: {
       COMFYUI_MODELS: path.join(root, 'user', 'model-view'),
-      TELA_MODELS: path.resolve(root, config.telaModels),
+      TELA_MODELS: path.resolve(root, config.comfyModels),
       TELA_CACHE: path.join(root, 'user', 'cache'),
       TELA_OUTPUT_DIR: path.join(root, 'user', 'outputs'),
       TEMP: path.join(root, 'user', 'tmp'),
@@ -265,6 +278,6 @@ export async function prepareModelView(config, root) {
     }
     if (source) await fs.symlink(source, link, process.platform === 'win32' ? 'junction' : 'dir');
   }
-  for (const dir of [config.telaModels, 'user/cache', 'user/tmp'])
+  for (const dir of ['user/cache', 'user/tmp'])
     await fs.mkdir(path.resolve(root, dir), { recursive: true });
 }

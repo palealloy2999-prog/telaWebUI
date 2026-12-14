@@ -1,8 +1,44 @@
+.preset-settings,
 .runtime-settings {
   display: grid;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
   gap: 20px;
+}
+
+.field-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 17px 0 9px;
+}
+
+.field-heading > h3 {
+  margin: 0;
+}
+
+.field-heading > .field-help {
+  flex-shrink: 0;
+  margin: 0;
+}
+
+summary.field-heading,
+legend.field-heading {
+  margin: 0;
+  width: 100%;
+}
+
+summary.field-heading::before {
+  content: '▸';
+}
+
+details[open] > summary.field-heading::before {
+  content: '▾';
+}
+
+summary.field-heading > h3 {
+  margin-right: auto;
 }
 
 .llm-settings fieldset {
@@ -12,10 +48,18 @@
   border: 0;
 }
 
-.llm-settings legend {
-  color: var(--soft);
-  font-size: 12px;
-  padding: 0;
+.settings-grid .actions > button.primary {
+  font-size: 15px;
+  font-weight: 700;
+  padding: 10px 24px;
+}
+
+.settings-grid .two-col > div {
+  min-width: 0;
+}
+
+.settings-grid .two-col .field-heading {
+  margin-top: 9px;
 }
 
 .llm-settings fieldset fieldset {

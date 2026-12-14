@@ -1,3 +1,5 @@
+import { Help } from './Help';
+import { tr } from './i18n.mjs';
 import { useEffect, useRef } from 'react';
 import { pastedMedia, referenceKind } from './clipboard';
 import { modeRefs, numbered } from './request.mjs';
@@ -39,7 +41,7 @@ export function References({
     for (const file of Array.from(files)) {
       const kind = referenceKind(file);
       if (!kind) {
-        notify(`未対応の形式: ${file.name}`);
+        notify(tr('badFile', file.name));
         continue;
       }
       const ref: RefItem = {
@@ -114,13 +116,15 @@ export function References({
   return (
     <aside className="panel references">
       <div className="section-title">
-        <h2>参照メディア</h2>
+        <h2>
+          <Help topic="media">{tr('media')}</Help>
+        </h2>
         <span className="counter">{selected.filter((r: RefItem) => r.enabled).length} active</span>
       </div>
       <div
         className="dropzone"
         tabIndex={0}
-        aria-label="参照メディアをドロップまたは貼り付け"
+        aria-label={tr('drop')}
         onPointerDown={(event) => {
           if (event.target instanceof Element && event.target.closest('button, input')) return;
           event.currentTarget.focus();
@@ -141,7 +145,7 @@ export function References({
         }}
       >
         <span className="drop-symbol">＋</span>
-        <button onClick={() => input.current?.click()}>ファイルを選択</button>
+        <button onClick={() => input.current?.click()}>{tr('choose')}</button>
         <input
           ref={input}
           type="file"
@@ -155,15 +159,19 @@ export function References({
         />
       </div>
       <div className="toolbar">
-        <button onClick={() => set(items.map((r) => ({ ...r, enabled: true })))}>全有効</button>
-        <button onClick={() => set(items.map((r) => ({ ...r, enabled: false })))}>全無効</button>
+        <button onClick={() => set(items.map((r) => ({ ...r, enabled: true })))}>
+          {tr('enable')}
+        </button>
+        <button onClick={() => set(items.map((r) => ({ ...r, enabled: false })))}>
+          {tr('disable')}
+        </button>
         <button
           onClick={() => {
             items.filter((r) => !r.enabled).forEach((r) => URL.revokeObjectURL(r.thumbUrl));
             set(items.filter((r) => r.enabled));
           }}
         >
-          無効を削除
+          {tr('removeDisabled')}
         </button>
       </div>
       <div className="ref-list">
@@ -214,9 +222,9 @@ export function References({
                     }
                   />
                   <code>
-                    {r.role || r.token || r.kind}
+                    {r.role === '対象外' ? tr('excluded') : r.role || r.token || r.kind}
                     {r.audioToken && ' ' + r.audioToken}
-                    {r.uncertain && ' · 音声番号未確定'}
+                    {r.uncertain && tr('uncertain')}
                   </code>
                 </label>
                 <span className="filename" title={r.name}>
@@ -227,7 +235,11 @@ export function References({
                   {r.durationS ? ` · ${r.durationS.toFixed(1)}s` : ''}
                 </small>
               </div>
-              <button className="icon" aria-label={`${r.name}を削除`} onClick={() => remove(r.id)}>
+              <button
+                className="icon"
+                aria-label={tr('removeFile', r.name)}
+                onClick={() => remove(r.id)}
+              >
                 ×
               </button>
             </article>
@@ -235,18 +247,20 @@ export function References({
         )}
       </div>
       {!items.length && (!params.mode || params.mode === 'Ref2VA') && (
-        <p className="hint">参照を有効にすると、プロンプト用の番号が表示されます。</p>
+        <p className="hint">{tr('tokensHint')}</p>
       )}
       <details>
-        <summary>参照の解像度</summary>
+        <summary>
+          <Help topic="refSize">{tr('refSize')}</Help>
+        </summary>
         {(['sheetMegapixels', 'guideMegapixels'] as const).map((key, i) => (
           <label key={key}>
-            {i ? '動画 guide-megapixels' : '画像 sheet-megapixels'}
+            <Help topic={i ? 'videoMpx' : 'imageMpx'}>{i ? tr('videoMpx') : tr('imageMpx')}</Help>
             <input
               type="number"
               min="0.01"
               step="0.01"
-              placeholder="サーバ既定"
+              placeholder={tr('serverDefault')}
               value={params[key] ?? ''}
               onChange={(e) =>
                 setParams({
@@ -258,7 +272,7 @@ export function References({
           </label>
         ))}
       </details>
-      <p className="hint">生成時に参照ファイルも保存し、リロード時に復元します。</p>
+      <p className="hint">{tr('refHint')}</p>
     </aside>
   );
 }

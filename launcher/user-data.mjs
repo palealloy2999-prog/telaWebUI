@@ -4,7 +4,14 @@ import { createWriteStream } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { atomicJson, inside, validatePreset } from './core.mjs';
+import {
+  atomicJson,
+  inside,
+  validatePreset,
+  defaultModelRoot,
+  prepareDefaultModels,
+  storedConfig,
+} from './core.mjs';
 
 async function copyIfMissing(source, destination) {
   try {
@@ -69,25 +76,27 @@ export async function initializeUserData(root) {
     }
   }
   const config = JSON.parse(await fs.readFile(configFile, 'utf8'));
-  let changed = false;
-  if (config.comfyModels && !path.isAbsolute(config.comfyModels)) {
-    if (config.comfyModels === 'Models') {
-      for (const name of ['diffusion_models', 'text_encoders', 'vae', 'loras', 'plato_keys'])
-        await fs.mkdir(path.join(root, 'Models', name), { recursive: true });
+  // Keep an existing library in place. Only fall back to the former write
+  // directory when there was no configured model library.
+  const previous = JSON.stringify(config);
+  let selected = path.resolve(root, config.comfyModels || config.telaModels || defaultModelRoot);
+  // Git can remove the old Models directory when it contained only .gitkeep files.
+  if (selected === path.join(root, 'Models')) {
+    try {
+      await fs.access(selected);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      selected = path.resolve(root, config.telaModels || defaultModelRoot);
     }
-    config.comfyModels = path.resolve(root, config.comfyModels);
-    changed = true;
   }
-  const oldModels = path.resolve(root, config.telaModels);
-  if (inside(path.join(root, 'runtime'), oldModels)) {
-    const migration = moved.find((item) => inside(item.from, oldModels));
-    const nextModels = migration
-      ? path.join(migration.to, path.relative(migration.from, oldModels))
-      : path.join(userDir, 'tela-data', 'models');
-    config.telaModels = path.relative(root, nextModels).split(path.sep).join('/');
-    changed = true;
-  }
-  if (changed) await atomicJson(configFile, config);
+  const migration = moved.find((item) => inside(item.from, selected));
+  config.comfyModels = migration
+    ? path.join(migration.to, path.relative(migration.from, selected))
+    : selected;
+  delete config.telaModels;
+  if (config.comfyModels === path.resolve(root, defaultModelRoot)) await prepareDefaultModels(root);
+  const stored = storedConfig(config, root);
+  if (JSON.stringify(stored) !== previous) await atomicJson(configFile, stored);
   for (const name of ['launcher.config.json', 'presets']) {
     const from = path.resolve(root, name),
       to = path.resolve(userDir, 'legacy', `${name}-${randomUUID()}`);

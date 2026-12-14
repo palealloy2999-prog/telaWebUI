@@ -75,7 +75,7 @@ export interface StoredGeneration extends Omit<SavedGeneration, 'refs'> {
 export interface UserState {
   generation: StoredGeneration | null;
   history: JobRecord[] | null;
-  preferences: { autoSave: boolean; embedMetadata?: boolean } | null;
+  preferences: { autoSave: boolean; embedMetadata?: boolean; language?: 'ja' | 'en' } | null;
 }
 export interface Preset {
   name: string;
@@ -97,7 +97,6 @@ export interface Config {
   webPort: number;
   telaPort: number;
   comfyModels: string;
-  telaModels: string;
   defaultPreset: string;
   readyTimeoutMs: number;
   folderSources: Record<string, string>;

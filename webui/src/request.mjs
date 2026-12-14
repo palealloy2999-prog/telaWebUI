@@ -1,3 +1,4 @@
+import { tr } from './i18n.mjs';
 import { scheduledParams, validSeed } from './generation.mjs';
 export const advancedKeys = [
   'spark-warmup',
@@ -142,28 +143,25 @@ export function refWarnings(prompt, refs, params = {}) {
   const unknown = numbered(refs, params).some((r) => r.uncertain);
   const used = [...prompt.matchAll(/<(?:Picture|Video|Audio) \d+>/g)].map((m) => m[0]);
   const warnings = [...new Set(used.filter((t) => !tokens.has(t)))].map((t) =>
-    unknown && t.startsWith('<Audio ')
-      ? `${t} の番号を確認できません`
-      : `${t} の有効参照がありません`,
+    unknown && t.startsWith('<Audio ') ? tr('unknownToken', t) : tr('noToken', t),
   );
-  if (tokens.size && !used.length) warnings.push('有効参照がプロンプト内で参照されていません');
+  if (tokens.size && !used.length) warnings.push(tr('unused'));
   return warnings;
 }
 export function buildRequest(prompt, p, refs, media = [], preset = {}) {
   p = scheduledParams(p, preset);
-  if (!prompt.trim()) throw new Error('プロンプトを入力してください');
+  if (!prompt.trim()) throw new Error(tr('emptyPrompt'));
   const match = /^(\d+)x(\d+)$/.exec(p.size);
   if (!match || match.slice(1).some((v) => +v < 32 || +v % 32))
-    throw new Error('サイズは32の倍数で指定してください');
+    throw new Error(tr('invalidMultiple'));
   validSeed(p.seed);
-  if (!Number.isInteger(p.frames) || p.frames < 1)
-    throw new Error('フレーム数は1以上の整数で指定してください');
+  if (!Number.isInteger(p.frames) || p.frames < 1) throw new Error(tr('invalidFrames'));
   const options = [];
   if (flModes.includes(p.mode)) {
     const needed = { T2VA: 0, I2VA: 1, FL2VA: 2 }[p.mode];
     if (media.filter((r) => r.enabled && r.kind === 'picture').length !== needed)
-      throw new Error(`${p.mode}には有効な画像が${needed}枚必要です`);
-    if (needed && p.frames < 5) throw new Error('キーフレームには5フレーム以上必要です');
+      throw new Error(tr('needImages', p.mode, needed));
+    if (needed && p.frames < 5) throw new Error(tr('keyframes'));
     if (needed) options.push(needed === 1 ? 'pins=0' : `pins=0,${p.frames - 1}`);
   }
   if (p.spark !== undefined) options.push(`spark=${p.spark ? 'on' : 'off'}`);
@@ -172,13 +170,13 @@ export function buildRequest(prompt, p, refs, media = [], preset = {}) {
     ['guideMegapixels', 'guide-megapixels'],
   ]) {
     if (p[field] !== undefined) {
-      if (!Number.isFinite(p[field]) || p[field] <= 0) throw new Error(`${key} は正の数`);
+      if (!Number.isFinite(p[field]) || p[field] <= 0) throw new Error(tr('positive', key));
       options.push(`${key}=${p[field]}`);
     }
   }
   for (const [key, val] of Object.entries(p.advanced || {})) {
     if (key === 'pins' && flModes.includes(p.mode)) continue;
-    if (!advancedKeys.includes(key)) throw new Error(`未対応の詳細パラメータ: ${key}`);
+    if (!advancedKeys.includes(key)) throw new Error(tr('unknownParam', key));
     if (String(val).trim()) options.push(`${key}=${val}`);
   }
   const result = {
@@ -203,9 +201,7 @@ export function requestPreview(payload) {
       refs: payload.refs.map((ref) => {
         if (typeof ref !== 'string' || !ref.startsWith('data:')) return ref;
         const comma = ref.indexOf(',');
-        return comma < 0
-          ? '[メディアデータ省略]'
-          : `${ref.slice(0, comma + 1)}[メディアデータ省略]`;
+        return comma < 0 ? tr('omitted') : ref.slice(0, comma + 1) + tr('omitted');
       }),
     }),
   );

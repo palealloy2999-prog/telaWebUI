@@ -1,3 +1,4 @@
+import { tr } from './i18n.mjs';
 export const presetDisplayName = (preset) => preset.label || preset.name;
 const normalized = (value) => value.trim().toLocaleLowerCase();
 export function matchingPreset(presets, value) {
@@ -17,7 +18,7 @@ export function newPresetDraft(source) {
 }
 export function newPreset(source, label) {
   label = label.trim();
-  if (!label || label.length > 80) throw new Error('プリセット名を80文字以内で入力してください');
+  if (!label || label.length > 80) throw new Error(tr('invalidName'));
   return {
     ...structuredClone(source),
     name: `preset-${crypto.randomUUID()}`,

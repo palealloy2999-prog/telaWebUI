@@ -215,9 +215,13 @@ test('model resolver reads nested external files without copying and rejects amb
     readyTimeoutMs: 1000,
     folderSources: { diffusion_models: 'DiffusionModels/minimax' },
   };
-  validateConfig(config, root);
+  const normalized = validateConfig(config, root);
+  assert.equal('telaModels' in normalized, false);
+  await fs.mkdir(path.join(root, 'user/data/diffusion_models'), { recursive: true });
+  await fs.writeFile(path.join(root, 'user/data/diffusion_models/model.safetensors'), 'old');
   await prepareModelView(config, root);
   const cmd = await commandFor(config, root, preset);
+  assert.equal(cmd.env.TELA_MODELS, config.comfyModels);
   assert.equal(
     cmd.argv[cmd.argv.indexOf('--checkpoint') + 1],
     path.join(config.comfyModels, 'DiffusionModels', 'minimax', 'model.safetensors'),

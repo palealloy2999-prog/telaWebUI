@@ -294,8 +294,12 @@ main {
   padding: 3px 6px;
   background: #101211;
   color: #fff;
-  font: 700 10px/1 Arial, sans-serif;
-  text-shadow: 0 1px 3px #000, 0 0 4px #000b;
+  font:
+    700 10px/1 Arial,
+    sans-serif;
+  text-shadow:
+    0 1px 3px #000,
+    0 0 4px #000b;
 }
 
 .resource-meter i {
@@ -306,27 +310,27 @@ main {
   box-shadow: inset 0 0 5px #0005;
 }
 
-.resource-meter[data-resource="CPU"] i {
+.resource-meter[data-resource='CPU'] i {
   background: #e4960e;
 }
 
-.resource-meter[data-resource="RAM"] i {
+.resource-meter[data-resource='RAM'] i {
   background: #129929;
 }
 
-.resource-meter[data-resource="GPU"] i {
+.resource-meter[data-resource='GPU'] i {
   background: #117ed8;
 }
 
-.resource-meter[data-resource="Temp"] i {
+.resource-meter[data-resource='Temp'] i {
   background: #77a927;
 }
 
-.resource-meter[data-heat="warm"] i {
+.resource-meter[data-heat='warm'] i {
   background: #ff8c00;
 }
 
-.resource-meter[data-heat="hot"] i {
+.resource-meter[data-heat='hot'] i {
   background: #f00;
 }
 
@@ -983,6 +987,42 @@ nav button.selected {
   color: #abb9af;
 }
 
+.heading-help {
+  cursor: help;
+}
+
+.field-help {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  margin-inline-start: 5px;
+  width: 14px;
+  height: 14px;
+  border: 1px solid currentcolor;
+  border-radius: 50%;
+  font: 600 10px/1 sans-serif;
+  color: var(--soft);
+  cursor: help;
+}
+
+.field-help:is(:hover, :focus-visible) {
+  color: var(--accent);
+}
+
+.field-tooltip {
+  position: fixed;
+  z-index: 2000;
+  pointer-events: none;
+  max-width: min(320px, 90vw);
+  padding: 9px 12px;
+  border-radius: 7px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  color: var(--text);
+  font-size: 12px;
+  box-shadow: 0 4px 16px #0006;
+}
+
 .settings-grid {
   display: grid;
   grid-template-columns: minmax(300px, 0.8fr) minmax(500px, 1.2fr);
@@ -1010,34 +1050,6 @@ nav button.selected {
   margin-top: 20px;
   padding-top: 18px;
   justify-content: flex-end;
-}
-
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: #0009;
-  display: grid;
-  place-items: center;
-  z-index: 20;
-}
-
-.modal {
-  width: min(600px, 90vw);
-  max-height: 80vh;
-  overflow: auto;
-}
-
-.folder-list {
-  max-height: 350px;
-  overflow: auto;
-  margin: 15px 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.folder-list button {
-  text-align: left;
 }
 
 button.danger {

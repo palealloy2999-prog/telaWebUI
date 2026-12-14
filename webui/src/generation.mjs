@@ -1,3 +1,4 @@
+import { tr } from './i18n.mjs';
 export const aspectRatios = [
   ['1:1', 'square'],
   ['3:4', 'portrait'],
@@ -22,22 +23,20 @@ export function formDefaults(defaults = {}, fallback = {}) {
 export function resolutionFor(ratio, megapixels) {
   const [a, b] = ratio.split(':').map(Number);
   if (!(a > 0 && b > 0 && Number.isFinite(megapixels) && megapixels > 0))
-    throw new Error('比率とMpxが不正です');
+    throw new Error(tr('invalidSize'));
   const width = Math.max(32, Math.round(Math.sqrt((megapixels * 1e6 * a) / b) / 32) * 32);
   const height = Math.max(32, Math.round(Math.sqrt((megapixels * 1e6 * b) / a) / 32) * 32);
   return `${width}x${height}`;
 }
 export function framesForSeconds(seconds) {
-  if (!Number.isFinite(seconds) || seconds < 0)
-    throw new Error('秒数は0以上の数値で指定してください');
+  if (!Number.isFinite(seconds) || seconds < 0) throw new Error(tr('invalidSeconds'));
   const frames = Math.max(5, Math.round(seconds * 24));
   return frames + ((5 - (frames % 17) + 17) % 17);
 }
-export const seedWarning =
-  'Seed 0はtelaが乱数に置き換えるため再現できません。正の整数を指定してください。';
+export const seedWarning = () => tr('zeroSeed');
 export function validSeed(seed) {
-  if (seed === 0) throw new Error(seedWarning);
-  if (!Number.isSafeInteger(seed) || seed < 1) throw new Error('Seedは正の整数で指定してください');
+  if (seed === 0) throw new Error(seedWarning());
+  if (!Number.isSafeInteger(seed) || seed < 1) throw new Error(tr('invalidSeed'));
   return seed;
 }
 export function nextSeed(seed, mode, random = () => crypto.getRandomValues(new Uint32Array(1))[0]) {
@@ -91,7 +90,7 @@ export function schedule(params, preset = {}) {
     return {
       steps: undefined,
       knots,
-      error: 'knotsは0～1の値を大きい順に2つ以上、重複なく指定してください',
+      error: tr('invalidKnots'),
     };
   return { steps: values.length - 1, knots, error: '' };
 }
@@ -102,8 +101,8 @@ export function scheduledParams(params, preset = {}) {
 }
 export function formatSeconds(seconds) {
   return typeof seconds === 'number' && Number.isFinite(seconds)
-    ? `${Math.max(0, seconds).toFixed(1)}秒`
-    : '算出中';
+    ? `${Math.max(0, seconds).toFixed(1)}${tr('seconds')}`
+    : tr('calculating');
 }
 export function remainingSeconds(elapsed, progress) {
   return progress > 0 && progress < 100 && elapsed >= 0
@@ -113,38 +112,38 @@ export function remainingSeconds(elapsed, progress) {
 
 // tela v0.5.19 serve/http.cpp relay_progress reports integer percentages only.
 export function generationStage(progress, steps) {
-  if (!Number.isFinite(progress) || progress < 1) return '生成中';
-  if (progress < 5) return '生成準備中';
-  if (progress < 15) return 'エンコード中';
-  if (progress < 18) return 'サンプリング準備中';
+  if (!Number.isFinite(progress) || progress < 1) return tr('generating');
+  if (progress < 5) return tr('preparing');
+  if (progress < 15) return tr('encoding');
+  if (progress < 18) return tr('beforeSample');
   if (progress < 86) {
-    if (!Number.isSafeInteger(steps) || steps < 1) return 'サンプリング中';
+    if (!Number.isSafeInteger(steps) || steps < 1) return tr('sampling');
     // Invert floor(67 * fraction), advancing at each rounded-down boundary.
     const step =
       progress === 18 ? 1 : Math.min(steps, Math.ceil(((progress - 18 + 1) * steps) / 67));
-    return `サンプリング中 Step ${step} / ${steps}`;
+    return `${tr('sampling')} Step ${step} / ${steps}`;
   }
-  if (progress < 95) return 'デコード中';
-  if (progress < 99) return '出力処理中';
-  return progress < 100 ? '最終処理中' : '完了';
+  if (progress < 95) return tr('decoding');
+  if (progress < 99) return tr('writing');
+  return progress < 100 ? tr('finishing') : tr('complete');
 }
 
 export function timingRows(tela) {
   const labels = {
-    encode_ms: 'エンコード',
-    dit_ms: 'DiT推論',
-    decode_ms: 'デコード',
-    io_ms: '入出力',
-    wall_ms: '総処理時間',
-    cache_hit: 'キャッシュヒット',
+    encode_ms: tr('encode'),
+    dit_ms: tr('dit'),
+    decode_ms: tr('decode'),
+    io_ms: tr('io'),
+    wall_ms: tr('wall'),
+    cache_hit: tr('cache'),
   };
   const rows = [];
   for (const [key, label] of Object.entries(labels)) {
     const value = tela[key];
     if (key === 'cache_hit') {
-      if (typeof value === 'boolean') rows.push([label, value ? 'あり' : 'なし']);
+      if (typeof value === 'boolean') rows.push([label, value ? tr('yes') : tr('none')]);
     } else if (Number.isFinite(value) && value >= 0) {
-      rows.push([label, (value / 1000).toFixed(3) + '秒']);
+      rows.push([label, (value / 1000).toFixed(3) + tr('seconds')]);
     }
   }
   return rows;

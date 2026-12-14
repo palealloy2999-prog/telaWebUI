@@ -78,7 +78,11 @@ test('invalid paths and job IDs cannot redirect the save operation', async (t) =
     defaultPreset: 'test',
     folderSources: {},
   };
-  assert.throws(() => validateConfig({ ...config, saveDirectory: 'relative' }, root), /フルパス/);
+  assert.throws(() => validateConfig({ ...config, saveDirectory: '../outside' }, root), /絶対パス/);
+  assert.equal(
+    validateConfig({ ...config, saveDirectory: 'output' }, root).saveDirectory,
+    'output',
+  );
   assert.equal(validateConfig({ ...config, saveDirectory: root }, root).saveDirectory, root);
 });
 test('failed downloads and interrupted streams leave no incomplete output files', async (t) => {
