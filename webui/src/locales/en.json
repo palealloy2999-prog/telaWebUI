@@ -2,6 +2,17 @@
   "locale": "en",
   "name": "English",
   "text": {
+    "cacheTitle": "Cache management",
+    "cacheRefresh": "Refresh",
+    "cacheTmp": "Temporary files",
+    "cachePrompts": "Prompt cache",
+    "cacheWeights": "Text encoder cache",
+    "cacheAll": "Clear all",
+    "cacheConfirm": "Clear the selected files ({0})?",
+    "cacheConfirmAll": "Delete temporary files and both caches? Rebuilding the text encoder cache will take extra time.",
+    "cacheStop": "Stop tela to clear the cache.",
+    "cacheSkipped": "Files still in use were kept.",
+    "cacheDone": "Cleared.",
     "save": "Save",
     "saved": "Saved",
     "unsaved": "Unsaved",
@@ -229,6 +240,9 @@
     "omitted": "[media omitted]"
   },
   "help": {
+    "cacheTmp": "Temporary videos and unfinished files from tela. Startup removes leftovers from processes that have exited.",
+    "cachePrompts": "Encoded video prompts and reference inputs. tela manages this cache with a target size of 1 GiB.",
+    "cacheWeights": "Converted Qwen3-VL NVFP4 weights. These are kept until you clear them. Rebuilding them can take time.",
     "generation": "Choose a preset and generation settings. Drop an MP4 with metadata here to restore its settings.",
     "jobs": "Check the current generation stage and elapsed time.",
     "history": "Restore settings from a previous job or run it again with the same parameters.",

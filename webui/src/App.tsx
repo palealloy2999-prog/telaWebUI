@@ -1334,6 +1334,7 @@ export default function App() {
         {config && presets.length > 0 && (
           <div hidden={tab !== 'settings'}>
             <Settings
+              active={tab === 'settings'}
               llmContext={tab === 'settings' ? llmContext : undefined}
               config={config}
               presets={presets}

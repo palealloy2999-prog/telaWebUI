@@ -1,3 +1,19 @@
+.cache-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.cache-row h3 {
+  margin: 0;
+}
+
+.cache-size {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
 .preset-settings,
 .runtime-settings {
   display: grid;

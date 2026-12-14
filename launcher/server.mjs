@@ -8,6 +8,7 @@ import { readCatalogs } from './locales.mjs';
 import { openBrowser } from './browser.mjs';
 import net from 'node:net';
 import os from 'node:os';
+import { manageCache } from './cache.mjs';
 import fs from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import path from 'node:path';
@@ -430,6 +431,8 @@ export async function createLauncher(
     }
     await atomicJson(path.join(userDir, 'history.json'), oldHistory);
   }
+  if (!(await portOpen(config.telaPort)))
+    await manageCache(userDir, 'startup').catch((error) => log(error.message));
   const server = http.createServer(async (req, res) => {
     try {
       // Loopback binding alone does not prevent malicious websites from calling localhost.
@@ -451,6 +454,26 @@ export async function createLauncher(
       const url = new URL(req.url, `http://127.0.0.1:${webPort}`),
         route = url.pathname,
         method = req.method;
+      if (route === '/launcher/cache' && method === 'GET')
+        return json(res, 200, await manageCache(userDir));
+      if (route === '/launcher/cache' && method === 'DELETE') {
+        const { scope } = await body(req, 1024);
+        if (!['tmp', 'prompts', 'weights', 'all'].includes(scope))
+          return json(res, 400, { error: 'Invalid cache scope' });
+        if (closing || child || busy || directVideos || queue.active())
+          return json(res, 409, { error: 'Stop tela and finish queued jobs first.' });
+        busy = true;
+        try {
+          if (
+            (await portOpen(activeConfig.telaPort)) ||
+            (config.telaPort !== activeConfig.telaPort && (await portOpen(config.telaPort)))
+          )
+            return json(res, 409, { error: 'Stop tela first.' });
+          return json(res, 200, await manageCache(userDir, scope));
+        } finally {
+          busy = false;
+        }
+      }
       if (route === '/launcher/llm' && method === 'GET') return json(res, 200, llm.config());
       if (route === '/launcher/llm' && method === 'PUT')
         return json(res, 200, await llm.save(await body(req)));

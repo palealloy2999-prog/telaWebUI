@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { PresetPicker } from './PresetPicker';
 import { LlmSettings } from './LlmSettings';
 import { LanguageSettings } from './LanguageSettings';
+import { CacheSettings } from './CacheSettings';
 import type { promptContext } from './request.mjs';
 import './settings.css';
 import { matchingPreset, newPreset, newPresetDraft, presetDisplayName } from './presets.mjs';
@@ -22,6 +23,7 @@ const pathExamples = {
 
 const json = (v: unknown) => JSON.stringify(v, null, 2);
 export function Settings({
+  active,
   llmContext,
   config,
   presets,
@@ -34,6 +36,7 @@ export function Settings({
   importedPreset,
 }: {
   llmContext?: ReturnType<typeof promptContext>;
+  active: boolean;
   config: Config;
   presets: Preset[];
   status?: LauncherStatus;
@@ -673,6 +676,7 @@ export function Settings({
           </div>
         </section>
         <LanguageSettings notify={notify} />
+        <CacheSettings active={active} status={status} notify={notify} />
       </div>
     </div>
   );

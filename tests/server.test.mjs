@@ -6,8 +6,44 @@ import os from 'node:os';
 import path from 'node:path';
 import { once } from 'node:events';
 import { createLauncher } from '../launcher/server.mjs';
+import { manageCache } from '../launcher/cache.mjs';
 import { mp4, metadataJob } from './fixtures/mp4.mjs';
 import { readMetadata } from '../shared/mp4-metadata.mjs';
+
+test('cache cleanup respects live owners, unrelated files, links and explicit weight removal', async (t) => {
+  const user = await fs.mkdtemp(path.join(os.tmpdir(), 'tela-cache-'));
+  t.after(() => fs.rm(user, { recursive: true, force: true }));
+  const write = async (file) => {
+    const dest = path.join(user, file);
+    await fs.mkdir(path.dirname(dest), { recursive: true });
+    await fs.writeFile(dest, '1234');
+    return dest;
+  };
+  const prompt = 'cache/prompts/' + 'a'.repeat(64) + '.blob';
+  const weight = 'cache/text-nvfp4-comfy/qwen_nvfp4_v1_323_-456_vis_pre.bin';
+  const other = await write('tmp/keep.txt');
+  const live = await write('tmp/tela_serve_' + process.pid + '_42/job.mp4');
+  await write('tmp/tela_serve_2147483646_13/old.mp4');
+  await write(prompt);
+  await write(weight);
+  await write(prompt + '.tmp.2147483646.1');
+  await write(weight + '.tmp.2147483646');
+  const unknown = await write('cache/prompts/other.blob');
+  const outside = await write('references/input.bin');
+  await fs.symlink(
+    path.dirname(outside),
+    path.join(user, 'tmp/tela_serve_2147483646_14'),
+    'junction',
+  );
+  assert.deepEqual(await manageCache(user), { tmp: 16, prompts: 4, weights: 4 });
+  await manageCache(user, 'startup');
+  assert.deepEqual(await manageCache(user), { tmp: 4, prompts: 4, weights: 4 });
+  await assert.rejects(manageCache(user, '../references'));
+  assert.deepEqual(await manageCache(user, 'prompts'), { tmp: 4, prompts: 0, weights: 4 });
+  assert.deepEqual(await manageCache(user, 'all'), { tmp: 4, prompts: 0, weights: 0 });
+  for (const file of [other, live, unknown, outside])
+    assert.equal(await fs.readFile(file, 'utf8'), '1234');
+});
 
 test('launcher streams SSE, forwards large bodies/ranges and protects local management routes', async (t) => {
   const mock = http.createServer(async (req, res) => {
@@ -69,6 +105,11 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
     await fs.rm(root, { recursive: true, force: true });
   });
   const base = `http://127.0.0.1:${port}`;
+  const cache = base + '/launcher/cache';
+  assert.deepEqual(await (await fetch(cache)).json(), { tmp: 0, prompts: 0, weights: 0 });
+  const clear = (scope) => fetch(cache, { method: 'DELETE', body: JSON.stringify({ scope }) });
+  assert.equal((await clear('../references')).status, 400);
+  assert.equal((await clear('all')).status, 409);
   const llmConfig = await (await fetch(base + '/launcher/llm')).json();
   assert.equal(llmConfig.promptSource, 'auto');
   assert.equal(llmConfig.contextSize, 32768);
