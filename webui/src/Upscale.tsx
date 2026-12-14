@@ -89,53 +89,60 @@ export function UpscaleControls({
   const current = choices.find((c) => c.name === value?.model);
   const problem = value ? upscaleProblem(value, catalog) : '';
   function select(name: string) {
+    if (!name) return change();
     const item = choices.find((c) => c.name === name);
     change({ model: name, scale: item?.fixed || 2, vae: item?.decoders[0] || '' });
   }
-  const first = choices.find((c) => c.decoders.length) ?? choices[0];
+  const raw = params.advanced.upscaler?.trim();
+  const legacy = !value && raw && !/^(off|none)$/i.test(raw) ? raw : '';
   return (
     <>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={!!value}
-          onChange={(e) => (e.target.checked ? select(first?.name || '') : change())}
-        />
-        <Help topic="upscaler">Upscale</Help>
-      </label>
+      <div className="upscale-fields">
+        <label>
+          <Help topic="upscaler">Upscale</Help>
+          <select
+            aria-label={tr('upModel')}
+            title={value?.model || legacy || tr('none')}
+            value={value?.model || (legacy ? 'legacy' : '')}
+            onChange={(e) => select(e.target.value)}
+          >
+            <option value="">{tr('none')}</option>
+            {legacy && (
+              <option value="legacy" disabled>
+                {legacy}
+              </option>
+            )}
+            {value && !current && (
+              <option value={value.model} disabled>
+                {value.model || tr('upModel')}
+              </option>
+            )}
+            {choices.map((c) => (
+              <option key={c.name} value={c.name}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <select
+          aria-label={tr('upScale')}
+          disabled={!value || !!current?.fixed}
+          value={value ? current?.fixed || value.scale : 1}
+          onChange={(e) => value && change({ ...value, scale: Number(e.target.value) })}
+        >
+          {!value ? (
+            <option value={1}>{legacy ? '—' : '×1'}</option>
+          ) : (
+            upscaleScales.map((n) => (
+              <option value={n} key={n}>
+                ×{n}
+              </option>
+            ))
+          )}
+        </select>
+      </div>
       {value && (
         <>
-          <div className="upscale-fields">
-            <select
-              aria-label={tr('upModel')}
-              title={value.model}
-              value={value.model}
-              onChange={(e) => select(e.target.value)}
-            >
-              {!current && (
-                <option value={value.model} disabled>
-                  {value.model || tr('upModel')}
-                </option>
-              )}
-              {choices.map((c) => (
-                <option key={c.name} value={c.name}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label={tr('upScale')}
-              disabled={!!current?.fixed}
-              value={current?.fixed || value.scale}
-              onChange={(e) => change({ ...value, scale: Number(e.target.value) })}
-            >
-              {upscaleScales.map((n) => (
-                <option value={n} key={n}>
-                  ×{n}
-                </option>
-              ))}
-            </select>
-          </div>
           {current && (current.decoders.length > 1 || !current.decoders.includes(value.vae)) && (
             <select
               aria-label={tr('upVaes')}

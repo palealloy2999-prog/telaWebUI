@@ -317,7 +317,7 @@
     "pix_fmt": "Set the output pixel format.",
     "upModels": "Search for SeedVR2 or RelayVSR models. Enter a path relative to the WebUI or an absolute path. Leave blank for the default. Saving scans all subfolders again.",
     "upVaes": "Folder containing the SeedVR2 EMA VAE or a matching RelayVSR Flash decoder. This can differ from the video generation VAE folder.",
-    "upscaler": "tela upscales the generated video and returns only the enlarged version. Choose a scale for SeedVR2. RelayVSR uses its native scale.",
+    "upscaler": "None keeps the original resolution (×1). Selecting a model saves only the upscaled video. Choose a scale for SeedVR2. RelayVSR uses its native scale.",
     "refmod": "Enter the name of a prepared RefMod.",
     "pins": "Specify frames to anchor reference images.",
     "keyframe-until": "Release keyframes below this sigma threshold. Zero keeps them throughout.",

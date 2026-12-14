@@ -1021,15 +1021,6 @@ export default function App() {
               <output className="hint resolution-output" aria-label={tr('resolution')}>
                 {params.size.replace('x', ' × ')} px
               </output>
-              <UpscaleControls
-                params={params}
-                catalog={upscaleCatalog}
-                change={(upscale) => {
-                  const advanced = { ...params.advanced };
-                  delete advanced.upscaler;
-                  patch({ upscale, advanced });
-                }}
-              />
               <div className="compact-field">
                 <label>
                   <Help topic="duration">Duration (s)</Help>
@@ -1129,14 +1120,25 @@ export default function App() {
                   <option value="none">none</option>
                 </select>
               </label>
-              <label className="check">
-                <input
-                  type="checkbox"
-                  checked={params.spark ?? false}
-                  onChange={(e) => patch({ spark: e.target.checked })}
-                />
+              <label>
                 <Help topic="spark">Spark</Help>
+                <select
+                  value={params.spark ? 'on' : 'off'}
+                  onChange={(e) => patch({ spark: e.target.value === 'on' })}
+                >
+                  <option value="on">{tr('enabled')}</option>
+                  <option value="off">{tr('disabled')}</option>
+                </select>
               </label>
+              <UpscaleControls
+                params={params}
+                catalog={upscaleCatalog}
+                change={(upscale) => {
+                  const advanced = { ...params.advanced };
+                  delete advanced.upscaler;
+                  patch({ upscale, advanced });
+                }}
+              />
               <details>
                 <summary>
                   <Help topic="advanced">Advanced Parameters</Help>

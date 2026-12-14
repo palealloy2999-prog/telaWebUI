@@ -204,10 +204,10 @@ All four modes are available with every checkpoint. Choose a mode your model sup
 ### Upscale a generated video
 
 1. Place the upscaler in `user/tela-data/models/upscale_models/` and its VAE or decoder in `user/tela-data/models/vae/`. To reuse existing folders, enter both paths under **Settings → Upscale settings**. Paths can be absolute or relative to the WebUI root. Click **Save** to rescan the folders and their subfolders.
-2. Choose the **base resolution** in Generation settings and enable **Upscale** below Resolution. Select the model and scale, then check the final dimensions. A decoder selector appears if several files match.
+2. Choose the **base resolution** in Generation settings. Under Spark, select a model and scale in **Upscale**, or choose **None** to keep the original resolution (×1). Selecting a model displays the final dimensions. A decoder selector appears if several files match.
 3. Click **Run**. tela generates the video, upscales it and returns only the enlarged version. For example, ×2 takes 1024 × 576 to 2048 × 1152. The launcher restarts tela when a change in configuration requires it.
 
-Upscale is off by default. SeedVR2 requires its EMA VAE and supports ×1.5, ×2 (default), ×2.5, ×3 and ×4 in the UI. RelayVSR requires a matching Flash decoder and uses its fixed ×2 or ×4 scale. Discovery relies on the distributed filenames. Avoid duplicate filenames in each search folder.
+Upscale defaults to **None**. SeedVR2 requires its EMA VAE and supports ×1.5, ×2 (default), ×2.5, ×3 and ×4 in the UI. RelayVSR requires a matching Flash decoder and uses its fixed ×2 or ×4 scale. Discovery relies on the distributed filenames. Avoid duplicate filenames in each search folder.
 
 MP4 metadata restores the base resolution and upscale settings. The ComfyUI workflow records the upscale step in a Note.
 
