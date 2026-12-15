@@ -51,7 +51,7 @@
     "strength": "LoRA 強度",
     "automatic": "自動",
     "addLora": "＋ 新增 LoRA",
-    "defaultsHint": "在「生成」頁選擇此預設時，將套用其步數、CFG 和取樣器。",
+    "defaultsHint": "選取預設或儲存使用中的預設時，會套用步數、CFG 和取樣器。",
     "flagsHint": "請以 JSON 陣列填寫 extraFlags，每個元素對應一個參數。請謹慎使用。不支援 Shell 語法。",
     "previewCommand": "預覽啟動指令",
     "copied": "已複製",
@@ -279,7 +279,7 @@
     "keepAlive": "LLM 在使用後保留的秒數。設為 0 時立即卸載。生成影片前始終會先卸載 LLM。",
     "context": "指令、輸入和輸出的 token 總數上限。上下文越長，需要的記憶體越多。",
     "system": "Auto 依影片模式讀取指示，圖像使用 Image.txt。Custom 可分別編輯影片和圖像的指示。",
-    "presets": "輸入文字篩選預設，或選擇「新增預設」。儲存後，在「生成」頁選擇該預設。",
+    "presets": "輸入名稱篩選預設，或選擇「新增預設」。儲存使用中的預設後，變更會立即套用至對應的生成頁面。",
     "checkpoint": "選擇主模型。請在「生成」頁另行選擇模型支援的模式。",
     "quant": "Auto 自動偵測量化方式。僅在需要配合檔案格式時手動指定。",
     "textEncoder": "選擇處理提示詞的文字編碼器。",
@@ -288,7 +288,7 @@
     "lora": "新增 LoRA 檔案並設定強度和套用方式。不使用時留空。",
     "plato": "如果使用的小型文字編碼器需要 Plato Key，請選擇相符的金鑰。",
     "spark": "在支援的模型上啟用 Spark 稀疏注意力，嘗試加快生成速度。",
-    "defaults": "設定選擇此預設時套用的步數、CFG 和取樣器。",
+    "defaults": "儲存使用中的預設後，對應生成頁面的步數、CFG 和取樣器會同步更新。",
     "steps": "降噪步數。使用自訂 knots 時，步數由排程序列自動決定。 圖像的 Auto 使用模型的排程。",
     "cfg": "引導強度。小於或等於 1 時，負面提示詞不起作用。",
     "sampler": "選擇模型和 LoRA 推薦的取樣器。",
@@ -334,8 +334,8 @@
     "imageMedia": "拖入圖片，或按一下拖放區後按 Ctrl+V。",
     "imagePrompt": "描述主體、構圖與光線。使用 <Picture 1> 引用圖片。",
     "pngMeta": "將設定、提示詞、模型名稱、參考檔名與 ComfyUI 工作流程嵌入 PNG。使用 LLM 時也會包含原文。",
-    "pictureVae": "選擇用來編碼參考圖片的 Video VAE。Image VAE 僅用於輸出。",
-    "imageVae": "用於圖像解碼的 VAE。auto 優先尋找 Ostris，再尋找 MiniMax。",
+    "pictureVae": "Video VAE 用於編碼參考圖像。標準的 INT8 Video VAE 也能解碼靜態圖像。",
+    "imageVae": "用於解碼靜態圖像。auto 會依序尋找 Ostris 和 MiniMax 的 Image VAE。若兩者皆無，則使用 Video VAE。",
     "imageOutput": "WebUI 目錄以外的資料夾請使用絕對路徑。留空可在瀏覽器中選擇資料夾。"
   }
 }

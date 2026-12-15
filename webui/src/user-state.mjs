@@ -1,3 +1,12 @@
+import { restoreResolution } from './generation.mjs';
+import { workspaceParams } from './request.mjs';
+
+function snapshot(value, image, records) {
+  if (!value?.params) return value;
+  const params = workspaceParams(value.params, image);
+  return { ...value, params: restoreResolution(params, image, records) };
+}
+
 export async function initializeUserState(service, readLegacy) {
   const state = await service.userState();
   const [oldHistory, oldAutoSave, oldGeneration, directory] = await Promise.all([
@@ -13,13 +22,17 @@ export async function initializeUserState(service, readLegacy) {
   if (state.preferences === null)
     await service.savePreferences({ autoSave: auto, embedMetadata: embed });
   let saved;
-  if (state.generation) saved = await service.loadGeneration(state.generation);
-  else if (oldGeneration) {
-    await service.saveGeneration(oldGeneration);
-    saved = oldGeneration;
+  let imageGeneration = state.imageGeneration;
+  if (state.generation?.preset?.type === 'image') {
+    imageGeneration ??= state.generation;
+  } else if (state.generation) {
+    saved = await service.loadGeneration(snapshot(state.generation, false, records));
+  } else if (oldGeneration) {
+    saved = snapshot(oldGeneration, false, records);
+    await service.saveGeneration(saved);
   }
   return {
-    imageGeneration: state.imageGeneration,
+    imageGeneration: snapshot(imageGeneration, true, records),
     records,
     auto,
     embed,

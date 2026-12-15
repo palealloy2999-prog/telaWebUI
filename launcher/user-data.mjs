@@ -1,4 +1,6 @@
 import fs from 'node:fs/promises';
+import { workspaceParams } from '../webui/src/request.mjs';
+import { validWorkspaceResolution } from '../webui/src/generation.mjs';
 import path from 'node:path';
 import { createWriteStream } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -184,6 +186,10 @@ export async function saveGeneration(userDir, value) {
     !Array.isArray(value.refs)
   )
     throw new Error('生成入力の形式が不正です');
+  if ((value.params.mode === 'Image') !== (value.preset?.type === 'image'))
+    throw new Error('生成モードとプリセットの種類が一致しません');
+  if (!validWorkspaceResolution(value.params, value.preset?.type === 'image'))
+    throw new Error('生成モードに対応していない解像度です');
   const refs = await Promise.all(
     value.refs.map(async (ref) => {
       if (
@@ -200,7 +206,7 @@ export async function saveGeneration(userDir, value) {
     version: 1,
     prompt: value.prompt,
     ...(value.draft ? { draft: value.draft } : {}),
-    params: value.params,
+    params: workspaceParams(value.params, value.preset?.type === 'image'),
     refs,
     ...(value.preset ? { preset: validatePreset(value.preset) } : {}),
   };

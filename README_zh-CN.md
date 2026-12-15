@@ -44,10 +44,10 @@ telaWebUI 是面向 MiniMax-H3 的本地 Web 界面和 Windows 启动器，使�
 
    <img width="722" height="576" alt="telaWebUI 安装窗口，列出运行环境、视频模型、提示词辅助和超分辨率选项" src="https://github.com/user-attachments/assets/e7d7c405-48a1-4c82-a240-d2f88514fef0" />
 
-3. 选择视频模型的安装方式。
-   - **下载**：首次安装时默认选中 Ref2VA · Pika H3 Flex 的五个文件（约 53.5 GB）。可按需选择 LLM 和超分辨率模型。
+3. 选择生成模型的安装方式。
+   - **下载**：首次安装时默认选中 Ref2VA · Pika H3 Flex 的五个文件（约 53.5 GB）。选择「图像 · 轻量配置」可选中图像生成所需的三个文件（约 38.5 GB）。两种配置都可以逐项调整。
    - **已有文件夹**：首次安装时使用已有模型库。请选择 tela 可以写入的文件夹。
-   - **跳过**：仅安装运行环境，跳过视频模型下载。
+   - **跳过**：仅安装运行环境，跳过生成模型下载。
 4. 确认可用空间和下载条款，依次点击 **开始安装 → 启动 WebUI**。以后使用 `start-ui.cmd` 启动。
 
 如需添加模型，请先关闭 WebUI，再运行 `setup.cmd`。可查阅[下载来源和 SHA-256 哈希值](scripts/setup/manifest.json)。
@@ -66,7 +66,7 @@ telaWebUI 是面向 MiniMax-H3 的本地 Web 界面和 Windows 启动器，使�
 ## 启动、重启和退出
 
 - **启动**：双击 `start-ui.cmd`。WebUI 就绪后，启动器会打开默认浏览器。运行任务时会启动 tela。
-- **应用模型更改**：在设置中保存预设，再到生成页面选择该预设。启动器会在下一项任务前按需重启 tela。
+- **应用模型更改**：保存正在使用的预设后，更改会立即应用到对应的视频或图像生成页面。运行中和排队中的任务保留提交时的设置。启动器会在下一项任务前按需重启 tela。
 - **重启启动器**：先保存需要的视频，取消运行中和排队中的任务，再运行 `scripts/restart.cmd`。若仍有临时视频，脚本会请求确认。
 - **退出**：在启动器控制台按 **Ctrl+C**。启动器及其启动的 tela 和 llama-server 进程会一起停止。
 - **只停止 tela**：点击页面底部的 **停止 tela**，WebUI 会继续运行。点击同一位置的 **启动 tela** 即可再次启动。
@@ -85,8 +85,8 @@ WebUI 默认监听 `127.0.0.1:5174`，tela 默认监听 `127.0.0.1:8765`，均�
 
 ### 图像生成
 
-1. 在 `setup.cmd` 中勾选可选的图像模型。要使用已有模型，请在设置的图像预设中选择 [MiniMax-H3-Image](https://huggingface.co/Comfy-Org/MiniMax-H3-Image) 的 checkpoint、文本编码器和 Image VAE。处理参考图像还需要 Video VAE。
-2. 在「图像生成」中选择 **minimax-h3-image-int8**，设置宽高比和分辨率（最低 2 Mpx，默认 4 Mpx）。可只输入提示词，也可添加参考图像并用 `<Picture 1>` 引用。Steps 的 Auto 使用模型的调度方案。LLM 的 Auto 读取 `LLM/system_prompt/Image.txt`。
+1. 在 `setup.cmd` 中选择「下载」，然后点击「图像 · 轻量配置」，即可获取 [MiniMax H3 Image INT8](https://huggingface.co/Comfy-Org/MiniMax-H3-Image)、[Qwen3-VL 32B INT4](https://huggingface.co/sfumato-ai/MiniMax-H3-INT4) 和 Video VAE INT8。Video VAE 可读取参考图像并输出静态图像。[Image VAE](https://huggingface.co/Comfy-Org/MiniMax-H3-Image/tree/main/vae) 为可选项，仅用于输出静态图像。
+2. 在「图像生成」中选择 **minimax-h3-image-int8-int4**（文本编码器也使用 INT8 时选 **minimax-h3-image-int8**），设置宽高比和分辨率（最低 2 Mpx，默认 4 Mpx）。可只输入提示词，也可添加参考图像并用 `<Picture 1>` 引用。Steps 的 Auto 使用模型的调度方案。LLM 的 Auto 读取 `LLM/system_prompt/Image.txt`。
 3. 点击 **Run** 加入图像和视频共用的队列。PNG 保存位置可在「图像输出文件夹」设置。点击「发送到视频生成」即可将结果添加为视频参考图像。
 
 将包含 META 的 PNG 拖到图像生成设置可恢复设置，拖到参考区只会添加素材，拖到 ComfyUI 可打开工作流。参考文件只记录文件名。自动选择的 VAE 和调度方案可能需要在 ComfyUI 中调整。

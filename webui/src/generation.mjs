@@ -13,6 +13,46 @@ export const aspectRatios = [
 export const megapixelChoices = [
   0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 0.97, 1, 1.2, 1.5, 1.8, 2, 2.2, 2.5, 2.8, 3,
 ];
+export const imageMegapixelChoices = [2, 3, 4, 4.194304, 6, 8, 10, 12, 14, 16, 16.777216];
+
+export function validWorkspaceResolution(params, image) {
+  // Older metadata may carry only an exact pixel size.
+  if (params.megapixels == null) return true;
+  if (!(image ? imageMegapixelChoices : megapixelChoices).includes(params.megapixels)) return false;
+  if (!params.aspectRatio || !params.size) return true;
+  return (
+    aspectRatios.some(([ratio]) => ratio === params.aspectRatio) &&
+    params.size === resolutionFor(params.aspectRatio, params.megapixels)
+  );
+}
+
+/** @param {Array<{status:string, preset?:{type?:string}, createdAt:number, params:any}>} history */
+export function restoreResolution(params, image, history = []) {
+  if (validWorkspaceResolution(params, image)) return params;
+  // When only the cached dimensions are stale, retain this tab's valid controls.
+  if (
+    params.megapixels != null &&
+    aspectRatios.some(([ratio]) => ratio === params.aspectRatio) &&
+    validWorkspaceResolution({ megapixels: params.megapixels }, image)
+  ) {
+    return { ...params, size: resolutionFor(params.aspectRatio, params.megapixels) };
+  }
+  const previous = history
+    .filter(
+      (job) =>
+        job.status === 'completed' &&
+        (job.preset?.type === 'image') === image &&
+        (job.params?.mode === 'Image') === image &&
+        job.params?.megapixels != null &&
+        validWorkspaceResolution(job.params, image) &&
+        aspectRatios.some(([ratio]) => ratio === job.params.aspectRatio),
+    )
+    .sort((a, b) => b.createdAt - a.createdAt)[0]?.params;
+  const aspectRatio = previous?.aspectRatio ?? (image ? '1:1' : '16:9');
+  const megapixels = previous?.megapixels ?? (image ? 4 : 0.6);
+  return { ...params, aspectRatio, megapixels, size: resolutionFor(aspectRatio, megapixels) };
+}
+
 export function formDefaults(defaults = {}, fallback = {}) {
   return {
     steps: defaults.steps ?? fallback.steps ?? 4,

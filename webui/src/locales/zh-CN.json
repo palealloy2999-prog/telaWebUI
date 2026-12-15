@@ -51,7 +51,7 @@
     "strength": "LoRA 强度",
     "automatic": "自动",
     "addLora": "＋ 添加 LoRA",
-    "defaultsHint": "在“生成”页选择此预设时，将应用其步数、CFG 和采样器。",
+    "defaultsHint": "选择预设或保存当前使用的预设时，会应用步数、CFG 和采样器。",
     "flagsHint": "请以 JSON 数组填写 extraFlags，每个元素对应一个参数。请谨慎使用。不支持 Shell 语法。",
     "previewCommand": "预览启动命令",
     "copied": "已复制",
@@ -279,7 +279,7 @@
     "keepAlive": "LLM 在使用后保留的秒数。设为 0 时立即卸载。生成视频前始终会先卸载 LLM。",
     "context": "指令、输入和输出的 token 总数上限。上下文越长，需要的内存越多。",
     "system": "Auto 根据视频模式读取指令，图像使用 Image.txt。Custom 可分别编辑视频和图像的指令。",
-    "presets": "输入文字筛选预设，或选择“新建预设”。保存后，在“生成”页选择该预设。",
+    "presets": "输入名称筛选预设，或选择“新建预设”。保存正在使用的预设后，更改会立即应用到对应的生成页面。",
     "checkpoint": "选择主模型。请在“生成”页另行选择模型支持的模式。",
     "quant": "Auto 自动检测量化方式。仅在需要匹配文件格式时手动指定。",
     "textEncoder": "选择处理提示词的文本编码器。",
@@ -288,7 +288,7 @@
     "lora": "添加 LoRA 文件并设置强度和应用方式。不使用时留空。",
     "plato": "如果使用的小型文本编码器需要 Plato Key，请选择匹配的密钥。",
     "spark": "在支持的模型上启用 Spark 稀疏注意力，尝试加快生成速度。",
-    "defaults": "设置选择此预设时应用的步数、CFG 和采样器。",
+    "defaults": "保存正在使用的预设后，对应生成页面的步数、CFG 和采样器会同步更新。",
     "steps": "去噪步数。使用自定义 knots 时，步数由调度序列自动决定。 图像的 Auto 使用模型的调度方案。",
     "cfg": "引导强度。小于或等于 1 时，负面提示词不起作用。",
     "sampler": "选择模型和 LoRA 推荐的采样器。",
@@ -334,8 +334,8 @@
     "imageMedia": "拖入图片，或点击拖放区后按 Ctrl+V。",
     "imagePrompt": "描述主体、构图和光线。使用 <Picture 1> 引用图片。",
     "pngMeta": "将设置、提示词、模型名、参考文件名和 ComfyUI 工作流嵌入 PNG。使用 LLM 时还包含原文。",
-    "pictureVae": "选择用于编码参考图片的 Video VAE。Image VAE 仅用于输出。",
-    "imageVae": "用于图像解码的 VAE。auto 优先查找 Ostris，其次是 MiniMax。",
+    "pictureVae": "Video VAE 用于编码参考图像。标准的 INT8 Video VAE 也可用于解码静态图像。",
+    "imageVae": "用于解码静态图像。auto 会依次查找 Ostris 和 MiniMax 的 Image VAE。如果都没有，则使用 Video VAE。",
     "imageOutput": "WebUI 目录以外的文件夹请使用绝对路径。留空可在浏览器中选择文件夹。"
   }
 }

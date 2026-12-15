@@ -44,10 +44,10 @@ The tested setup used tela **v0.5.19 / Windows cu134** and Node.js **v24.16.0**.
 
    <img width="722" height="576" alt="telaWebUI Setup window showing runtime components and model options for video generation, prompt expansion, and upscaling" src="https://github.com/user-attachments/assets/e7d7c405-48a1-4c82-a240-d2f88514fef0" />
 
-3. Choose how to set up video models:
-   - **Download**: Fresh installs select the five Ref2VA · Pika H3 Flex files (about 53.5 GB). Select any optional LLMs or upscalers you need.
+3. Choose how to install the generation models.
+   - **Download**: Fresh installs select the five Ref2VA · Pika H3 Flex files (about 53.5 GB). Choose **Image · Lightweight** for the three image generation files (about 38.5 GB). You can customize either selection.
    - **Existing folder**: Reuse a model library on first setup. Choose a folder tela can write to.
-   - **Skip**: Set up the runtime without downloading video models.
+   - **Skip**: Set up the runtime without downloading generation models.
 4. Check free space and the download terms, then click **Start installation → Launch WebUI**. Use `start-ui.cmd` for subsequent launches.
 
 To add models later, close the WebUI before running `setup.cmd` again. See [download sources and SHA-256 hashes](scripts/setup/manifest.json).
@@ -66,7 +66,7 @@ Point your agent to the [setup skill](skill/tela-webui-setup/SKILL.md) (Japanese
 ## Start, restart and stop
 
 - **Start** — Double-click `start-ui.cmd`. The launcher opens your default browser when the WebUI is ready. tela starts when you run a job.
-- **Apply model changes** — Save the preset in Settings and select it on the generation screen. The launcher restarts tela before the next job if required.
+- **Apply model changes** — Saving the active preset immediately updates the corresponding Video or Image tab. Running and queued jobs keep the settings they had when submitted. The launcher restarts tela before the next job if required.
 - **Restart the launcher** — Save any videos you want to keep and cancel running and queued jobs. Run `scripts/restart.cmd`. The script asks for confirmation if temporary videos remain.
 - **Exit** — Press **Ctrl+C** in the launcher console. This stops the launcher and the tela and llama-server processes it started.
 - **Stop tela only** — Click **Stop tela** at the bottom of the screen. The WebUI stays open. Click **Start tela** in the same location to start it again.
@@ -85,8 +85,8 @@ To add a language, copy [ja.json](webui/src/locales/ja.json) or [en.json](webui/
 
 ### Generate an image
 
-1. Select the optional image models in `setup.cmd`. To reuse models, select the [MiniMax-H3-Image](https://huggingface.co/Comfy-Org/MiniMax-H3-Image) checkpoint, text encoder and Image VAE in the image preset settings. Reference images also require a Video VAE.
-2. In **Image**, select **minimax-h3-image-int8**, an aspect ratio and a resolution (minimum 2 Mpx, default 4 Mpx). Enter a prompt and optionally add images using tokens such as `<Picture 1>`. Auto steps use the model schedule. The LLM’s Auto setting reads `LLM/system_prompt/Image.txt`.
+1. In `setup.cmd`, select **Download**, then **Image · Lightweight** to get [MiniMax H3 Image INT8](https://huggingface.co/Comfy-Org/MiniMax-H3-Image), [Qwen3-VL 32B INT4](https://huggingface.co/sfumato-ai/MiniMax-H3-INT4) and Video VAE INT8. Video VAE handles both reference images and still image output. The optional [Image VAE](https://huggingface.co/Comfy-Org/MiniMax-H3-Image/tree/main/vae) is used only for still image output.
+2. In **Image**, select **minimax-h3-image-int8-int4** (or **minimax-h3-image-int8** for the INT8 text encoder). Choose an aspect ratio and a resolution (minimum 2 Mpx, default 4 Mpx). Enter a prompt and optionally add images using tokens such as `<Picture 1>`. Auto steps use the model schedule. The LLM’s Auto setting reads `LLM/system_prompt/Image.txt`.
 3. **Run** adds the job to the shared video and image queue. Set the **Image output folder** for PNG files. **Send to video** adds the result as a video reference.
 
 Drop a PNG with metadata on the image settings to restore its settings, on the reference area to use it as input, or in ComfyUI to open the workflow. Only filenames are stored for references. You may need to adjust the automatic VAE and schedule in ComfyUI.

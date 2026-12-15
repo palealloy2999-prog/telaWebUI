@@ -263,12 +263,101 @@ test('reference storage deduplicates immutable blobs and does not accept caller-
     ],
   });
   assert.equal(saved.refs[0].storedPath, `references/${first.storageKey}.bin`);
+  await assert.rejects(
+    saveGeneration(user, {
+      ...saved,
+      prompt: 'wrong slot',
+      params: { mode: 'Image', frames: 124 },
+    }),
+    /生成モード/,
+  );
   assert.equal((await readUserJson(user, 'generation.json')).prompt, 'private prompt');
   assert.equal((await readUserJson(user, 'generation.json')).draft.original, '元の入力');
   await assert.rejects(referenceFile(user, '../secret'), /ID/);
   await assert.rejects(storeReference(user, Readable.from(['too large']), 2), /256MiB/);
   assert.equal((await fs.readdir(path.join(user, 'references'))).length, 1);
 });
+test('video drafts with stale Image mode restore as T2VA without replacing the image draft', async () => {
+  const generation = { params: { mode: 'Image', frames: 124 }, preset: { name: 'video' } };
+  const image = { params: { mode: 'Image', frames: 1 }, preset: { type: 'image' } };
+  const state = { generation, imageGeneration: image, history: [], preferences: {} };
+  const load = () =>
+    initializeUserState(
+      { userState: async () => state, loadGeneration: async (v) => v },
+      async () => undefined,
+    );
+  const result = await load();
+  assert.deepEqual(result.saved.params, { mode: 'T2VA', frames: 124 });
+  assert.equal(generation.params.mode, 'Image');
+  assert.equal(result.imageGeneration.params.mode, 'Image');
+  state.generation = image;
+  delete state.imageGeneration;
+  const migrated = await load();
+  assert.equal(migrated.saved, undefined);
+  assert.equal(migrated.imageGeneration.preset, image.preset);
+});
+
+test('mixed video resolution is recovered from completed video history only', async () => {
+  const generation = {
+    params: {
+      mode: 'T2VA',
+      frames: 124,
+      size: '2016x2016',
+      aspectRatio: '1:1',
+      megapixels: 4,
+      seed: 11,
+      cfg: 2,
+    },
+  };
+  const imageGeneration = {
+    params: {
+      mode: 'Image',
+      size: '2016x2016',
+      megapixels: 4,
+      durationS: 5,
+      guideMegapixels: 1,
+      upscale: { scale: 2 },
+      advanced: { shift: '3', pins: '0' },
+    },
+  };
+  const history = [
+    { status: 'failed', createdAt: 4, params: generation.params },
+    {
+      status: 'completed',
+      createdAt: 3,
+      preset: { type: 'image' },
+      params: imageGeneration.params,
+    },
+    {
+      status: 'completed',
+      createdAt: 2,
+      params: { mode: 'Ref2VA', aspectRatio: '5:8', megapixels: 0.6, seed: 1 },
+    },
+  ];
+  const result = await initializeUserState(
+    {
+      userState: async () => ({ generation, imageGeneration, history, preferences: {} }),
+      loadGeneration: async (v) => v,
+    },
+    async () => undefined,
+  );
+  assert.deepEqual(result.saved.params, {
+    ...generation.params,
+    aspectRatio: '5:8',
+    megapixels: 0.6,
+    size: '608x992',
+  });
+  assert.deepEqual(result.imageGeneration.params, {
+    mode: 'Image',
+    size: '2016x2016',
+    megapixels: 4,
+    frames: 1,
+    audio: 'none',
+    advanced: { shift: '3' },
+  });
+  assert.equal(generation.params.megapixels, 4);
+});
+
 test('browser migration imports only missing state and preserves explicit empty history / disabled autosave', async () => {
   const calls = [];
   const legacy = {

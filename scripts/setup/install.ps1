@@ -2,7 +2,13 @@ $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $catalog = Get-Content -Raw -Encoding UTF8 -LiteralPath "$PSScriptRoot\manifest.json" | ConvertFrom-Json
 $work = Join-Path $root 'user\setup'
-$video = @('ref','pika','text','video','audio','any','base','fl')
+$generators = @('ref','base','fl','image')
+$adapters = @('pika','any')
+$vaes = @('video','imageVae','audio')
+$encoders = @('text','text4')
+$modelKeys = $generators + $adapters + $vaes + $encoders
+$videoSet = @('ref','pika','text','video','audio')
+$imageSet = @('image','text4','video')
 $assist = @('plamo','gemma','qwen')
 $upscale = @('seed','relay2','relay4')
 $defaultModels = 'user\tela-data\models'
@@ -74,19 +80,30 @@ function Get-NpmDigest($dir) {
     } finally { $sha.Dispose() }
 }
 
-function Test-RuntimeFiles($key, $dir) {
+function Test-RuntimeFiles($key, $dir, [switch]$Installed) {
     $record = $runtimeHashes.$key
     if (!$record -or $record.archive -ne $catalog.$key.hash -or !$record.files.($catalog.$key.entry)) {
         throw "No verified archive record for $key"
     }
     $ok = $true
+    $actual = @{}
+    $mismatch = $null
     foreach ($p in $record.files.PSObject.Properties) {
         $target = [IO.Path]::Combine($dir,$p.Name)
         Assert-SetupPath $target
         if (![IO.File]::Exists($target)) { $ok = $false; continue }
-        if ((Get-FileHash -LiteralPath $target).Hash -ne $p.Value) {
-            throw "Runtime SHA-256 mismatch. Existing file preserved: $target"
+        $actual[$p.Name] = (Get-FileHash -LiteralPath $target).Hash
+        if (!$mismatch -and $actual[$p.Name] -ne $p.Value) { $mismatch = $target }
+    }
+    if ($mismatch) {
+        # Only reuse complete, matched pairs. Extracted archives must match the current manifest.
+        if ($Installed -and $ok -and $key -eq 'ff') {
+            foreach ($build in $record.compatible) {
+                if ($actual['ffmpeg.exe'] -eq $build.files.'ffmpeg.exe' -and
+                    $actual['ffprobe.exe'] -eq $build.files.'ffprobe.exe') { return $true }
+            }
         }
+        throw "Runtime SHA-256 mismatch. Existing file preserved: $mismatch"
     }
     if ($ok -and $record.npm -and (Get-NpmDigest $dir) -ne $record.npm) {
         throw "npm SHA-256 mismatch. Existing installation preserved: $dir"
@@ -100,7 +117,7 @@ function Test-Package($key) {
     if ($catalog.$key.entry) {
         # Only the GUI caches status. The installer uses a separate runspace.
         if ($displayCache -and $catalogCache.ContainsKey($key)) { return $catalogCache[$key] }
-        try { $valid = Test-RuntimeFiles $key (Join-Path $root "runtime\$($catalog.$key.to)") }
+        try { $valid = Test-RuntimeFiles $key (Join-Path $root "runtime\$($catalog.$key.to)") -Installed }
         catch {
             if (!$displayCache) { throw }
             # Show the conflict, but never allow this file to be reused.
@@ -135,6 +152,35 @@ function Save-ModelRoot($folder) {
     try { [IO.File]::Move($tmp,$configPath) } finally { [IO.File]::Delete($tmp) }
 }
 
+function Add-ImagePreset($keys) {
+    if ('image' -notin $keys -or 'text4' -notin $keys) { return }
+    $dir = "$root\user\presets"
+    $source = "$root\defaults\presets"
+    Assert-SetupPath $dir
+    Assert-SetupPath $source
+    $name = 'minimax-h3-image-int8-int4'
+    $destination = "$dir\$name.json"
+    Assert-SetupPath $destination
+    if (Test-Path -LiteralPath $destination) { return }
+    $template = "$source\minimax-h3-image-int8.json"
+    Assert-SetupPath $template
+    $preset = Get-Content -Raw -Encoding UTF8 -LiteralPath $template | ConvertFrom-Json
+    $preset.name = $name
+    $preset.label = $name
+    $preset.checkpoint = [IO.Path]::GetFileName($catalog.image.to)
+    $preset.textEncoder = [IO.Path]::GetFileName($catalog.text4.to)
+    # The launcher seeds video defaults only when the preset directory is empty.
+    [void][IO.Directory]::CreateDirectory($dir)
+    if (!(Get-ChildItem -LiteralPath $dir -Force) -and !(Test-Path -LiteralPath "$root\presets")) {
+        Assert-SetupPath "$source\ref2va-int8.json"
+        [IO.File]::Copy("$source\ref2va-int8.json","$dir\ref2va-int8.json")
+    }
+    $tmp = "$work\$([guid]::NewGuid()).json"
+    [IO.File]::WriteAllText($tmp, ($preset | ConvertTo-Json -Depth 10))
+    try { Assert-SetupPath $destination; [IO.File]::Move($tmp,$destination) }
+    finally { [IO.File]::Delete($tmp) }
+}
+
 function Get-Selection($keys, $cuda) {
     $build = if ($cuda -ge [version]'13.0') {'cu134'} else {'cu128'}
     $all = @('node','ff',$build)
@@ -144,7 +190,6 @@ function Get-Selection($keys, $cuda) {
     }
     foreach ($key in $keys) {
         if ($key -eq 'llama') { continue }
-        if ($key -eq 'image') { $all += @('imageVae','text','video') }
         $all += $key
         if ($key -in $upscale) { $all += ($key+'Vae') }
     }
@@ -358,6 +403,7 @@ function Invoke-Setup($keys, $cuda, $folder, $state, $guide=$false) {
             $state.item = $folder
             Save-ModelRoot $folder
         }
+        Add-ImagePreset $keys
         $state.stage = 'finished'
         $state.item = ''
     } finally { $lock.Dispose() }

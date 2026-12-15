@@ -78,17 +78,27 @@
      <Grid.ColumnDefinitions><ColumnDefinition Width="1.12*"/><ColumnDefinition/></Grid.ColumnDefinitions>
      <Border Style="{StaticResource Panel}">
       <StackPanel>
-       <DockPanel><Button Name="Recommended" DockPanel.Dock="Right" Foreground="#92d7ac" FontSize="12"/><TextBlock Name="Video" Style="{StaticResource Heading}"/></DockPanel>
+       <TextBlock Name="Video" Style="{StaticResource Heading}"/>
        <UniformGrid Columns="3" Margin="0,8">
         <Button Name="Download" Padding="3,6"/><Button Name="Existing" Padding="3,6"/><Button Name="Skip" Padding="3,6"/>
        </UniformGrid>
-       <StackPanel Name="VideoList"/>
+       <StackPanel Name="ModelChoices">
+        <UniformGrid Columns="2" Margin="0,0,0,8">
+         <Button Name="Recommended" Foreground="#92d7ac" FontSize="12"/>
+         <Button Name="LightImage" Foreground="#92d7ac" FontSize="12"/>
+        </UniformGrid>
+        <StackPanel Name="VideoList"/>
+        <TextBlock Text="LoRA" Style="{StaticResource Heading}" Margin="0,12,0,4"/>
+        <StackPanel Name="AdapterList"/>
+        <TextBlock Text="VAE" Style="{StaticResource Heading}" Margin="0,12,0,4"/>
+        <StackPanel Name="VaeList"/>
+        <TextBlock Name="EncoderTitle" Style="{StaticResource Heading}" Margin="0,12,0,4"/>
+        <StackPanel Name="EncoderList"/>
+       </StackPanel>
        <DockPanel Name="FolderRow">
         <Button Name="Browse" DockPanel.Dock="Right"/>
         <TextBox Name="Folder" VerticalContentAlignment="Center" Padding="4" Background="#111b15" Foreground="#dbe5de"/>
        </DockPanel>
-       <TextBlock Name="ImageTitle" Style="{StaticResource Heading}" Margin="0,14,0,4"/>
-       <StackPanel Name="ImageList"/>
        <TextBlock Name="VideoHint" Foreground="#a1b3a7" FontSize="12" Margin="0,10,0,0"/>
       </StackPanel>
      </Border>

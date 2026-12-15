@@ -30,13 +30,12 @@ $guideUrl = 'https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE'
 function Format-GB($bytes) { return ('{0:N2} GB' -f ($bytes/1e9)) }
 function Get-Keys {
     foreach ($key in $checks.Keys) {
-        if ($checks[$key].IsChecked -and ($mode -eq 'download' -or $key -notin $video)) { $key }
+        if ($checks[$key].IsChecked -and ($mode -eq 'download' -or $key -notin $modelKeys)) { $key }
     }
 }
 function Get-RowPackages($key) {
     if ($key -eq 'llama') { return Get-Selection @('llama') $cuda | Select-Object -Skip 3 }
     $key
-    if ($key -eq 'image') { 'imageVae'; 'text'; 'video' }
     if ($key -in $upscale) { $key+'Vae' }
 }
 function Update-Plan {
@@ -64,12 +63,12 @@ function Set-Mode($value) {
         $ui[$name].Background = if ($name -eq $mode) {'#304b3a'} else {'#111b15'}
     }
     $ui.Existing.IsEnabled = !$locked
-    $ui.VideoList.Visibility = if ($mode -eq 'download') {'Visible'} else {'Collapsed'}
+    $ui.ModelChoices.Visibility = if ($mode -eq 'download') {'Visible'} else {'Collapsed'}
     $ui.FolderRow.Visibility = if ($mode -eq 'existing') {'Visible'} else {'Collapsed'}
-    $ui.Recommended.Visibility = $ui.VideoList.Visibility
+    $ui.VideoHint.Visibility = if ($mode -eq 'download') { 'Collapsed' } else { 'Visible' }
     $ui.VideoHint.Text = switch ($mode) {
         'existing' { $tr.folderHelp }
-        'download' { $tr.guiding }
+        'download' { '' }
         'skip' { if ($locked) {$tr.locked} else {$tr.modelNote} }
     }
     Update-Plan
@@ -81,7 +80,11 @@ function Set-Language($code) {
     $ui.Language.SelectedValue = $code
     foreach ($name in 'runtime','video','assist','upscale') { $ui[$name].Text = $tr.$name }
     foreach ($name in 'recommended','download','existing','skip','browse','start','reset','guide') { $ui[$name].Content = $tr.$name }
-    $ui.ImageTitle.Text = $tr.image
+    $ui.EncoderTitle.Text = if ($tr.encoder) { $tr.encoder } else { 'Text Encoder' }
+    $ui.LightImage.Content = if ($tr.lightImage) { $tr.lightImage } else { 'Image INT8 + INT4' }
+    $imageLabel = if ($tr.imageOnly) { $tr.imageOnly } else { 'Image' }
+    $videoLabel = if ($tr.videoOnly) { $tr.videoOnly } else { 'Video' }
+    $bothLabel = if ($tr.both) { $tr.both } else { 'Image/Video' }
     $ui.SizeLabel.Text = $tr.size
     $ui.FreeLabel.Text = $tr.free
     $ui.Sources.Content = $tr.selection
@@ -101,7 +104,12 @@ function Set-Language($code) {
         $label = if ($key -eq 'llama') {
             if ($cuda -ge [version]'13.0') {'llama.cpp (CPU + CUDA)'} else {'llama.cpp (CPU)'}
         } else { $catalog.$key.label }
-        if ($key -eq 'image') { $label += [Environment]::NewLine + 'Image / Video VAE + Qwen3-VL 32B' }
+        if ($key -in $modelKeys) {
+            $usage = if ($key -in 'image','imageVae') { $imageLabel }
+                elseif ($key -in $adapters -or $key -eq 'audio') { $videoLabel }
+                else { $bothLabel }
+            $label += " ($usage)"
+        }
         if ($key -in $assist) { $label += [Environment]::NewLine + $tr.$key }
         $labels[$key].Text = $label
         [long]$size = 0
@@ -121,8 +129,34 @@ function Show-Complete {
     $ui.Progress.Value = 100
     $ui.Status.Text = "$($tr.finished)   $($tr.finishHint)"
 }
+function Get-ModelPage($key) {
+    $url = $catalog.$key.url
+    if ($url -notmatch '^https://huggingface\.co/[\w.-]+/[\w.-]+/resolve/[a-f0-9]{40}/[\w./-]+$') {
+        throw "Invalid model URL: $key"
+    }
+    return $url.Substring(0, $url.IndexOf('/resolve/'))
+}
+function Open-ModelPage($key) {
+    Start-Process -FilePath (Get-ModelPage $key)
+}
 function Add-Option($panel,$key) {
     $row = New-Object Windows.Controls.DockPanel
+    if ($key -ne 'llama') {
+        $link = New-Object Windows.Controls.Button
+        $link.Tag = $key
+        $link.Content = [string][char]0x2197
+        $link.ToolTip = Get-ModelPage $key
+        $link.Foreground = $green
+        $link.Cursor = 'Hand'
+        $link.Padding = '4,0'
+        $link.Margin = '7,1,0,1'
+        $link.Width = 24
+        $link.Height = 22
+        [Windows.Automation.AutomationProperties]::SetName($link, "Hugging Face: $($catalog.$key.label)")
+        $link.Add_Click({ Open-ModelPage $this.Tag })
+        [Windows.Controls.DockPanel]::SetDock($link,'Right')
+        [void]$row.Children.Add($link)
+    }
     $amount = New-Object Windows.Controls.TextBlock
     $amount.FontSize = 12
     [Windows.Controls.DockPanel]::SetDock($amount,'Right')
@@ -131,6 +165,7 @@ function Add-Option($panel,$key) {
     $check.Tag = $key
     $check.FontSize = 13
     $label = New-Object Windows.Controls.TextBlock
+    $label.MaxWidth = 310
     $check.Content = $label
     $check.ToolTip = ((Get-RowPackages $key | ForEach-Object { $catalog.$_.url }) -join [Environment]::NewLine)
     $check.Add_Click({
@@ -146,12 +181,14 @@ function Add-Option($panel,$key) {
     $labels[$key] = $label
     $amounts[$key] = $amount
 }
-Add-Option $ui.ImageList 'image'
-foreach ($key in $video) { Add-Option $ui.VideoList $key }
+foreach ($key in $generators) { Add-Option $ui.VideoList $key }
+foreach ($key in $adapters) { Add-Option $ui.AdapterList $key }
+foreach ($key in $vaes) { Add-Option $ui.VaeList $key }
+foreach ($key in $encoders) { Add-Option $ui.EncoderList $key }
 foreach ($key in (@('llama') + $assist)) { Add-Option $ui.AssistList $key }
 foreach ($key in $upscale) { Add-Option $ui.UpscaleList $key }
 function Reset-Options {
-    foreach ($key in $checks.Keys) { $checks[$key].IsChecked = !$locked -and $key -in $video[0..4] }
+    foreach ($key in $checks.Keys) { $checks[$key].IsChecked = !$locked -and $key -in $videoSet }
     $ui.Guide.IsChecked = $false
     $ui.Folder.Text = ''
     if ($locked) { Set-Mode 'skip' } else { Set-Mode 'download' }
@@ -173,10 +210,12 @@ $ui.Folder.Add_TextChanged({ Update-Plan })
 foreach ($key in 'download','existing','skip') {
     $ui[$key].Add_Click({ Set-Mode ($this.Name.ToLowerInvariant()) })
 }
-$ui.Recommended.Add_Click({
-    foreach ($id in $video) { $checks[$id].IsChecked = $id -in $video[0..4] }
+function Set-ModelSelection($selection) {
+    foreach ($id in $modelKeys) { $checks[$id].IsChecked = $id -in $selection }
     Update-Plan
-})
+}
+$ui.Recommended.Add_Click({ Set-ModelSelection $videoSet })
+$ui.LightImage.Add_Click({ Set-ModelSelection $imageSet })
 $ui.Guide.Add_Click({
     if ($this.IsChecked) {
         Start-Process $guideUrl

@@ -1,5 +1,5 @@
 import { tr } from './i18n.mjs';
-import { scheduledParams, validSeed } from './generation.mjs';
+import { scheduledParams, validSeed, framesForSeconds } from './generation.mjs';
 export const advancedKeys = [
   'spark-warmup',
   'shift',
@@ -29,6 +29,26 @@ export const imageKeys = [
   'ref-cache',
   'step-cache',
 ];
+// Project a snapshot onto the fields supported by the destination tab.
+export function workspaceParams(params, image) {
+  if (!image) {
+    if (params.mode !== 'Image') return params;
+    if (params.frames === 1) {
+      const durationS = params.durationS || 5;
+      return { ...params, mode: 'T2VA', durationS, frames: framesForSeconds(durationS) };
+    }
+    return { ...params, mode: 'T2VA' };
+  }
+  const next = { ...params, mode: 'Image', audio: 'none', frames: 1 };
+  delete next.durationS;
+  delete next.guideMegapixels;
+  delete next.upscale;
+  next.advanced = Object.fromEntries(
+    Object.entries(params.advanced ?? {}).filter(([key]) => imageKeys.includes(key)),
+  );
+  return next;
+}
+
 const flModes = ['T2VA', 'I2VA', 'FL2VA'];
 export const generationModes = [...flModes, 'Ref2VA'];
 /**
@@ -158,6 +178,7 @@ export function refWarnings(prompt, refs, params = {}) {
   return warnings;
 }
 export function buildRequest(prompt, p, refs, media = [], preset = {}) {
+  if (p.mode === 'Image') p = workspaceParams(p, true);
   p = scheduledParams(p, preset);
   if (!prompt.trim()) throw new Error(tr('emptyPrompt'));
   const match = /^(\d+)x(\d+)$/.exec(p.size);

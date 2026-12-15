@@ -195,7 +195,7 @@ export function LlmSettings({
               onChange={(e) => setDraft({ ...draft, mode: e.target.value })}
             >
               <option value="plamo">PLaMo Translate</option>
-              <option value="chat">Chat Completion</option>
+              <option value="chat">Prompt Enhancer</option>
             </select>
           </div>
           <div className="two-col">

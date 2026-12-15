@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { settingsChanges } from '../webui/src/settings-changes.mjs';
 import {
   matchingPreset,
+  presetInputs,
+  isActivePreset,
   newPreset,
   newPresetDraft,
   presetDisplayName,
@@ -18,6 +20,49 @@ const source = {
   defaults: { steps: 6 },
   extraFlags: ['--vram-budget', '12gb'],
 };
+test('saving the active preset updates only its tab and preserves generation inputs and queued snapshots', () => {
+  const saved = {
+    ...source,
+    type: 'video',
+    spark: false,
+    defaults: { steps: 9, cfg: 2, sampler: 'euler', seed: 1, megapixels: 3 },
+  };
+  const params = {
+    mode: 'T2VA',
+    seed: 42,
+    seedMode: 'fix',
+    durationS: 5,
+    frames: 124,
+    size: '608x992',
+    aspectRatio: '5:8',
+    megapixels: 0.6,
+    audio: 'none',
+    advanced: { shift: '3' },
+    model: 'previous',
+    steps: 4,
+    cfg: 1,
+    sampler: 'lcm',
+    spark: true,
+  };
+  const before = structuredClone(params);
+  assert.ok(isActivePreset(source, saved));
+  assert.equal(isActivePreset(undefined, saved), false);
+  assert.equal(isActivePreset(source, { ...saved, name: 'duplicate' }), false);
+  assert.equal(isActivePreset(source, { ...saved, type: 'image' }), false);
+  assert.deepEqual(presetInputs(params, saved), {
+    ...before,
+    model: '',
+    steps: 9,
+    cfg: 2,
+    sampler: 'euler',
+    spark: false,
+  });
+  assert.deepEqual(params, before);
+  const image = { ...saved, type: 'image', defaults: { cfg: 1, sampler: 'euler' } };
+  assert.ok(isActivePreset(image, image));
+  assert.equal(presetInputs({ ...params, mode: 'Image' }, image).steps, undefined);
+});
+
 test('runtime and preset changes are tracked separately, including unfinished JSON edits', () => {
   const config = { defaultPreset: source.name, folderSources: {} };
   const initial = {

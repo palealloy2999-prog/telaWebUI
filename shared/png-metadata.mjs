@@ -1,6 +1,6 @@
 import { generationMetadata, normalizeMetadata } from './mp4-metadata.mjs';
 import { comfyWorkflow } from './comfy-workflow.mjs';
-import { imageKeys } from '../webui/src/request.mjs';
+import { workspaceParams } from '../webui/src/request.mjs';
 const signature = [137, 80, 78, 71, 13, 10, 26, 10];
 const max = 2 * 1024 * 1024;
 const encoder = new TextEncoder();
@@ -137,9 +137,7 @@ export async function readPng(blob) {
       throw Error('Invalid image metadata');
     result = normalizeMetadata(raw, true);
     if (result.refs.some((r) => r.kind !== 'picture')) throw Error('Invalid image references');
-    result.params.advanced = Object.fromEntries(
-      Object.entries(result.params.advanced).filter(([key]) => imageKeys.includes(key)),
-    );
+    result.params = workspaceParams(result.params, true);
   }
   return result;
 }

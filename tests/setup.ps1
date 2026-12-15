@@ -1,10 +1,37 @@
 # Offline Windows PowerShell checks. Run with -STA, no model or runtime required.
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\..\scripts\setup\setup.ps1" -SelfTest
-$images = @(Get-Selection @('image','text') ([version]'13.0'))
-foreach ($part in 'image','imageVae','text','video') {
-    if (@($images | Where-Object { $_ -eq $part }).Count -ne 1) { throw "Image dependency: $part" }
+Set-Language 'ja'
+Set-Mode 'download'
+Set-ModelSelection $imageSet
+if ($ui.VideoHint.Visibility -ne 'Collapsed') { throw 'Unexpected model hint' }
+function Open-ModelPage($key) { $script:openedPage = Get-ModelPage $key }
+foreach ($key in ($modelKeys + $assist + $upscale)) {
+    $link = $checks[$key].Parent.Children[0]
+    $script:openedPage = $null
+    $selected = $checks[$key].IsChecked
+    $link.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+    $card = ($catalog.$key.url.Split('/')[0..4] -join '/')
+    if ($openedPage -ne $card -or $link.ToolTip -ne $card -or
+        $selected -ne $checks[$key].IsChecked) { throw "Model link: $key" }
 }
+$images = @(Get-Selection @(Get-Keys) ([version]'13.0'))
+if (($images | Sort-Object) -join ',' -ne 'cu134,ff,image,node,text4,video') { throw "Image selection: $images" }
+if ($labels.video.Text -notlike "*($($tr.both))" -or $labels.audio.Text -notlike "*($($tr.videoOnly))") { throw 'Usage labels' }
+if (($vaes -join ',') -ne 'video,imageVae,audio') { throw 'VAE choices' }
+if (($encoders -join ',') -ne 'text,text4') { throw 'Encoder choices' }
+foreach ($key in 'image4','videoFp','sol','solFp','textNv','textBf') {
+    if ($checks[$key] -or $catalog.$key) { throw "Removed model still available: $key" }
+}
+$checks.video.IsChecked = $false
+$checks.imageVae.IsChecked = $true
+$custom = @(Get-Selection @(Get-Keys) ([version]'13.0'))
+if ('imageVae' -notin $custom -or 'video' -in $custom -or 'text' -in $custom) { throw 'Implicit downloads' }
+Set-Mode 'skip'
+if (@(Get-Keys | Where-Object { $_ -in $modelKeys }).Count) { throw 'Skipped models selected' }
+Set-Mode 'download'
+Set-ModelSelection $videoSet
+if ((@(Get-Keys) | Sort-Object) -join ',' -ne 'audio,pika,ref,text,video') { throw 'Video selection' }
 foreach ($prop in $catalog.PSObject.Properties) {
     $p = $prop.Value
     if ($p.url -notmatch '^https://(nodejs\.org|github\.com|huggingface\.co)/[A-Za-z0-9._/-]+$' -or
@@ -102,6 +129,29 @@ try {
     [IO.File]::WriteAllText($dll,'changed')
     try { Test-Package fixture; throw 'Reused damaged DLL' } catch { if ($_.Exception.Message -notlike '*mismatch*') { throw } }
     if ([IO.File]::ReadAllText($dll) -ne 'changed') { throw 'Overwrote DLL' }
+    Copy-Item -LiteralPath "$PSScriptRoot\..\defaults\presets" -Destination "$root\defaults\presets" -Recurse
+    Add-ImagePreset $imageSet
+    $lightFile = "$root\user\presets\minimax-h3-image-int8-int4.json"
+    $light = [IO.File]::ReadAllText($lightFile) | ConvertFrom-Json
+    if ($light.textEncoder -ne 'qwen3vl_32b_minimax_h3_int4.safetensors' -or
+        $light.checkpoint -ne 'minimax_h3_image_pruned_int8_convrot.safetensors' -or
+        !(Test-Path "$root\user\presets\ref2va-int8.json")) { throw 'Light preset' }
+    [IO.File]::WriteAllText($lightFile,'local edits')
+    Add-ImagePreset $imageSet
+    if ([IO.File]::ReadAllText($lightFile) -ne 'local edits') { throw 'Overwrote local preset' }
+    $tools = Join-Path $root 'runtime\tools'
+    [void][IO.Directory]::CreateDirectory($tools)
+    foreach ($exe in 'ffmpeg.exe','ffprobe.exe') {
+        [IO.File]::WriteAllText("$tools\$exe","old $exe")
+        $runtimeHashes.ff.compatible[0].files.$exe = (Get-FileHash "$tools\$exe").Hash
+    }
+    if (!(Test-Package ff)) { throw 'Rejected compatible FFmpeg pair' }
+    try { Test-RuntimeFiles ff $tools; throw 'Accepted legacy files in new ZIP' }
+    catch { if ($_.Exception.Message -notlike '*mismatch*') { throw } }
+    [IO.File]::WriteAllText("$tools\ffprobe.exe",'new probe')
+    $runtimeHashes.ff.files.'ffprobe.exe' = (Get-FileHash "$tools\ffprobe.exe").Hash
+    try { Test-Package ff; throw 'Accepted mixed FFmpeg versions' }
+    catch { if ($_.Exception.Message -notlike '*mismatch*') { throw } }
     'Setup checks passed'
 } finally {
     if ([IO.Directory]::Exists($root)) { [IO.Directory]::Delete($root,$true) }

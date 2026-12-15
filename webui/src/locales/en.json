@@ -51,7 +51,7 @@
     "strength": "LoRA strength",
     "automatic": "Auto",
     "addLora": "＋ Add LoRA",
-    "defaultsHint": "Selecting this preset on the Generate tab applies its steps, CFG and sampler.",
+    "defaultsHint": "Selecting a preset or saving the active preset applies its steps, CFG and sampler.",
     "flagsHint": "Enter extraFlags as a JSON array with one argument per element. Use with care. Shell syntax is unsupported.",
     "previewCommand": "Preview launch command",
     "copied": "Copied",
@@ -279,7 +279,7 @@
     "keepAlive": "Seconds to keep the LLM loaded. Zero unloads it immediately. Video generation always unloads it first.",
     "context": "Token limit for instructions, input and output combined. Longer contexts need more memory.",
     "system": "Auto uses the video mode instructions or Image.txt for images. Custom lets you edit video and image instructions separately.",
-    "presets": "Type to filter presets or choose New preset. Save, then select the preset on the Generate tab.",
+    "presets": "Type to filter presets or choose New preset. Saving the active preset immediately updates the corresponding generation tab.",
     "checkpoint": "Choose the main model. Select a supported mode separately on the Generate tab.",
     "quant": "Auto detects quantization. Only override it to match the file format.",
     "textEncoder": "Select the text encoder that processes the prompt.",
@@ -288,7 +288,7 @@
     "lora": "Add LoRA files and set their strengths and application modes. Leave empty if unused.",
     "plato": "Choose the matching Plato Key if your smaller text encoder requires one.",
     "spark": "Enable Spark sparse attention to try faster generation on supported models.",
-    "defaults": "Set the steps, CFG and sampler applied when selecting this preset.",
+    "defaults": "Saving the active preset updates steps, CFG and sampler on the corresponding generation tab.",
     "steps": "Number of denoising steps. A custom knots schedule determines the count automatically. For images, Auto uses the model schedule.",
     "cfg": "Guidance strength. Negative prompts have no effect at 1 or below.",
     "sampler": "Choose the sampler recommended for your model and LoRAs.",
@@ -334,8 +334,8 @@
     "imageMedia": "Drop images or click the drop zone and press Ctrl+V.",
     "imagePrompt": "Describe the subject, framing and lighting. Use <Picture 1> for a reference.",
     "pngMeta": "Embed settings, prompts, model and reference names and the ComfyUI workflow in the PNG. LLM jobs include the original text.",
-    "pictureVae": "Select the Video VAE used to encode reference images. Image VAE handles output only.",
-    "imageVae": "Image decoder. Auto looks for Ostris first, then MiniMax.",
+    "pictureVae": "Video VAE encodes reference images. The standard INT8 Video VAE can also decode still images.",
+    "imageVae": "Decodes still images. Auto looks for the Ostris Image VAE, then the MiniMax Image VAE, and falls back to the Video VAE.",
     "imageOutput": "Use an absolute path for folders outside the WebUI directory. Leave blank to choose a folder in the browser."
   }
 }

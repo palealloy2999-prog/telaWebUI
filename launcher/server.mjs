@@ -4,8 +4,8 @@ import http from 'node:http';
 import { createQueue } from './queue.mjs';
 import { createUpscale } from './upscale.mjs';
 import { probeAudio } from './reference-audio.mjs';
-import { scheduledParams, validSeed } from '../webui/src/generation.mjs';
-import { advancedKeys, imageKeys, requestPreview } from '../webui/src/request.mjs';
+import { scheduledParams, validSeed, validWorkspaceResolution } from '../webui/src/generation.mjs';
+import { advancedKeys, imageKeys, requestPreview, workspaceParams } from '../webui/src/request.mjs';
 import { createLlm } from './llm.mjs';
 import { readCatalogs } from './locales.mjs';
 import { openBrowser } from './browser.mjs';
@@ -623,6 +623,7 @@ export async function createLauncher(
             )
           )
             throw new Error('Invalid image request');
+          b.record.params = workspaceParams(b.record.params, true);
           b.payload.response_format = 'url';
           b.payload.output_format = 'png';
           delete b.payload.audio;
@@ -633,6 +634,12 @@ export async function createLauncher(
         validSeed(b.payload.seed);
         if (b.payload.seed !== b.record.params?.seed)
           throw new Error('送信Seedと履歴のSeedが一致しません');
+        if (
+          !b.record.params ||
+          !validWorkspaceResolution(b.record.params, preset.type === 'image') ||
+          b.payload.size !== b.record.params.size
+        )
+          throw new Error('生成設定と送信する解像度が一致しません');
         const options = b.payload.options ?? [];
         if (
           !Array.isArray(options) ||

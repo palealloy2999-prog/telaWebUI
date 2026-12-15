@@ -21,10 +21,14 @@ import { ResourceMeters } from './ResourceMeters';
 import { Settings } from './Settings';
 import samplers from './generated/samplers.json';
 import { captureGeneration, restoreGenerationRefs } from './persistence.mjs';
+import { isActivePreset, presetInputs } from './presets.mjs';
 import { initializeUserState } from './user-state.mjs';
 import {
   aspectRatios,
   megapixelChoices,
+  imageMegapixelChoices,
+  validWorkspaceResolution,
+  restoreResolution,
   resolutionFor,
   framesForSeconds,
   submissionParams,
@@ -42,6 +46,7 @@ import {
   advancedKeys,
   imageKeys,
   generationModes,
+  workspaceParams,
   promptContext,
   sceneTemplate,
   switchTemplate,
@@ -118,7 +123,6 @@ export default function App() {
     storedDraft,
     setDraft,
     generationPreset,
-    setGenerationPreset,
     missing,
     setMissing,
     directory,
@@ -151,7 +155,10 @@ export default function App() {
   const [initError, setInitError] = useState('');
   const [inputLoaded, setInputLoaded] = useState(false);
   const [clock, setClock] = useState(Date.now());
-  const { params, setParams } = useForm();
+  const videoInput = videoForm();
+  const imageInput = useImageForm();
+  const { params, setParams } = image ? imageInput : videoInput;
+  const mpxChoices = image ? imageMegapixelChoices : megapixelChoices;
   const [upscaleCatalog, setUpscaleCatalog] = useState<UpscaleCatalog>();
   const template = sceneTemplate(params);
 
@@ -266,19 +273,19 @@ export default function App() {
         if (saved) {
           try {
             const restoredRefs = restoreGenerationRefs(saved) as RefItem[];
-            setDraft(
+            videoState.setDraft(
               saved.draft ??
                 originalDraft(saved.prompt.trim() ? saved.prompt : sceneTemplate(saved.params)),
             );
-            setParams(saved.params);
-            useRefs.getState().set(restoredRefs);
-            restoredInput.current = true;
+            videoForm.getState().setParams(saved.params);
+            videoRefs.getState().set(restoredRefs);
+            videoState.restoredInput.current = true;
           } catch (e) {
             notify(tr('inputRestore', errorMessage(e)));
           }
         }
         if (saved?.preset) {
-          setGenerationPreset(saved.preset);
+          videoState.setGenerationPreset(saved.preset);
         }
         setInputLoaded(true);
       })
@@ -313,18 +320,21 @@ export default function App() {
     };
   }, []);
   function loadPreset(preset: Preset, keepInputs = false) {
-    setGenerationPreset(structuredClone(preset));
-
+    const isImage = preset.type === 'image';
+    const workspace = isImage ? imageState : videoState;
+    workspace.setGenerationPreset(structuredClone(preset));
     if (keepInputs) return;
-    const { steps, cfg, sampler } = formDefaults(preset.defaults);
-    setParams({
-      ...useForm.getState().params,
-      steps: image ? preset.defaults.steps : steps,
-      ...(image ? { spark: preset.spark } : {}),
-      cfg,
-      sampler,
-      model: '',
-    });
+    const form = (isImage ? useImageForm : videoForm).getState();
+    form.setParams(presetInputs(form.params, preset));
+  }
+  function onPresetSaved(saved: Preset) {
+    setPresets((current) =>
+      current.some((p) => p.name === saved.name)
+        ? current.map((p) => (p.name === saved.name ? saved : p))
+        : [...current, saved],
+    );
+    const workspace = saved.type === 'image' ? imageState : videoState;
+    if (isActivePreset(workspace.generationPreset, saved)) loadPreset(saved);
   }
   useEffect(() => {
     if (!inputLoaded || !presets.length || initializedPreset.current) return;
@@ -531,7 +541,7 @@ export default function App() {
   function restore(job: JobRecord): RefItem[] | null {
     if (job.preset) loadPreset(job.preset, true);
     setDraft(job.draft ?? originalDraft(job.prompt));
-    setParams(structuredClone(job.params));
+    setParams(restoreResolution(workspaceParams(structuredClone(job.params), image), image, jobs));
     const matches = matchRefs(job.refs, useRefs.getState().items) as (RefItem | null)[];
     const absent = job.refs.filter((m, i) => m.enabled && !matches[i]);
     setMissing(absent);
@@ -557,7 +567,9 @@ export default function App() {
     setDraft(metadata.draft ?? originalDraft(metadata.prompt));
     setParams({
       ...(image ? initialImageParams() : initialParams()),
-      ...metadata.params,
+      aspectRatio: undefined,
+      megapixels: undefined,
+      ...restoreResolution(workspaceParams(metadata.params, image), image, jobs),
       seedMode: 'fix',
     });
     restoredInput.current = true;
@@ -596,8 +608,8 @@ export default function App() {
   async function submit(job?: JobRecord) {
     if (sending || !inputLoaded || llmBusy) return;
     const inputDraft = job ? (job.draft ?? originalDraft(job.prompt)) : draft;
-    let inputRefs = refs,
-      inputParams = params,
+    let inputRefs = useRefs.getState().items,
+      inputParams = structuredClone(useForm.getState().params),
       inputPrompt = prompt;
     if (job) {
       const restored = restore(job);
@@ -616,7 +628,14 @@ export default function App() {
         if (issue) throw new Error(issue);
       }
       if (!preset) throw new Error(tr('loadPreset'));
-      const formParams = submissionParams(inputParams, configuredDefaults, !!job);
+      if ((preset.type === 'image') !== image || (inputParams.mode === 'Image') !== image)
+        throw new Error(tr('loadPreset'));
+      if (!validWorkspaceResolution(inputParams, image)) throw new Error(tr('invalidSize'));
+      const formParams = submissionParams(
+        workspaceParams(inputParams, image),
+        formDefaults(preset.defaults),
+        !!job,
+      );
       inputParams = scheduledParams(formParams, preset);
       buildRequest(inputPrompt, inputParams, [], selected);
       const enabled = selected.filter((r) => r.enabled);
@@ -1009,7 +1028,7 @@ export default function App() {
           </div>
         )}
         <div hidden={tab !== 'generate'}>
-          <div className="workspace" inert={!inputLoaded}>
+          <div className="workspace" key={image ? 'image' : 'video'} inert={!inputLoaded}>
             <aside
               className="panel parameters"
               onDragOver={(event) => {
@@ -1036,7 +1055,7 @@ export default function App() {
                 <h2>
                   <Help topic={image ? 'imageGeneration' : 'generation'}>{tr('generation')}</Help>
                 </h2>
-                <span className="counter">VIDEO</span>
+                <span className="counter">{image ? 'IMAGE' : 'VIDEO'}</span>
               </div>
               <div className="preset-box">
                 <span className="eyebrow">
@@ -1120,7 +1139,7 @@ export default function App() {
                     value={params.megapixels ?? ''}
                     onChange={(e) => {
                       const megapixels = Number(e.target.value),
-                        aspectRatio = params.aspectRatio || '16:9';
+                        aspectRatio = params.aspectRatio || (image ? '1:1' : '16:9');
                       patch({
                         aspectRatio,
                         megapixels,
@@ -1133,10 +1152,7 @@ export default function App() {
                         {tr('historySize')}
                       </option>
                     )}
-                    {(image
-                      ? [2, 3, 4, 4.194304, 6, 8, 10, 12, 14, 16, 16.777216]
-                      : megapixelChoices
-                    ).map((mp) => (
+                    {mpxChoices.map((mp) => (
                       <option key={mp} value={mp}>
                         {image ? mp.toFixed(2) : Number.isInteger(mp) ? mp.toFixed(1) : mp}
                       </option>
@@ -1262,15 +1278,17 @@ export default function App() {
                   <option value="off">{tr('disabled')}</option>
                 </select>
               </label>
-              <UpscaleControls
-                params={params}
-                catalog={upscaleCatalog}
-                change={(upscale) => {
-                  const advanced = { ...params.advanced };
-                  delete advanced.upscaler;
-                  patch({ upscale, advanced });
-                }}
-              />
+              {!image && (
+                <UpscaleControls
+                  params={params}
+                  catalog={upscaleCatalog}
+                  change={(upscale) => {
+                    const advanced = { ...params.advanced };
+                    delete advanced.upscaler;
+                    patch({ upscale, advanced });
+                  }}
+                />
+              )}
               <details>
                 <summary>
                   <Help topic="advanced">Advanced Parameters</Help>
@@ -1520,6 +1538,7 @@ export default function App() {
               status={status}
               onConfigSaved={setConfig}
               onPresetsChange={setPresets}
+              onPresetSaved={onPresetSaved}
               onLlmSaved={(configured) =>
                 setStatus((current) =>
                   current?.llm ? { ...current, llm: { ...current.llm, configured } } : current,

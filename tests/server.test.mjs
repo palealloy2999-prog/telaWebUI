@@ -153,18 +153,24 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
   );
   const config = await (await uiFetch(base + '/launcher/config')).json();
   const vaePreset = { ...metadataJob.preset, name: 'vae-test' };
-  for (const [preset, seed, reason] of [
+  for (const [preset, seed, reason, size = metadataJob.params.size, megapixels] of [
     [{ ...vaePreset, extraFlags: ['--allow-local-paths'] }, 42, /extraFlags/],
     [vaePreset, 0, /乱数/],
     [vaePreset, 43, /一致/],
+    [vaePreset, 42, /解像度/, '2016x2016'],
+    [vaePreset, 42, /解像度/, metadataJob.params.size, 4],
   ]) {
     const rejected = await uiFetch(base + '/launcher/jobs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         preset,
-        record: { ...metadataJob, localId: 'rejected' },
-        payload: { prompt: 'test', seed },
+        record: {
+          ...metadataJob,
+          localId: 'rejected',
+          params: { ...metadataJob.params, megapixels },
+        },
+        payload: { prompt: 'test', seed, size },
       }),
     });
     assert.equal(rejected.status, 400);

@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import {
   aspectRatios,
   megapixelChoices,
+  restoreResolution,
+  validWorkspaceResolution,
   resolutionFor,
   framesForSeconds,
   nextSeed,
@@ -22,6 +24,7 @@ import {
 } from '../webui/src/generation.mjs';
 import {
   buildRequest,
+  workspaceParams,
   generationModes,
   modeRefs,
   numbered,
@@ -30,6 +33,107 @@ import {
   refWarnings,
 } from '../webui/src/request.mjs';
 import { inferGenerationDefaults } from '../launcher/generation-defaults.mjs';
+
+test('Run keeps every generation field and both request formats isolated', () => {
+  const video = {
+    mode: 'T2VA',
+    model: 'video',
+    seed: 11,
+    seedMode: 'fix',
+    aspectRatio: '16:9',
+    megapixels: 0.6,
+    size: resolutionFor('16:9', 0.6),
+    durationS: 5,
+    frames: 124,
+    steps: 8,
+    cfg: 5,
+    sampler: 'lcm',
+    audio: 'generate',
+    spark: true,
+    promptNeg: 'video negative',
+    sheetMegapixels: 0.3,
+    guideMegapixels: 0.4,
+    upscale: { scale: 2 },
+    advanced: { shift: '6/3', crf: '18', 'window-frames': '124' },
+  };
+  const image = {
+    mode: 'Image',
+    model: 'image',
+    seed: 22,
+    seedMode: 'increment',
+    aspectRatio: '1:1',
+    megapixels: 4,
+    size: '2016x2016',
+    frames: 1,
+    cfg: 1,
+    sampler: 'euler',
+    audio: 'none',
+    spark: false,
+    promptNeg: 'image negative',
+    sheetMegapixels: 0.8,
+    advanced: { shift: '3' },
+  };
+  const original = structuredClone({ video, image });
+  for (const p of [image, video, image]) {
+    const still = p === image;
+    const params = submissionParams(workspaceParams(p, still), {
+      steps: 10,
+      cfg: 3,
+      sampler: 'other',
+    });
+    assert.deepEqual(params, {
+      ...p,
+      seed: still ? 23 : 11,
+      ...(still ? { steps: undefined } : {}),
+    });
+    const req = buildRequest(still ? 'picture' : 'movie', params, still ? ['ref'] : []);
+    assert.deepEqual(
+      req,
+      still
+        ? {
+            prompt: 'picture',
+            prompt_neg: 'image negative',
+            model: 'image',
+            size: image.size,
+            seed: 23,
+            cfg: 1,
+            sampler: 'euler',
+            refs: ['ref'],
+            options: ['spark=off', 'sheet-megapixels=0.8', 'shift=3'],
+            output_format: 'png',
+            response_format: 'url',
+          }
+        : {
+            prompt: 'movie',
+            prompt_neg: 'video negative',
+            model: 'video',
+            size: video.size,
+            frames: 124,
+            audio: 'generate',
+            seed: 11,
+            steps: 8,
+            cfg: 5,
+            sampler: 'lcm',
+            refs: [],
+            options: [
+              'spark=on',
+              'sheet-megapixels=0.3',
+              'guide-megapixels=0.4',
+              'shift=6/3',
+              'crf=18',
+              'window-frames=124',
+            ],
+          },
+    );
+  }
+  assert.deepEqual({ video, image }, original);
+  assert.equal(restoreResolution({ ...video, size: image.size }, false).size, video.size);
+  assert.equal(workspaceParams(image, false).frames, 124);
+  assert.equal(validWorkspaceResolution(image, false), false);
+  assert.equal(validWorkspaceResolution(video, true), false);
+  assert.equal(restoreResolution(video, true).size, image.size);
+  assert.equal(restoreResolution(image, false).size, video.size);
+});
 
 test('job stages follow tela progress boundaries and the submitted schedule', () => {
   for (const [pct, label] of [

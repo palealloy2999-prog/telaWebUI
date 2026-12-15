@@ -34,6 +34,7 @@ export function Settings({
   status,
   onConfigSaved,
   onPresetsChange,
+  onPresetSaved,
   onLlmSaved,
   notify,
   dirtyChange,
@@ -48,6 +49,7 @@ export function Settings({
   status?: LauncherStatus;
   onConfigSaved: (config: Config) => void;
   onPresetsChange: (presets: Preset[]) => void;
+  onPresetSaved: (preset: Preset) => void;
   onLlmSaved: (configured: boolean) => void;
   notify: (s: string) => void;
   dirtyChange: (b: boolean) => void;
@@ -181,7 +183,7 @@ export function Settings({
     if (!canSave) throw new Error(tr('presetRequired'));
     const p = selected ? parsed() : (newPreset(parsed(), presetQuery) as Preset);
     const saved = await api.savePreset(p);
-    onPresetsChange(await api.presets());
+    onPresetSaved(saved);
     select(saved);
     notify(selected ? tr('presetSaved') : duplicating ? tr('duplicated') : tr('created'));
   }
