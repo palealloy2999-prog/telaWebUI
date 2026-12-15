@@ -2,7 +2,19 @@
 
 [日本語](README.md) | [简体中文](README_zh-CN.md) | [繁體中文](README_zh-TW.md)
 
-telaWebUI is a local web interface and Windows launcher for MiniMax-H3. It uses [tela](https://github.com/sfumato-ai/tela) to generate videos from text, animate a starting image, connect first and last frames, or work with reference images, videos and audio. You can reuse a model library from ComfyUI or another application.
+telaWebUI is a local web interface and Windows launcher for MiniMax-H3, powered by [tela](https://github.com/sfumato-ai/tela) for fast video generation.
+Write your prompt, generate a video and upscale it, all on one screen, right on your PC.
+
+- **Choose an aspect ratio and duration** — Pick an aspect ratio and megapixel count, then enter the duration in seconds. The WebUI calculates the width, height and frame count to fit tela’s requirements.
+- **Write prompts alongside your references** — Drag in images, videos and audio, then click tags like `<Picture 1>` or `<Audio 2>` to insert them into your prompt. Audio numbering automatically accounts for both video soundtracks and separate audio files.
+- **Try variations from your history** — Recall the settings for a video you like and try changing just a few words in the prompt or adjusting a LoRA’s strength.
+- **Restore settings from an MP4** — Drop a video with telaWebUI metadata onto **Generation settings** to restore the prompt, models, LoRAs and other settings. Drop it onto the ComfyUI canvas to open a workflow with those settings in standard nodes.
+- **Reuse your model library** — Point the WebUI to your existing ComfyUI or other model folders to avoid copying or downloading large files again.
+- **Translate and expand prompts with a local LLM** — Keep your original text while PLaMo translates scene descriptions into English or Qwen and Gemma add detail. You can specify the language of dialogue separately.
+- **Switch between LLMs and video generation on one GPU** — The launcher automatically stops the LLM before video generation and asks tela to free VRAM before running the LLM on CUDA. You can go back and forth between refining prompts and generating videos without manually unloading models.
+- **Queue jobs with different models and LoRAs** — Switch presets without changing your prompt, references or resolution. Jobs run in order, and the launcher restarts tela automatically when needed.
+- **Upscale and save automatically** — Use SeedVR2 or RelayVSR to upscale each video as soon as generation finishes and save it to your chosen folder.
+- **Set up everything in one place** — The Windows installer lets you install the runtime and choose models for video generation, prompt expansion and upscaling.
 
 <img width="992" height="765" alt="telaWebUI generation screen" src="https://github.com/user-attachments/assets/3865f4a5-3be6-4137-bf1d-531943ae012f" />
 
