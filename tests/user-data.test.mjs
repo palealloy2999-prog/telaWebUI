@@ -297,3 +297,15 @@ test('browser migration imports only missing state and preserves explicit empty 
   assert.equal(selected.saved.prompt, 'disk prompt');
   assert.equal(calls.length, 0);
 });
+
+test('references reject a substituted directory junction for reading and writing', async (t) => {
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'tela-refs-'));
+  t.after(() => fs.rm(base, { recursive: true, force: true }));
+  const user = path.join(base, 'user');
+  await fs.mkdir(user);
+  const key = 'a'.repeat(64);
+  await fs.writeFile(path.join(base, key + '.bin'), 'dummy');
+  await fs.symlink(base, path.join(user, 'references'), 'junction');
+  await assert.rejects(referenceFile(user, key), /拒否/);
+  await assert.rejects(storeReference(user, Readable.from(['new'])), /拒否/);
+});

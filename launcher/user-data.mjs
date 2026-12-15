@@ -120,17 +120,27 @@ export async function readUserJson(userDir, name) {
   }
 }
 const validKey = (key) => typeof key === 'string' && /^[a-f0-9]{64}$/.test(key);
+async function referenceRoot(userDir) {
+  if ((await fs.lstat(userDir)).isSymbolicLink())
+    throw new Error('参照フォルダのパスを拒否しました');
+  const dir = path.join(userDir, 'references');
+  const info = await fs.lstat(dir);
+  const real = await fs.realpath(dir);
+  if (!info.isDirectory() || info.isSymbolicLink() || !inside(await fs.realpath(userDir), real))
+    throw new Error('参照フォルダのパスを拒否しました');
+  return real;
+}
 export async function referenceFile(userDir, key) {
   if (!validKey(key)) throw new Error('参照ファイルIDが不正です');
-  const root = await fs.realpath(path.join(userDir, 'references'));
+  const root = await referenceRoot(userDir);
   const file = await fs.realpath(path.join(root, key + '.bin'));
   if (!inside(root, file) || !(await fs.stat(file)).isFile())
     throw new Error('参照ファイルのパスを拒否しました');
   return file;
 }
 export async function storeReference(userDir, input, limit = 256 * 1024 * 1024) {
-  const root = path.join(userDir, 'references');
-  await fs.mkdir(root, { recursive: true });
+  await fs.mkdir(path.join(userDir, 'references'), { recursive: true });
+  const root = await referenceRoot(userDir);
   const temporary = path.join(root, randomUUID() + '.tmp');
   const hash = createHash('sha256');
   let bytes = 0;
@@ -147,7 +157,7 @@ export async function storeReference(userDir, input, limit = 256 * 1024 * 1024) 
     const storageKey = hash.digest('hex');
     const destination = path.join(root, storageKey + '.bin');
     try {
-      await fs.access(destination);
+      await referenceFile(userDir, storageKey);
       await fs.unlink(temporary);
     } catch (e) {
       if (e.code !== 'ENOENT') throw e;

@@ -259,7 +259,7 @@
     "refSize": "Set image and video reference resolutions separately without changing the output resolution.",
     "output": "Use an absolute path for folders outside the WebUI directory. Leave blank to choose a folder in the browser.",
     "comfyModels": "Enter a relative or absolute path to the folder where tela reads and writes models.",
-    "telaPath": "Enter a relative or absolute path to the tela executable.",
+    "telaPath": "To change the executable, close WebUI and edit telaPath in user/launcher.config.json.",
     "mapping": "Choose where to search for each model category. Unlisted categories use tela’s standard folder names.",
     "webPort": "The browser connects to the WebUI on this port. The default is 5174. Restart the launcher after changing it.",
     "telaPort": "The WebUI connects to tela on this port. The default is 8765. Choose a free port different from the WebUI port.",

@@ -104,3 +104,15 @@ test('failed downloads and interrupted streams leave no incomplete output files'
   await assert.rejects(saveOutput(root, job, broken), /broken stream/);
   assert.deepEqual(await fs.readdir(root), []);
 });
+
+test('relative output checks real ancestors before mkdir while explicit external output works', async (t) => {
+  const root = await temporary(t),
+    outside = await temporary(t);
+  await fs.symlink(outside, path.join(root, 'link'), 'junction');
+  await assert.rejects(saveOutput('link/new/child', job, download, false, root), /WebUI外/);
+  assert.deepEqual(await fs.readdir(outside), []);
+  const saved = await saveOutput('日本語 空白/new', job, download, false, root);
+  assert.equal(path.dirname(saved.savedPath), path.join(root, '日本語 空白', 'new'));
+  const external = await saveOutput(outside, job, download, false, root);
+  assert.equal(path.dirname(external.savedPath), outside);
+});

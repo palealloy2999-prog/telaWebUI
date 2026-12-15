@@ -39,6 +39,13 @@ To add models later, close the WebUI before running `setup.cmd` again. See [down
 
 Point your agent to the [setup skill](skill/tela-webui-setup/SKILL.md) (Japanese) for download selection, manual placement, first launch and verification.
 
+### Updating existing installations and connecting
+
+- `setup.cmd` checks installed executables, DLLs and npm against the [bundled hashes](scripts/setup/runtime-hashes.json). It stops on a mismatch and preserves existing files. Install separately to keep an older runtime. Repairing missing files requires the matching download.
+- The default executable is `runtime/tela/bin/tela.exe`. Existing custom paths remain valid. To change the path, close the WebUI, edit `telaPath` in `user/launcher.config.json` and restart. The launcher only connects to its own tela process. Select a free port in Settings if another process occupies the port.
+- Extra Flags accepts supported generation options only. Remove flagged options from older presets and use the dedicated model and VAE fields. For an output link that leads outside the WebUI folder, enter the absolute destination path.
+- Use `start-ui.cmd` for normal operation. For Vite development on port 5173, launch with `runtime\\node\\node.exe launcher\\server.mjs --dev`. Reload open tabs after restarting the launcher.
+
 ## Start, restart and stop
 
 - **Start** — Double-click `start-ui.cmd`. The launcher opens your default browser when the WebUI is ready. tela starts when you run a job.

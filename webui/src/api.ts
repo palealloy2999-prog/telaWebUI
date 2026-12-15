@@ -1,3 +1,4 @@
+import { uiFetch } from './session';
 import { tr } from './i18n.mjs';
 import type {
   Config,
@@ -15,7 +16,7 @@ import type {
   UserState,
 } from './types';
 export async function request<T>(url: string, method = 'GET', data?: unknown): Promise<T> {
-  const response = await fetch(url, {
+  const response = await uiFetch(url, {
     method,
     headers: data === undefined ? {} : { 'Content-Type': 'application/json' },
     body: data === undefined ? undefined : JSON.stringify(data),
@@ -35,7 +36,7 @@ async function uploadReference(file: Blob) {
   if (!upload) {
     upload = (async () => {
       if (file.size > 256 * 1024 * 1024) throw new Error(tr('refLimit'));
-      const response = await fetch('/launcher/references', {
+      const response = await uiFetch('/launcher/references', {
         method: 'POST',
         headers: { 'Content-Type': 'application/octet-stream' },
         body: file,
@@ -97,7 +98,7 @@ export const api = {
   loadGeneration: async (snapshot: StoredGeneration): Promise<SavedGeneration> => {
     const refs = await Promise.all(
       snapshot.refs.map(async (ref) => {
-        const response = await fetch(`/launcher/references/${ref.storageKey}`);
+        const response = await uiFetch(`/launcher/references/${ref.storageKey}`);
         if (!response.ok) throw new Error(tr('refRestore', ref.name));
         return { ...ref, file: await response.blob() };
       }),

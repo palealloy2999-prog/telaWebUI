@@ -5,7 +5,7 @@ set "NODE_USE_SYSTEM_CA=1"
 if not exist "dist\index.html" (
   echo Building WebUI...
   pushd "%~dp0webui"
-  call "%~dp0runtime\node\npm.cmd" run build
+  "..\runtime\node\node.exe" "..\runtime\node\node_modules\npm\bin\npm-cli.js" run build
   if errorlevel 1 (popd & pause & exit /b 1)
   popd
 )

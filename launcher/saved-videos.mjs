@@ -1,3 +1,4 @@
+import { outputPath } from './save-output.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { atomicJson, inside } from './core.mjs';
@@ -35,14 +36,18 @@ export async function createSavedVideos(userDir) {
           if (!job?.savedPath || !path.isAbsolute(job.savedPath) || !config.saveDirectory)
             return null;
           file = job.savedPath;
-          root = await fs.realpath(config.saveDirectory);
+          root = await outputPath(config.base, config.saveDirectory);
         }
         if (path.extname(file).toLowerCase() !== '.mp4') return null;
         const real = await fs.realpath(file);
         if (!inside(root, real) || !(await fs.stat(real)).isFile()) return null;
         return real;
       } catch (error) {
-        if (['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].includes(error.code)) return null;
+        if (
+          error.message.includes('WebUI外') ||
+          ['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].includes(error.code)
+        )
+          return null;
         throw error;
       }
     },

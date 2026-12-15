@@ -1,3 +1,4 @@
+import { uiFetch } from './session';
 import { Help } from './Help';
 import { tr } from './i18n.mjs';
 import { useEffect, useRef } from 'react';
@@ -9,7 +10,7 @@ const probes = new WeakMap<File, Promise<boolean | null>>();
 function probe(file: File) {
   let promise = probes.get(file);
   if (!promise) {
-    promise = fetch('/launcher/probe-audio', { method: 'POST', body: file })
+    promise = uiFetch('/launcher/probe-audio', { method: 'POST', body: file })
       .then(async (response) => {
         if (!response.ok) return null;
         const result = await response.json();

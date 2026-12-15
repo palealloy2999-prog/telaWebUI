@@ -148,19 +148,22 @@ test('local llama lifecycle, device selection, language prompts, interruption an
   const models = path.join(root, 'user', 'tela-data', 'models', 'llm');
   await fs.mkdir(path.join(root, 'user'));
   await fs.mkdir(models, { recursive: true });
-  await fs.writeFile(path.join(models, 'model.gguf'), '');
+  await fs.writeFile(path.join(models, '日本語 model & 1.gguf'), '');
   const starts = [],
     calls = [],
     devices = [];
   let hang = false;
-  function launch(exe, args) {
+  function launch(exe, args, options) {
+    assert.equal(options.shell, false);
+    assert.ok(options.env.LLAMA_API_KEY && !args.includes(options.env.LLAMA_API_KEY));
+    assert.equal(args[args.indexOf('-m') + 1], path.join(models, '日本語 model & 1.gguf'));
     starts.push(args);
     const arg = (name) => args[args.indexOf(name) + 1];
     const proc = new EventEmitter();
     proc.stderr = new EventEmitter();
     const server = http.createServer(async (req, res) => {
       if (req.url === '/health') return res.end('{}');
-      assert.equal(req.headers.authorization, 'Bearer ' + arg('--api-key'));
+      assert.equal(req.headers.authorization, 'Bearer ' + options.env.LLAMA_API_KEY);
       let raw = '';
       for await (const chunk of req) raw += chunk;
       calls.push(JSON.parse(raw));

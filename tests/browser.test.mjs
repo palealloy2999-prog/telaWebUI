@@ -12,8 +12,8 @@ test('browser opening uses the configured loopback port and reports launch failu
     return child;
   });
   await opening;
-  assert.equal(command[0], 'powershell.exe');
-  assert.equal(command[1].at(-1), "Start-Process -FilePath 'http://127.0.0.1:5299'");
+  assert.ok(command[0].endsWith('explorer.exe'));
+  assert.deepEqual(command[1], ['http://127.0.0.1:5299']);
   assert.equal(command[2].windowsHide, true);
   assert.equal(command[2].shell, false);
   await assert.rejects(

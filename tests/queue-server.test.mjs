@@ -1,3 +1,4 @@
+import { uiFetch } from './fixtures/session.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -114,7 +115,7 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
   await listen();
   const base = `http://127.0.0.1:${config.webPort}`;
   async function request(route, method = 'GET', data) {
-    const response = await fetch(base + route, {
+    const response = await uiFetch(base + route, {
       method,
       headers: { 'Content-Type': 'application/json' },
       body: data === undefined ? undefined : JSON.stringify(data),
@@ -220,9 +221,9 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
     assert.equal(metadata.preset.label, preset.label);
   }
   const savedUrl = base + '/launcher/saved-videos/one';
-  assert.equal((await fetch(savedUrl)).status, 200);
+  assert.equal((await uiFetch(savedUrl)).status, 200);
   await fs.unlink(jobs[0].savedPath);
-  assert.equal((await fetch(savedUrl)).status, 404);
+  assert.equal((await uiFetch(savedUrl)).status, 404);
   await app.close();
   app = await create();
   await listen();
@@ -239,8 +240,8 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
   assert.equal((await fs.stat(historyFile, { bigint: true })).mtimeNs, before.mtimeNs);
   assert.deepEqual((await request('/launcher/user-state')).history, state.history);
   assert.ok(state.history.some((j) => j.localId === 'one'));
-  assert.equal((await fetch(savedUrl)).status, 404);
-  assert.equal((await fetch(base + '/launcher/saved-videos/two')).status, 200);
+  assert.equal((await uiFetch(savedUrl)).status, 404);
+  assert.equal((await uiFetch(base + '/launcher/saved-videos/two')).status, 200);
   assert.equal(app.status().running, false);
   // A request received during a manual startup waits rather than failing busy.
   const starting = app.restart(preset);
@@ -257,7 +258,7 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
   const roots = [config.comfyModels];
   const [gguf] = await request('/launcher/llm/models', 'POST', { roots });
   await request('/launcher/llm', 'PUT', { ...llmConfig, roots, model: gguf });
-  const denied = await fetch(base + '/launcher/llm/run', {
+  const denied = await uiFetch(base + '/launcher/llm/run', {
     method: 'POST',
     body: JSON.stringify({ input: 'test' }),
   });
@@ -276,5 +277,5 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
   assert.equal(jobs.find((j) => j.localId === 'after-cancel').status, 'completed');
   assert.equal(spawned.length, 3);
   assert.equal(app.status().pid, originalPid);
-  assert.equal((await fetch(base + '/tela/v1/videos/slow')).status, 404);
+  assert.equal((await uiFetch(base + '/tela/v1/videos/slow')).status, 404);
 });

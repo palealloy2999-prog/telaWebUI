@@ -1,3 +1,4 @@
+import { inside } from './core.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -19,6 +20,37 @@ async function writeAll(file, bytes, position) {
   }
 }
 
+export async function outputPath(base, directory, create = false) {
+  if (!directory) throw new Error('動画出力フォルダを指定してください');
+  if (path.isAbsolute(directory)) {
+    if (create) await fs.mkdir(directory, { recursive: true });
+    return fs.realpath(directory);
+  }
+  if (!base || !inside(base, path.resolve(base, directory)))
+    throw new Error('WebUI外の動画出力フォルダは絶対パスで指定してください');
+  const boundary = await fs.realpath(base);
+  let current = boundary;
+  for (const part of path
+    .relative(base, path.resolve(base, directory))
+    .split(path.sep)
+    .filter(Boolean)) {
+    const next = path.join(current, part);
+    const exists = await fs.lstat(next).catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+      return null;
+    });
+    if (!exists && create) {
+      if (!inside(boundary, await fs.realpath(current))) throw new Error('出力先がWebUI外です');
+      await fs.mkdir(next).catch((error) => {
+        if (error.code !== 'EEXIST') throw error;
+      });
+    }
+    current = await fs.realpath(next);
+    if (!inside(boundary, current)) throw new Error('出力先がWebUI外です');
+  }
+  return current;
+}
+
 async function reserveVideo(root, stem) {
   for (let i = 0; i < 1000; i++) {
     const base = `${stem}${i ? '_' + i : ''}`;
@@ -33,8 +65,8 @@ async function reserveVideo(root, stem) {
   throw new Error('保存ファイル名の空きを確保できませんでした');
 }
 
-export async function saveOutput(directory, job, download, embed = false) {
-  if (typeof directory !== 'string' || !path.isAbsolute(directory))
+export async function saveOutput(directory, job, download, embed = false, base) {
+  if (typeof directory !== 'string' || !directory || (!base && !path.isAbsolute(directory)))
     throw new Error('設定画面で保存先のフルパスを指定してください');
   if (!job?.telaJobId || job.status !== 'completed')
     throw new Error('完了したジョブだけ保存できます');
@@ -46,8 +78,8 @@ export async function saveOutput(directory, job, download, embed = false) {
       throw new Error('成果物を取得できません（再起動・期限切れの可能性）');
     if (response.headers.get('content-type')?.split(';')[0].trim() !== 'video/mp4')
       throw new Error('成果物がMP4ではありません');
-    await fs.mkdir(directory, { recursive: true });
-    const root = await fs.realpath(directory);
+    const root = await outputPath(base, directory, true);
+    if (root !== (await outputPath(base, directory))) throw new Error('出力先が変更されました');
     files = await reserveVideo(root, stem);
     await pipeline(Readable.fromWeb(response.body), files.video.createWriteStream());
     if (embed) {

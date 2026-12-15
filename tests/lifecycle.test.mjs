@@ -1,3 +1,4 @@
+import { uiFetch } from './fixtures/session.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -44,9 +45,14 @@ test('managed child readiness, queue guard, restart and shutdown use only the ow
   );
   await fs.writeFile(path.join(root, 'launcher.config.json'), JSON.stringify(config));
   const children = [];
+  const keys = new Set();
   const app = await createLauncher(root, {
     spawnEngine(executable, argv, options) {
       assert.equal(executable, process.execPath);
+      assert.ok(options.env.TELA_API_KEY);
+      assert.ok(!keys.has(options.env.TELA_API_KEY));
+      keys.add(options.env.TELA_API_KEY);
+      assert.ok(!argv.includes(options.env.TELA_API_KEY));
       assert.equal(argv[0], 'serve');
       assert.ok(argv.includes('dit=int8'));
       const child = spawn(
@@ -77,7 +83,7 @@ test('managed child readiness, queue guard, restart and shutdown use only the ow
     defaults: {},
   };
   const starting = app.restart(preset);
-  const duringStartup = await fetch(`http://127.0.0.1:${config.webPort}/tela/v1/videos`, {
+  const duringStartup = await uiFetch(`http://127.0.0.1:${config.webPort}/tela/v1/videos`, {
     method: 'POST',
     body: '{}',
   });

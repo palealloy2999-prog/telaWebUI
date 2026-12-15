@@ -48,8 +48,9 @@ test('preset validation rejects traversal, CLI binding overrides and invalid qua
       }),
     /extraFlags/,
   );
-  assert.doesNotThrow(() =>
-    validatePreset({ ...preset, extraFlags: ['--video-vae', 'legacy.safetensors'] }),
+  assert.throws(
+    () => validatePreset({ ...preset, extraFlags: ['--video-vae', 'legacy.safetensors'] }),
+    /extraFlags/,
   );
   assert.throws(() =>
     validatePreset({ ...preset, loras: [{ file: 'l.safetensors', strength: NaN }] }),
@@ -111,7 +112,14 @@ test('advanced option names match tela definitions, including underscore aliases
           '../tela/native/src/engine/options.cpp',
           '../tela/native/src/models/h3/options.cpp',
           '../tela/native/apps/tela/render_spec.cpp',
-        ].map((file) => fs.readFile(new URL(file, import.meta.url), 'utf8')),
+        ].map((file) =>
+          fs.readFile(
+            process.env.TELA_TEST_SOURCE
+              ? path.join(process.env.TELA_TEST_SOURCE, file.slice('../tela/'.length))
+              : new URL(file, import.meta.url),
+            'utf8',
+          ),
+        ),
       )
     ).join('\n');
   } catch (error) {
@@ -242,4 +250,20 @@ test('model resolver reads nested external files without copying and rejects amb
     'other',
   );
   await assert.rejects(commandFor(config, root, preset), /同名/);
+});
+
+test('tela generation flag allowlist checks both forms and rejects unpaired and managed flags', () => {
+  for (const extraFlags of [
+    ['--shift', '12/3', '--knots=1,0.5,0', '--vram-budget', 'auto'],
+    ['--cfg=0', '--steps', '4', '--sampler', 'lcm'],
+  ])
+    assert.deepEqual(validatePreset({ ...preset, extraFlags }).extraFlags, extraFlags);
+  for (const extraFlags of [
+    ['--other'],
+    ['--vram-budget', '--listen'],
+    ['--cfg'],
+    ['--shift=--api-key'],
+    ['--steps', '4', '--work-dir=tmp'],
+  ])
+    assert.throws(() => validatePreset({ ...preset, extraFlags }), /extraFlags/);
 });

@@ -254,6 +254,7 @@ export function Settings({
                   aria-labelledby={key + '-heading'}
                   placeholder={pathExamples[key]}
                   value={draft[key]}
+                  readOnly={key === 'telaPath'}
                   onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
                 />
                 <button

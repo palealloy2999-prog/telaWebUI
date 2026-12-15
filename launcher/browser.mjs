@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { spawn } from 'node:child_process';
 
 export function openBrowser(port, spawnBrowser = spawn) {
@@ -5,8 +6,8 @@ export function openBrowser(port, spawnBrowser = spawn) {
   const url = `http://127.0.0.1:${port}`;
   return new Promise((resolve, reject) => {
     const child = spawnBrowser(
-      'powershell.exe',
-      ['-NoProfile', '-NonInteractive', '-Command', `Start-Process -FilePath '${url}'`],
+      path.join(process.env.SystemRoot || 'C:/Windows', 'explorer.exe'),
+      [url],
       { windowsHide: true, stdio: 'ignore', shell: false },
     );
     child.once('error', reject);

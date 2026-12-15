@@ -39,5 +39,6 @@
   "guiding": "推奨構成は Ref2VA · Pika H3 Flex 用の5ファイルです。",
   "remaining": "残り",
   "modelNote": "動画モデルは未選択です。生成には別途モデルが必要です。",
-  "selection": "取得元を確認"
+  "selection": "取得元を確認",
+  "mismatch": "配布版と異なります。既存ファイルを退避し、再度セットアップしてください。"
 }

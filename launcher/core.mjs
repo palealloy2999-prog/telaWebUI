@@ -39,7 +39,48 @@ export function inside(root, target) {
     (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative))
   );
 }
-export function validatePreset(p) {
+// tela v0.5.19 cli.h, plan/make.cpp and h3/options.cpp. All take one value.
+const extraOptions = new Set([
+  'steps',
+  'cfg',
+  'sampler',
+  'knots',
+  'shift',
+  'vram-budget',
+  'ram-budget',
+  'gpu-limit',
+  'qkv-chunk',
+  'preload-codecs',
+  'ref-cache',
+  'ref-vlm-drop',
+  'ref-tokens',
+  'spark-warmup',
+  'step-cache',
+  'step-cache-thresh',
+  'step-cache-alpha',
+  'window-frames',
+  'window-overlap',
+  'window-rope',
+  'window-blend',
+  'denoise',
+  'guide-megapixels',
+  'sheet-megapixels',
+]);
+function checkExtraFlags(flags) {
+  for (let i = 0; i < flags.length; i++) {
+    const match = /^--([a-z0-9-]+)(?:=(.*))?$/.exec(flags[i]);
+    if (!match || !extraOptions.has(match[1]))
+      throw new Error(
+        'extraFlags: ' +
+          (match ? '--' + match[1] : '項目 ' + (i + 1)) +
+          ' は許可された生成オプションではありません。モデルは専用欄で指定してください',
+      );
+    const value = match[2] ?? flags[++i];
+    if (!value || !/^[a-zA-Z0-9.+][a-zA-Z0-9.,_+:/%-]*$/.test(value))
+      throw new Error('extraFlags: --' + match[1] + ' の値が未指定または不正です');
+  }
+}
+export function validatePreset(p, { stored = false } = {}) {
   if (!p || typeof p !== 'object' || Array.isArray(p)) throw new Error('プリセット形式が不正');
   presetName(p.name);
   bare(p.checkpoint, true);
@@ -68,21 +109,7 @@ export function validatePreset(p) {
     p.extraFlags.some((v) => typeof v !== 'string' || /[\x00\r\n]/.test(v))
   )
     throw new Error('extraFlags は文字列配列で指定');
-  // These would override loopback binding, managed model paths, or server authentication.
-  const blocked =
-    /^(?:listen|host|port|models|checkpoint|lora|text-encoder|plato-key|tokenizer|spill-dir|api-key|api-key-file|cors-origin|allow-local-paths|allow-legacy-render|work-dir|max-body-mb|max-work-mb|max-queue|job-ttl-s|reset|preset)$/i;
-  if (
-    p.extraFlags.some((v) =>
-      blocked.test(v.split('=', 1)[0].trim().replace(/^-+/, '').replaceAll('_', '-')),
-    )
-  )
-    throw new Error('extraFlagsで管理用設定・モデル・認証設定は上書きできません');
-  if (
-    (p.videoVae &&
-      p.extraFlags.some((value) => /^(?:--?)?video-vae(?:-decode)?(?:=|$)/i.test(value))) ||
-    (p.audioVae && p.extraFlags.some((value) => /^(?:--?)?audio-vae(?:=|$)/i.test(value)))
-  )
-    throw new Error('VAEは選択欄とextraFlagsのどちらか一方で指定してください');
+  if (!stored) checkExtraFlags(p.extraFlags);
   if (!p.defaults || typeof p.defaults !== 'object' || Array.isArray(p.defaults))
     throw new Error('defaults はオブジェクトで指定');
   return structuredClone({
@@ -99,6 +126,8 @@ export function validateConfig(c, root) {
   if (
     c.saveDirectory !== undefined &&
     (typeof c.saveDirectory !== 'string' ||
+      (process.platform === 'win32' &&
+        /^(?:[a-z]:(?![\\/])|[\\/](?![\\/]))/i.test(c.saveDirectory)) ||
       (c.saveDirectory &&
         !path.isAbsolute(c.saveDirectory) &&
         !inside(root, path.resolve(root, c.saveDirectory))) ||
@@ -252,8 +281,6 @@ export async function commandFor(config, root, raw, upscaleSpec) {
     argv.push('--plato-key', await resolveAsset(config, root, 'plato_keys', p.platoKey));
   argv.push('--spark', p.spark ? 'on' : 'off', ...p.extraFlags);
   if (upscaleSpec) {
-    if (p.extraFlags.some((flag) => /^-*upscaler(?:=|$)/i.test(flag)))
-      throw new Error('Remove --upscaler from Extra Flags before enabling Upscale.');
     argv.push('--upscaler', upscaleSpec);
   }
   return {

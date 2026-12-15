@@ -5,6 +5,11 @@ const port = Number(process.argv[process.argv.indexOf('--listen') + 1].split(':'
 const jobs = new Map();
 const server = http.createServer(async (req, res) => {
   res.setHeader('Content-Type', 'application/json');
+  if (!process.env.TELA_API_KEY || req.headers['x-api-key'] !== process.env.TELA_API_KEY) {
+    res.writeHead(401);
+    res.end('{}');
+    return;
+  }
   const route = req.url;
   if (route === '/health' || route === '/readyz') {
     res.end(

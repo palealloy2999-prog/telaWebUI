@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { cpus } from 'node:os';
 import { promisify } from 'node:util';
@@ -31,7 +32,9 @@ export function createCpuUsageReader(sample = cpus, now = Date.now) {
 const run = promisify(execFile);
 async function queryGpu() {
   const { stdout } = await run(
-    'nvidia-smi',
+    process.platform === 'win32'
+      ? path.join(process.env.SystemRoot || 'C:/Windows', 'System32', 'nvidia-smi.exe')
+      : 'nvidia-smi',
     [
       '--id=0',
       '--query-gpu=memory.used,memory.total,utilization.gpu,temperature.gpu',

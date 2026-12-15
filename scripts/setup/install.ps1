@@ -10,7 +10,7 @@ $configPath = Join-Path $root 'user\launcher.config.json'
 
 function Get-CudaVersion {
     try {
-        $info = (& nvidia-smi.exe 2>$null) -join ' '
+        $info = (& "$env:SystemRoot\System32\nvidia-smi.exe" 2>$null) -join ' '
         if ($info -match 'CUDA (?:UMD )?Version:\s*(\d+\.\d+)') { return [version]$Matches[1] }
     } catch {}
     return [version]'0.0'
@@ -23,16 +23,95 @@ function Get-PackagePath($key) {
     return Join-Path $root "$defaultModels\$($pkg.to)"
 }
 
-function Test-Package($key) {
-    $file = Get-PackagePath $key
-    if (!(Test-Path -LiteralPath $file -PathType Leaf)) { return $false }
-    if ($key -eq 'ff' -and !(Test-Path -LiteralPath "$root\runtime\tools\ffprobe.exe")) { return $false }
-    if ($key -eq 'node' -and !(Test-Path -LiteralPath "$root\runtime\node\npm.cmd")) { return $false }
-    if ($key -in 'cu128','cu134' -and !(Test-Path -LiteralPath "$root\runtime\tela\bin\tela.dll")) { return $false }
-    if ($catalog.$key.entry) { return (Get-Item -LiteralPath $file).Length -gt 0 }
-    return (Get-Item -LiteralPath $file).Length -eq $catalog.$key.size
+
+$runtimeHashes = Get-Content -Raw -Encoding UTF8 -LiteralPath "$PSScriptRoot\runtime-hashes.json" | ConvertFrom-Json
+$catalogCache = @{}
+
+# ProcessStartInfo.ArgumentList is unavailable on Windows PowerShell 5.1.
+function Join-WindowsArguments([string[]]$Values) {
+    $quoted = foreach ($value in $Values) {
+        if ($value.Contains([char]0)) { throw 'Invalid argument' }
+        '"' + (($value -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"'
+    }
+    return $quoted -join ' '
 }
 
+function Assert-SetupPath([string]$Path) {
+    $base = [IO.Path]::GetFullPath($root).TrimEnd('\')
+    $full = [IO.Path]::GetFullPath($Path)
+    if (!$full.StartsWith($base+'\',[StringComparison]::OrdinalIgnoreCase)) { throw "Outside setup root: $Path" }
+    $here = $base
+    foreach ($part in $full.Substring($base.Length+1).Split('\')) {
+        $here = [IO.Path]::Combine($here,$part)
+        try { $attributes = [IO.File]::GetAttributes($here) }
+        catch [IO.FileNotFoundException] { break }
+        catch [IO.DirectoryNotFoundException] { break }
+        if ($attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Setup refuses junction or symlink: $here" }
+    }
+}
+
+function Get-NpmDigest($dir) {
+    $base = "$dir\node_modules\npm"
+    Assert-SetupPath $base
+    $dirs = [Collections.Generic.Stack[string]]::new()
+    $dirs.Push($base)
+    $lines = [Collections.Generic.List[string]]::new()
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        while ($dirs.Count) {
+            foreach ($item in [IO.DirectoryInfo]::new($dirs.Pop()).EnumerateFileSystemInfos()) {
+                if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Unexpected link: $item" }
+                if ($item.Attributes -band [IO.FileAttributes]::Directory) { $dirs.Push($item.FullName); continue }
+                $rel = $item.FullName.Substring($dir.Length+1).Replace('\','/')
+                $stream = $item.OpenRead()
+                try { $digest = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','') }
+                finally { $stream.Dispose() }
+                $lines.Add("$rel $digest")
+            }
+        }
+        $lines.Sort([StringComparer]::Ordinal)
+        return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes(($lines -join "`n")))).Replace('-','')
+    } finally { $sha.Dispose() }
+}
+
+function Test-RuntimeFiles($key, $dir) {
+    $record = $runtimeHashes.$key
+    if (!$record -or $record.archive -ne $catalog.$key.hash -or !$record.files.($catalog.$key.entry)) {
+        throw "No verified archive record for $key"
+    }
+    $ok = $true
+    foreach ($p in $record.files.PSObject.Properties) {
+        $target = [IO.Path]::Combine($dir,$p.Name)
+        Assert-SetupPath $target
+        if (![IO.File]::Exists($target)) { $ok = $false; continue }
+        if ((Get-FileHash -LiteralPath $target).Hash -ne $p.Value) {
+            throw "Runtime SHA-256 mismatch. Existing file preserved: $target"
+        }
+    }
+    if ($ok -and $record.npm -and (Get-NpmDigest $dir) -ne $record.npm) {
+        throw "npm SHA-256 mismatch. Existing installation preserved: $dir"
+    }
+    return $ok
+}
+
+function Test-Package($key) {
+    $file = Get-PackagePath $key
+    Assert-SetupPath $file
+    if ($catalog.$key.entry) {
+        # Only the GUI caches status. The installer uses a separate runspace.
+        if ($displayCache -and $catalogCache.ContainsKey($key)) { return $catalogCache[$key] }
+        try { $valid = Test-RuntimeFiles $key (Join-Path $root "runtime\$($catalog.$key.to)") }
+        catch {
+            if (!$displayCache) { throw }
+            # Show the conflict, but never allow this file to be reused.
+            $valid = $false
+            $conflicts[$key] = $_.Exception.Message
+        }
+        if ($displayCache) { $catalogCache[$key] = $valid }
+        return $valid
+    }
+    return [IO.File]::Exists($file) -and (Get-Item -LiteralPath $file).Length -eq $catalog.$key.size
+}
 function Save-ModelRoot($folder) {
     if (Test-Path -LiteralPath "$root\launcher.config.json") { throw 'Legacy settings exist' }
     $cfg = Get-Content -Raw -Encoding UTF8 -LiteralPath "$root\defaults\launcher.config.example.json" | ConvertFrom-Json
@@ -79,6 +158,7 @@ function Get-Plan($keys, $cuda) {
         if (Test-Package $key) { continue }
         $pkg = $catalog.$key
         $partial = "$work\$($pkg.hash).part"
+        Assert-SetupPath $partial
         $left = [long]$pkg.size
         if (Test-Path -LiteralPath $partial) {
             $length = (Get-Item -LiteralPath $partial).Length
@@ -103,7 +183,9 @@ function Get-DownloadLength($file) {
 }
 
 function Receive-Package($pkg) {
+    if ($pkg.url -notmatch '^https://(nodejs\.org|github\.com|huggingface\.co)/[A-Za-z0-9._/-]+$' -or $pkg.hash -notmatch '^[0-9a-f]{64}$' -or $pkg.size -le 0) { throw 'Invalid package metadata' }
     $file = "$work\$($pkg.hash).part"
+    Assert-SetupPath $file
     $curl = "$env:SystemRoot\System32\curl.exe"
     if (!(Test-Path -LiteralPath $curl)) { throw "Missing Windows curl.exe" }
     for ($attempt=0; $attempt -lt 4; $attempt++) {
@@ -117,12 +199,13 @@ function Receive-Package($pkg) {
         $state.stage = 'download'
         $state.rate = 0
         $watch = [Diagnostics.Stopwatch]::StartNew()
+        Assert-SetupPath $file
         $proc = New-Object Diagnostics.Process
         $proc.StartInfo.FileName = $curl
         $proc.StartInfo.UseShellExecute = $false
         $proc.StartInfo.CreateNoWindow = $true
         $proc.StartInfo.RedirectStandardError = $true
-        $proc.StartInfo.Arguments = '-q -fLsS --proto "=https" --proto-redir "=https" --connect-timeout 30 --speed-time 90 --speed-limit 1024 -C - -o "' + $file + '" "' + $pkg.url + '"'
+        $proc.StartInfo.Arguments = Join-WindowsArguments @('-q','-fLsS','--proto','=https','--proto-redir','=https','--connect-timeout','30','--speed-time','90','--speed-limit','1024','-C','-','-o',$file,$pkg.url)
         [void]$proc.Start()
         try {
             $err = $proc.StandardError.ReadToEndAsync()
@@ -152,43 +235,65 @@ function Receive-Package($pkg) {
     return $file
 }
 
+
 function Install-Zip($key, $archive) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $pkg = $catalog.$key
     $tempDir = Join-Path $work ([guid]::NewGuid().ToString())
     $dest = Join-Path $root "runtime\$($pkg.to)"
+    Assert-SetupPath $tempDir
+    Assert-SetupPath $dest
+    Assert-SetupPath $archive
+    # Deny writes and replacement between authentication and extraction.
+    $guard = [IO.File]::OpenRead($archive)
     try {
+        if ($guard.Length -ne $pkg.size -or (Get-FileHash -InputStream $guard -Algorithm SHA256).Hash -ne $pkg.hash) {
+            throw "Unverified archive: $archive"
+        }
         [IO.Compression.ZipFile]::ExtractToDirectory($archive,$tempDir)
         $leaf = [IO.Path]::GetFileName($pkg.entry)
         $matchesFound = @(Get-ChildItem -LiteralPath $tempDir -Recurse -File -Filter $leaf)
         if ($matchesFound.Count -ne 1) { throw "ZIP layout: $leaf" }
         $source = $matchesFound[0].Directory.FullName
         if ($pkg.entry -eq 'bin/tela.exe') { $source = Split-Path $source }
-        if (!(Test-Path -LiteralPath "$source\$($pkg.entry)")) { throw "ZIP layout: $($pkg.entry)" }
+        if (!(Test-RuntimeFiles $key $source)) { throw "Missing runtime files: $key" }
         Assert-SetupActive
+        Assert-SetupPath $dest
         [void][IO.Directory]::CreateDirectory((Split-Path $dest))
         if ($key -ne 'ff' -and !(Test-Path -LiteralPath $dest)) {
             [IO.Directory]::Move($source,$dest)
         } else {
-            # Never replace an existing executable or DLL, including shared CUDA files.
-            $files = Get-ChildItem -LiteralPath $source -Recurse -File | Where-Object {
-                $key -ne 'ff' -or $_.Name -in @('ffmpeg.exe','ffprobe.exe')
-            } | Sort-Object { $_.Name -eq $leaf }
-            foreach ($item in $files) {
+            # Preflight all shared files before adding anything. Never overwrite.
+            $pending = foreach ($item in Get-ChildItem -LiteralPath $source -Recurse -File) {
+                if ($key -eq 'ff' -and $item.Name -notin 'ffmpeg.exe','ffprobe.exe') { continue }
                 $target = Join-Path $dest $item.FullName.Substring($source.Length+1)
-                if (Test-Path -LiteralPath $target) { continue }
-                [void][IO.Directory]::CreateDirectory((Split-Path $target))
-                [IO.File]::Move($item.FullName,$target)
+                Assert-SetupPath $target
+                if (Test-Path -LiteralPath $target) {
+                    if ((Get-FileHash -LiteralPath $target).Hash -ne (Get-FileHash -LiteralPath $item.FullName).Hash) {
+                        throw "Existing file differs: $target"
+                    }
+                } else {
+                    [pscustomobject]@{source=$item.FullName;target=$target;last=($item.Name -eq $leaf)}
+                }
+            }
+            foreach ($entry in ($pending | Sort-Object last)) {
+                Assert-SetupPath $entry.target
+                [void][IO.Directory]::CreateDirectory((Split-Path $entry.target))
+                Assert-SetupPath $entry.target
+                [IO.File]::Move($entry.source,$entry.target)
             }
         }
-        if (!(Test-Package $key)) { throw "Incomplete package: $key" }
-        [IO.File]::Delete($archive)
+        if (!(Test-RuntimeFiles $key $dest)) { throw "Incomplete package: $key" }
     } finally {
+        $guard.Dispose()
+        Assert-SetupPath $tempDir
         if ([IO.Directory]::Exists($tempDir)) { [IO.Directory]::Delete($tempDir,$true) }
     }
+    [IO.File]::Delete($archive)
 }
-
 function Invoke-Setup($keys, $cuda, $folder, $state, $guide=$false) {
+    $displayCache = $false
+    foreach ($item in @($work,"$work\install.lock","$work\ci.log","$work\build.log","$work\prompts.log","$root\user\npm-cache","$root\webui","$root\webui\node_modules","$root\dist")) { Assert-SetupPath $item }
     [void][IO.Directory]::CreateDirectory($work)
     $lock = [IO.File]::Open("$work\install.lock",'OpenOrCreate','ReadWrite','None')
     try {
@@ -218,7 +323,9 @@ function Invoke-Setup($keys, $cuda, $folder, $state, $guide=$false) {
             $state.stage = 'install'
             if ($pkg.entry) { Install-Zip $key $file }
             else {
+                Assert-SetupPath $target
                 [void][IO.Directory]::CreateDirectory((Split-Path $target))
+                Assert-SetupPath $target
                 [IO.File]::Move($file,$target)
             }
         }
@@ -235,7 +342,7 @@ function Invoke-Setup($keys, $cuda, $folder, $state, $guide=$false) {
                 $state.item = "npm $task"
                 $npmArgs = if ($task -eq 'ci') { @('ci','--no-audit','--no-fund','--cache',"$root\user\npm-cache") } else { @('run','build') }
                 $ErrorActionPreference = 'Continue'
-                & "$root\runtime\node\npm.cmd" @npmArgs *> "$work\$task.log"
+                & "$root\runtime\node\node.exe" "$root\runtime\node\node_modules\npm\bin\npm-cli.js" @npmArgs *> "$work\$task.log"
                 $ErrorActionPreference = 'Stop'
                 if ($LASTEXITCODE) { throw "npm $task - $work\$task.log" }
             }

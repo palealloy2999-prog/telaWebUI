@@ -246,8 +246,6 @@ export async function createLlm(
       '127.0.0.1',
       '--port',
       String(port),
-      '--api-key',
-      key,
       '--alias',
       'local',
       '--no-ui',
@@ -268,13 +266,15 @@ export async function createLlm(
     const proc = launch(exe, args, {
       windowsHide: true,
       cwd: path.dirname(exe),
+      env: { ...process.env, LLAMA_API_KEY: key },
+      shell: false,
       stdio: ['ignore', 'ignore', 'pipe'],
     });
     let failure = '';
     const item = { proc, url: 'http://127.0.0.1:' + port, key, config: c };
     engine = item;
     proc.stderr.on('data', (chunk) => {
-      if (!item.ready) failure = (failure + chunk).slice(-1000);
+      if (!item.ready) failure = (failure + chunk).replaceAll(key, '[redacted]').slice(-1000);
     });
     proc.on('error', (err) => {
       failure = err.message;

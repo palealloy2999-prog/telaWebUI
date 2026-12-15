@@ -1,9 +1,11 @@
+import { randomBytes } from 'node:crypto';
+import { uiSession } from './session.mjs';
 import http from 'node:http';
 import { createQueue } from './queue.mjs';
 import { createUpscale } from './upscale.mjs';
 import { probeAudio } from './reference-audio.mjs';
 import { scheduledParams, validSeed } from '../webui/src/generation.mjs';
-import { requestPreview } from '../webui/src/request.mjs';
+import { advancedKeys, requestPreview } from '../webui/src/request.mjs';
 import { createLlm } from './llm.mjs';
 import { readCatalogs } from './locales.mjs';
 import { openBrowser } from './browser.mjs';
@@ -43,11 +45,12 @@ import {
   validatePreset,
 } from './core.mjs';
 
+const jobOptions = new Set([...advancedKeys, 'spark', 'sheet-megapixels', 'guide-megapixels']);
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export async function createLauncher(
   root = ROOT,
-  { readGpuMemory = createGpuMemoryReader(), spawnEngine = spawn } = {},
+  { readGpuMemory = createGpuMemoryReader(), spawnEngine = spawn, development = false } = {},
 ) {
   const { userDir, configFile, presetsDir } = await initializeUserData(root);
   const readCpuUsage = createCpuUsageReader();
@@ -55,8 +58,21 @@ export async function createLauncher(
   const savedVideos = await createSavedVideos(userDir);
   const upscale = createUpscale(root);
   let config = validateConfig(JSON.parse(await fs.readFile(configFile, 'utf8')), root);
-  const outputDirectory = () => config.saveDirectory && path.resolve(root, config.saveDirectory);
+  const outputDirectory = () => config.saveDirectory;
   const webPort = config.webPort;
+  const authorize = uiSession(webPort, development);
+  let nativeKey;
+  function managedHeaders() {
+    if (!child || !nativeKey) throw new Error('管理下のtelaが起動していません');
+    return { 'X-API-Key': nativeKey };
+  }
+  function nativeFetch(route, options = {}) {
+    return fetch('http://127.0.0.1:' + activeConfig.telaPort + route, {
+      ...options,
+      redirect: 'error',
+      headers: { ...options.headers, ...managedHeaders() },
+    });
+  }
   let activeConfig = structuredClone(config);
   let child = null,
     applied = null,
@@ -115,8 +131,9 @@ export async function createLauncher(
     });
   }
   async function getHealth() {
+    if (!child) return null;
     try {
-      const r = await fetch(`http://127.0.0.1:${activeConfig.telaPort}/health`, {
+      const r = await nativeFetch(`/health`, {
         signal: AbortSignal.timeout(2500),
       });
       return r.ok ? await r.json() : null;
@@ -132,9 +149,13 @@ export async function createLauncher(
       throw new Error('キュー / 実行中ジョブがあります。確認して停止してください');
     const proc = child;
     if (process.platform === 'win32') {
-      const killer = spawn('taskkill', ['/PID', String(proc.pid), '/T'], {
-        windowsHide: true,
-      });
+      const killer = spawn(
+        path.join(process.env.SystemRoot || 'C:/Windows', 'System32', 'taskkill.exe'),
+        ['/PID', String(proc.pid), '/T'],
+        {
+          windowsHide: true,
+        },
+      );
       await once(killer, 'close');
     } else proc.kill('SIGTERM');
     const deadline = Date.now() + 3000;
@@ -142,9 +163,13 @@ export async function createLauncher(
       await sleep(100);
     if (proc.exitCode === null && proc.signalCode === null) {
       if (process.platform === 'win32') {
-        const killer = spawn('taskkill', ['/PID', String(proc.pid), '/T', '/F'], {
-          windowsHide: true,
-        });
+        const killer = spawn(
+          path.join(process.env.SystemRoot || 'C:/Windows', 'System32', 'taskkill.exe'),
+          ['/PID', String(proc.pid), '/T', '/F'],
+          {
+            windowsHide: true,
+          },
+        );
         await once(killer, 'close');
       } else proc.kill('SIGKILL');
       if (proc.exitCode === null && proc.signalCode === null)
@@ -152,7 +177,10 @@ export async function createLauncher(
     }
     if (proc.exitCode === null && proc.signalCode === null)
       throw new Error('旧telaの終了を確認できません。再起動を中止');
-    if (child === proc) child = null;
+    if (child === proc) {
+      child = null;
+      nativeKey = undefined;
+    }
     applied = null;
   }
   async function restart(raw, force = false, upscaleSpec) {
@@ -176,6 +204,7 @@ export async function createLauncher(
       await stop(force);
       await prepareModelView(config, root);
       activeConfig = structuredClone(config);
+      const key = randomBytes(32).toString('hex');
       const proc = spawnEngine(command.executable, command.argv, {
         cwd: root,
         shell: false,
@@ -183,9 +212,11 @@ export async function createLauncher(
         env: {
           ...process.env,
           ...command.env,
+          TELA_API_KEY: key,
           PATH: `${path.join(root, 'runtime', 'tools')}${path.delimiter}${path.dirname(command.executable)}${path.delimiter}${process.env.PATH || ''}`,
         },
       });
+      nativeKey = key;
       child = proc;
       applied = { ...command, preset: p };
       startedAt = Date.now();
@@ -193,6 +224,7 @@ export async function createLauncher(
       const startupOutput = [];
       let exitCode = null;
       const capture = (line) => {
+        line = line.replaceAll(key, '[redacted]');
         log(line);
         startupOutput.push(line);
         if (startupOutput.length > 30) startupOutput.shift();
@@ -218,6 +250,7 @@ export async function createLauncher(
         lastError = e.message;
         log(e.message);
         if (child === proc) {
+          nativeKey = undefined;
           child = null;
           applied = null;
         }
@@ -225,13 +258,16 @@ export async function createLauncher(
       proc.on('exit', (code, signal) => {
         exitCode = code;
         log(`tela終了 code=${code} signal=${signal}`);
-        if (child === proc) child = null;
+        if (child === proc) {
+          child = null;
+          nativeKey = undefined;
+        }
       });
       const end = Date.now() + config.readyTimeoutMs;
       while (Date.now() < end) {
         if (child !== proc) throw new Error(lastError || startupFailure(startupOutput, exitCode));
         try {
-          const r = await fetch(`http://127.0.0.1:${activeConfig.telaPort}/readyz`, {
+          const r = await nativeFetch(`/readyz`, {
             signal: AbortSignal.timeout(2000),
           });
           if (r.ok) return status();
@@ -276,13 +312,23 @@ export async function createLauncher(
       files
         .filter((f) => /^[\w-]+\.json$/.test(f))
         .map(async (f) =>
-          validatePreset(JSON.parse(await fs.readFile(path.join(presetsDir, f), 'utf8'))),
+          validatePreset(JSON.parse(await fs.readFile(path.join(presetsDir, f), 'utf8')), {
+            stored: true,
+          }),
         ),
     );
   }
   function proxy(req, res, url) {
-    const headers = { ...req.headers, host: `127.0.0.1:${activeConfig.telaPort}` };
-    delete headers.origin;
+    const headers = managedHeaders();
+    for (const key of [
+      'content-type',
+      'content-length',
+      'range',
+      'if-range',
+      'accept',
+      'last-event-id',
+    ])
+      if (req.headers[key] !== undefined) headers[key] = req.headers[key];
     const upstream = http.request(
       {
         host: '127.0.0.1',
@@ -292,8 +338,21 @@ export async function createLauncher(
         headers,
       },
       (reply) => {
+        const safe = {};
+        for (const name of [
+          'content-type',
+          'content-length',
+          'content-range',
+          'accept-ranges',
+          'cache-control',
+          'etag',
+          'last-modified',
+          'content-disposition',
+        ])
+          if (reply.headers[name] !== undefined) safe[name] = reply.headers[name];
         res.writeHead(reply.statusCode, {
-          ...reply.headers,
+          ...safe,
+          'Cross-Origin-Resource-Policy': 'same-origin',
           'X-Content-Type-Options': 'nosniff',
           'X-Accel-Buffering': 'no',
         });
@@ -313,7 +372,7 @@ export async function createLauncher(
     req.pipe(upstream);
   }
   async function nativeRequest(route, method = 'GET', data) {
-    const response = await fetch(`http://127.0.0.1:${activeConfig.telaPort}${route}`, {
+    const response = await nativeFetch(route, {
       method,
       headers: { 'Content-Type': 'application/json' },
       body: data === undefined ? undefined : JSON.stringify(data),
@@ -379,11 +438,11 @@ export async function createLauncher(
           options.saveDirectory,
           job,
           (id) =>
-            fetch(
-              `http://127.0.0.1:${activeConfig.telaPort}/v1/videos/${encodeURIComponent(id)}/content`,
-              { signal: AbortSignal.timeout(60000) },
-            ),
+            nativeFetch(`/v1/videos/${encodeURIComponent(id)}/content`, {
+              signal: AbortSignal.timeout(60000),
+            }),
           options.embedMetadata,
+          root,
         );
         await savedVideos.register(job.localId, saved.savedPath);
         job.savedPath = saved.savedPath;
@@ -437,25 +496,12 @@ export async function createLauncher(
     await manageCache(userDir, 'startup').catch((error) => log(error.message));
   const server = http.createServer(async (req, res) => {
     try {
-      // Loopback binding alone does not prevent malicious websites from calling localhost.
-      const host = req.headers.host;
-      if (!host || ![`127.0.0.1:${webPort}`, `localhost:${webPort}`].includes(host))
-        return json(res, 403, { error: 'Hostを拒否' });
-      if (
-        req.headers.origin &&
-        ![
-          `http://127.0.0.1:${webPort}`,
-          `http://localhost:${webPort}`,
-          'http://127.0.0.1:5173',
-          'http://localhost:5173',
-        ].includes(req.headers.origin)
-      )
-        return json(res, 403, { error: 'Originを拒否' });
-      if (req.headers['sec-fetch-site'] === 'cross-site')
-        return json(res, 403, { error: 'cross-siteを拒否' });
       const url = new URL(req.url, `http://127.0.0.1:${webPort}`),
         route = url.pathname,
         method = req.method;
+      const access = authorize(req, route);
+      if (!access) return json(res, 403, { error: 'WebUI session or origin rejected' });
+      if (access !== true) return json(res, 200, access);
       if (route === '/launcher/upscale' && method === 'GET')
         return json(res, 200, await upscale.settings());
       if (route === '/launcher/upscale' && method === 'PUT')
@@ -496,6 +542,7 @@ export async function createLauncher(
         return json(res, 200, llm.status());
       }
       if (route.startsWith('/tela/')) {
+        if (!child && !busy) return json(res, 503, { error: '管理下のtelaが起動していません' });
         if (method === 'POST' && llm.status().busy) throw new Error('LLM処理中です');
         if (busy && method === 'POST' && route === '/tela/v1/videos')
           return json(res, 409, {
@@ -539,6 +586,10 @@ export async function createLauncher(
           options.some((v) => typeof v !== 'string' || /^(?:--)?(?:seed|steps)=/i.test(v))
         )
           throw new Error('Seedとstepsは生成設定で指定してください');
+        if (
+          options.some((value) => !value.includes('=') || !jobOptions.has(value.split('=', 1)[0]))
+        )
+          throw new Error('生成リクエストに未対応のオプションが含まれています');
         const explicit = options.findLast((v) => v.startsWith('knots='));
         const params = scheduledParams(
           {
@@ -651,7 +702,10 @@ export async function createLauncher(
         if (method === 'GET') return json(res, 200, storedConfig(config, root));
         if (method === 'PUT') {
           if (busy) throw new Error('起動操作中');
-          const next = validateConfig(await body(req), root);
+          const incoming = await body(req);
+          if (Object.hasOwn(incoming, 'telaPath') && incoming.telaPath !== config.telaPath)
+            throw new Error('telaPath は user/launcher.config.json でのみ変更できます');
+          const next = validateConfig({ ...incoming, telaPath: config.telaPath }, root);
           if (next.comfyModels === path.resolve(root, defaultModelRoot))
             await prepareDefaultModels(root);
           if (!(await fs.stat(next.comfyModels)).isDirectory())
@@ -680,7 +734,7 @@ export async function createLauncher(
       if (route.startsWith('/launcher/saved-videos/') && ['GET', 'HEAD'].includes(method)) {
         const file = await savedVideos.resolve(
           decodeURIComponent(route.slice('/launcher/saved-videos/'.length)),
-          { saveDirectory: outputDirectory() },
+          { saveDirectory: outputDirectory(), base: root },
         );
         if (!file) return json(res, 404, { error: '保存済み動画が見つかりません' });
         await streamSavedVideo(req, res, file);
@@ -745,11 +799,11 @@ export async function createLauncher(
           outputDirectory(),
           job,
           (id) =>
-            fetch(
-              `http://127.0.0.1:${activeConfig.telaPort}/v1/videos/${encodeURIComponent(id)}/content`,
-              { signal: AbortSignal.timeout(60000) },
-            ),
+            nativeFetch(`/v1/videos/${encodeURIComponent(id)}/content`, {
+              signal: AbortSignal.timeout(60000),
+            }),
           embedMetadata === true,
+          root,
         );
         await savedVideos.register(job.localId || job.telaJobId, saved.savedPath);
         queue.saved(job.localId, saved.savedPath);
@@ -871,7 +925,7 @@ export async function createLauncher(
   };
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const launcher = await createLauncher();
+  const launcher = await createLauncher(ROOT, { development: process.argv.includes('--dev') });
   launcher.server.listen(launcher.port, '127.0.0.1');
   await once(launcher.server, 'listening');
   console.log(`tela WebUI: http://127.0.0.1:${launcher.port}`);

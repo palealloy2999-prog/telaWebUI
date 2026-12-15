@@ -29,9 +29,12 @@ if (@($taskVideos.data | Where-Object { $_ }).Count -gt 0) {
   if ((Read-Host 'Continue? Type Y') -ne 'Y') { exit 1 }
   $taskForce = $true
 }
-Invoke-RestMethod ($taskBase + '/launcher/stop') -Method Post -ContentType 'application/json' -Body (@{ force = $taskForce } | ConvertTo-Json) -TimeoutSec 30 | Out-Null
+$taskHeaders = @{Origin=$taskBase; 'X-Tela-UI'='1'}
+$taskSession = Invoke-RestMethod ($taskBase + '/launcher/session') -Method Post -Headers $taskHeaders -TimeoutSec 5
+$taskHeaders['X-Tela-Session'] = $taskSession.token
+Invoke-RestMethod ($taskBase + '/launcher/stop') -Method Post -Headers $taskHeaders -ContentType 'application/json' -Body (@{ force = $taskForce } | ConvertTo-Json) -TimeoutSec 30 | Out-Null
 if ($taskState.llm) {
-  Invoke-RestMethod ($taskBase + '/launcher/llm/stop') -Method Post -ContentType 'application/json' -Body '{}' -TimeoutSec 15 | Out-Null
+  Invoke-RestMethod ($taskBase + '/launcher/llm/stop') -Method Post -Headers $taskHeaders -ContentType 'application/json' -Body '{}' -TimeoutSec 15 | Out-Null
 }
 Stop-Process -Id $taskOwner
 Wait-Process -Id $taskOwner -ErrorAction SilentlyContinue

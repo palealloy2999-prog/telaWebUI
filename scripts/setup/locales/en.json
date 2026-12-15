@@ -39,5 +39,6 @@
   "guiding": "Five files are recommended for Ref2VA · Pika H3 Flex.",
   "remaining": "ETA",
   "modelNote": "No video models selected. Generation requires models.",
-  "selection": "View sources"
+  "selection": "View sources",
+  "mismatch": "Back up the differing runtime outside the installation and reopen Setup."
 }

@@ -6,6 +6,8 @@ $win = [Windows.Markup.XamlReader]::Load([Xml.XmlNodeReader]::new($markup))
 $win.MaxHeight = [Windows.SystemParameters]::WorkArea.Height
 $ui = @{}
 foreach ($element in $markup.SelectNodes('//*[@Name]')) { $ui[$element.Name] = $win.FindName($element.Name) }
+$displayCache = $true
+$conflicts = @{}
 $lang = if ([Globalization.CultureInfo]::CurrentUICulture.Name -like 'ja*') {'ja'} else {'en'}
 $cuda = Get-CudaVersion
 $mode = 'download'
@@ -35,9 +37,11 @@ function Update-Plan {
     $plan = Get-Plan @(Get-Keys) $cuda
     $ui.SizeValue.Text = Format-GB $plan.bytes
     $ui.FreeValue.Text = Format-GB $drive.AvailableFreeSpace
-    $ui.Start.IsEnabled = $drive.AvailableFreeSpace -ge $plan.space -and
+    $invalid = @($plan.keys | Where-Object { $conflicts.ContainsKey($_) })
+    $ui.Start.IsEnabled = !$invalid.Count -and $drive.AvailableFreeSpace -ge $plan.space -and
         ($mode -ne 'existing' -or ($ui.Folder.Text -match '^[A-Za-z]:[\\/]' -and (Test-Path -LiteralPath $ui.Folder.Text -PathType Container)))
-    $ui.Status.Text = if ($drive.AvailableFreeSpace -lt $plan.space) { $tr.space }
+    $ui.Status.Text = if ($invalid.Count) { $tr.mismatch + " " + $conflicts[$invalid[0]] }
+        elseif ($drive.AvailableFreeSpace -lt $plan.space) { $tr.space }
         elseif ($cuda -lt [version]'12.8') { $tr.warning }
         elseif ($locked) { $tr.locked }
         elseif ($mode -eq 'skip') { $tr.modelNote }
@@ -144,7 +148,7 @@ function Reset-Options {
     if ($locked) { Set-Mode 'skip' } else { Set-Mode 'download' }
 }
 $ui.Language.Add_Click({ if ($lang -eq 'ja') { Set-Language 'en' } else { Set-Language 'ja' } })
-$ui.Sources.Add_Click({ Start-Process -FilePath notepad.exe -ArgumentList ('"'+$PSScriptRoot+'\manifest.json"') })
+$ui.Sources.Add_Click({ Start-Process -FilePath "$env:SystemRoot\System32\notepad.exe" -ArgumentList (Join-WindowsArguments @("$PSScriptRoot\manifest.json")) })
 $ui.Browse.Add_Click({
     $picker = New-Object Windows.Forms.FolderBrowserDialog
     try {
@@ -192,7 +196,10 @@ function Start-Worker {
 }
 $ui.Start.Add_Click({
     if ($complete) {
-        Start-Process -FilePath "$root\start-ui.cmd" -WorkingDirectory $root
+        if (!(Test-RuntimeFiles 'node' "$root\runtime\node")) { throw 'Node.js missing' }
+        $env:NODE_USE_SYSTEM_CA = '1'
+        $env:Path = "$root\runtime\node;$root\runtime\tools;$env:Path"
+        Start-Process -FilePath "$root\runtime\node\node.exe" -WorkingDirectory $root -ArgumentList (Join-WindowsArguments @('launcher/server.mjs','--open-browser'))
         $win.Close()
         return
     }
@@ -213,6 +220,8 @@ $timer.Add_Tick({
         return
     }
     $timer.Stop()
+    $catalogCache.Clear()
+    $conflicts.Clear()
     $failure = $null
     try {
         [void]$worker.EndInvoke($job)
@@ -233,8 +242,14 @@ $timer.Add_Tick({
         [void][Windows.MessageBox]::Show($win,"$($state.item)  $failure",$tr.error,'OK','Error')
     }
 })
-Set-Language $lang
-Reset-Options
+try {
+    Set-Language $lang
+    Reset-Options
+} catch {
+    if ($SelfTest) { throw }
+    [void][Windows.MessageBox]::Show($win,$_.Exception.Message,$win.Title,'OK','Error')
+    exit 1
+}
 if ($SelfTest) {
     foreach ($code in 'en','ja') {
         Set-Language $code

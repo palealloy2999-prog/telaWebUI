@@ -17,8 +17,8 @@ export default defineConfig({
       ],
     },
     proxy: {
-      '/tela': { target: 'http://127.0.0.1:5174', changeOrigin: true },
-      '/launcher': { target: 'http://127.0.0.1:5174', changeOrigin: true },
+      '/tela': { target: 'http://127.0.0.1:5174', changeOrigin: false },
+      '/launcher': { target: 'http://127.0.0.1:5174', changeOrigin: false },
     },
   },
 });
