@@ -5,6 +5,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { openAsBlob } from 'node:fs';
 import { artifactStem } from '../shared/artifacts.mjs';
+import { embedPng } from '../shared/png-metadata.mjs';
 import { metadataPlan } from '../shared/mp4-metadata.mjs';
 
 async function writeAll(file, bytes, position) {
@@ -51,10 +52,10 @@ export async function outputPath(base, directory, create = false) {
   return current;
 }
 
-async function reserveVideo(root, stem) {
+async function reserveOutput(root, stem, image) {
   for (let i = 0; i < 1000; i++) {
     const base = `${stem}${i ? '_' + i : ''}`;
-    const videoPath = path.join(root, base + '.mp4');
+    const videoPath = path.join(root, base + (image ? '.png' : '.mp4'));
     try {
       const video = await fs.open(videoPath, 'wx');
       return { video, videoPath };
@@ -70,19 +71,27 @@ export async function saveOutput(directory, job, download, embed = false, base) 
     throw new Error('設定画面で保存先のフルパスを指定してください');
   if (!job?.telaJobId || job.status !== 'completed')
     throw new Error('完了したジョブだけ保存できます');
+  const image = job.preset?.type === 'image';
   const stem = artifactStem(job);
   const response = await download(job.telaJobId);
   let files;
   try {
     if (!response.ok || !response.body)
       throw new Error('成果物を取得できません（再起動・期限切れの可能性）');
-    if (response.headers.get('content-type')?.split(';')[0].trim() !== 'video/mp4')
-      throw new Error('成果物がMP4ではありません');
+    if (
+      response.headers.get('content-type')?.split(';')[0].trim() !==
+      (image ? 'image/png' : 'video/mp4')
+    )
+      throw new Error(image ? 'Invalid PNG' : '成果物がMP4ではありません');
     const root = await outputPath(base, directory, true);
     if (root !== (await outputPath(base, directory))) throw new Error('出力先が変更されました');
-    files = await reserveVideo(root, stem);
-    await pipeline(Readable.fromWeb(response.body), files.video.createWriteStream());
-    if (embed) {
+    const png = image && embed ? await embedPng(await response.blob(), job) : null;
+    files = await reserveOutput(root, stem, image);
+    await pipeline(
+      Readable.fromWeb(png ? png.stream() : response.body),
+      files.video.createWriteStream(),
+    );
+    if (embed && !image) {
       const { box, patch, offset } = await metadataPlan(await openAsBlob(files.videoPath), job);
       const file = await fs.open(files.videoPath, 'r+');
       try {

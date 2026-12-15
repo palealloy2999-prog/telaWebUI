@@ -68,8 +68,10 @@ export function Settings({
   const [presetQuery, setPresetQuery] = useState(presetDisplayName(preset));
   const [duplicating, setDuplicating] = useState(false);
   const [editRequest, setEditRequest] = useState(0);
+  const image = preset.type === 'image';
+  const choices = presets.filter((p) => (p.type === 'image') === image);
   const base = presets.find((p) => p.name === preset.name);
-  const matched = matchingPreset(presets, presetQuery) as Preset | undefined;
+  const matched = matchingPreset(choices, presetQuery) as Preset | undefined;
   const selected = matched?.name === preset.name ? matched : undefined;
   const canCreate = !!presetQuery.trim() && !matched && !working;
   const canSave = !!selected || canCreate;
@@ -123,7 +125,7 @@ export function Settings({
   }
   function changePresetQuery(value: string) {
     setPresetQuery(value);
-    const existing = matchingPreset(presets, value) as Preset | undefined;
+    const existing = matchingPreset(choices, value) as Preset | undefined;
     if (existing && existing.name !== preset.name) select(existing);
   }
   useEffect(() => {
@@ -139,6 +141,7 @@ export function Settings({
       !samplers.includes(values.sampler)
     )
       throw new Error(tr('invalidDefaults'));
+    if (image && parseDefaults().steps == null) delete values.steps;
     const next = { ...preset, extraFlags: JSON.parse(extra), defaults: values };
     const { error } = schedule({}, next);
     if (error) throw new Error(error);
@@ -154,6 +157,7 @@ export function Settings({
   let defaultSchedule = schedule({});
   try {
     defaultValues = formDefaults(parseDefaults());
+    if (image && parseDefaults().steps == null) defaultValues.steps = '';
     defaultSchedule = schedule({}, { defaults: parseDefaults(), extraFlags: JSON.parse(extra) });
   } catch {
     /* Keep invalid JSON editable. */
@@ -239,6 +243,17 @@ export function Settings({
               onChange={(e) => setDraft({ ...draft, saveDirectory: e.target.value })}
             />
           </div>
+          <div>
+            <FieldHeading id="image-output" topic="imageOutput">
+              {tr('imageOutput')}
+            </FieldHeading>
+            <input
+              aria-labelledby="image-output"
+              value={draft.imageSaveDirectory || ''}
+              placeholder="user/images"
+              onChange={(e) => setDraft({ ...draft, imageSaveDirectory: e.target.value })}
+            />
+          </div>
           {(['comfyModels', 'telaPath'] as const).map((key) => (
             <div key={key}>
               <FieldHeading id={key + '-heading'} topic={key}>
@@ -315,11 +330,13 @@ export function Settings({
                 value={draft.defaultPreset}
                 onChange={(e) => setDraft({ ...draft, defaultPreset: e.target.value })}
               >
-                {presets.map((p) => (
-                  <option key={p.name} value={p.name}>
-                    {p.label}
-                  </option>
-                ))}
+                {presets
+                  .filter((p) => p.type !== 'image')
+                  .map((p) => (
+                    <option key={p.name} value={p.name}>
+                      {p.label}
+                    </option>
+                  ))}
               </select>
             </div>
           </div>
@@ -356,10 +373,27 @@ export function Settings({
               <Help topic="presets" />
             </span>
           </SectionTitle>
+          <nav className="prompt-tabs">
+            {[false, true].map((isImage) => {
+              const first = presets.find((p) => (p.type === 'image') === isImage);
+              return (
+                <button
+                  key={String(isImage)}
+                  className={isImage === image ? 'selected' : ''}
+                  disabled={!first || working}
+                  onClick={() => {
+                    if (first && image !== isImage) select(first);
+                  }}
+                >
+                  {tr(isImage ? 'imageTab' : 'generate')}
+                </button>
+              );
+            })}
+          </nav>
           <div className="toolbar">
             <PresetPicker
               value={presetQuery}
-              presets={presets}
+              presets={choices}
               disabled={working}
               editRequest={editRequest}
               onChange={changePresetQuery}
@@ -385,12 +419,12 @@ export function Settings({
               {tr('duplicate')}
             </button>
             <button
-              disabled={!selected || working}
+              disabled={!selected || working || choices.length < 2}
               onClick={() =>
                 run(async () => {
                   if (!confirm(tr('deleteConfirm', presetDisplayName(preset)))) return;
                   await api.deletePreset(preset.name);
-                  const next = presets.find((p) => p.name !== preset.name);
+                  const next = choices.find((p) => p.name !== preset.name);
                   if (next) select(next);
                   onPresetsChange(await api.presets());
                 })
@@ -429,33 +463,64 @@ export function Settings({
               {quantField('text')}
             </div>
           </div>
-          <div className="model-setting">
-            <FieldHeading id="video-vae-heading" topic="videoVae">
-              Video VAE
-            </FieldHeading>
-            <div className="model-input-row">
-              <select
-                aria-labelledby="video-vae-heading"
-                value={preset.videoVae || ''}
-                onChange={(event) => setPreset({ ...preset, videoVae: event.target.value })}
-              >
-                {options('vae', preset.videoVae || '', tr('telaDefault'))}
-              </select>
-              {quantField('vae-video-dec')}
-            </div>
-          </div>
-          <div className="model-setting">
-            <FieldHeading id="audio-vae-heading" topic="audioVae">
-              Audio VAE
-            </FieldHeading>
-            <select
-              aria-labelledby="audio-vae-heading"
-              value={preset.audioVae || ''}
-              onChange={(event) => setPreset({ ...preset, audioVae: event.target.value })}
-            >
-              {options('vae', preset.audioVae || '', tr('telaDefault'))}
-            </select>
-          </div>
+          {image ? (
+            <>
+              <div className="model-setting">
+                <FieldHeading id="image-vae" topic="imageVae">
+                  Image VAE
+                </FieldHeading>
+                <select
+                  aria-labelledby="image-vae"
+                  value={preset.imageVae || ''}
+                  onChange={(e) => setPreset({ ...preset, imageVae: e.target.value })}
+                >
+                  {options('vae', preset.imageVae || '', 'auto')}
+                </select>
+              </div>
+              <div className="model-setting">
+                <FieldHeading id="picture-vae" topic="pictureVae">
+                  Reference VAE
+                </FieldHeading>
+                <select
+                  aria-labelledby="picture-vae"
+                  value={preset.videoVae || ''}
+                  onChange={(e) => setPreset({ ...preset, videoVae: e.target.value })}
+                >
+                  {options('vae', preset.videoVae || '', tr('telaDefault'))}
+                </select>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="model-setting">
+                <FieldHeading id="video-vae-heading" topic="videoVae">
+                  Video VAE
+                </FieldHeading>
+                <div className="model-input-row">
+                  <select
+                    aria-labelledby="video-vae-heading"
+                    value={preset.videoVae || ''}
+                    onChange={(event) => setPreset({ ...preset, videoVae: event.target.value })}
+                  >
+                    {options('vae', preset.videoVae || '', tr('telaDefault'))}
+                  </select>
+                  {quantField('vae-video-dec')}
+                </div>
+              </div>
+              <div className="model-setting">
+                <FieldHeading id="audio-vae-heading" topic="audioVae">
+                  Audio VAE
+                </FieldHeading>
+                <select
+                  aria-labelledby="audio-vae-heading"
+                  value={preset.audioVae || ''}
+                  onChange={(event) => setPreset({ ...preset, audioVae: event.target.value })}
+                >
+                  {options('vae', preset.audioVae || '', tr('telaDefault'))}
+                </select>
+              </div>
+            </>
+          )}
           <FieldHeading topic="lora">LoRA</FieldHeading>
           {preset.loras.map((l, i) => (
             <div className="lora-row" key={i}>
@@ -571,6 +636,7 @@ export function Settings({
                   type="number"
                   min="1"
                   step="1"
+                  placeholder={image ? 'Auto' : undefined}
                   disabled={!!defaultSchedule.knots}
                   value={
                     defaultSchedule.knots ? (defaultSchedule.steps ?? '') : defaultValues.steps

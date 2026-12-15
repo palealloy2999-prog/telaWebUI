@@ -44,6 +44,12 @@ export async function initializeUserData(root) {
     for (const name of files.filter((name) => /^[\w-]+\.json$/.test(name)))
       await copyIfMissing(path.join(directory, name), path.join(presetsDir, name));
   }
+  // Upgrade an existing video-only installation without replacing local edits.
+  const imagePreset = 'minimax-h3-image-int8.json';
+  await copyIfMissing(
+    path.join(root, 'defaults', 'presets', imagePreset),
+    path.join(presetsDir, imagePreset),
+  );
   const moved = [];
   for (const name of [
     'cache',
@@ -198,6 +204,12 @@ export async function saveGeneration(userDir, value) {
     refs,
     ...(value.preset ? { preset: validatePreset(value.preset) } : {}),
   };
-  await atomicJson(path.join(userDir, 'generation.json'), saved);
+  await atomicJson(
+    path.join(
+      userDir,
+      saved.preset?.type === 'image' ? 'image-generation.json' : 'generation.json',
+    ),
+    saved,
+  );
   return saved;
 }

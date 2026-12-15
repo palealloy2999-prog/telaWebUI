@@ -35,7 +35,7 @@ const record = (value) => value && typeof value === 'object' && !Array.isArray(v
 export function generationMetadata(job) {
   return normalizeMetadata(job, false);
 }
-function normalizeMetadata(job, reading) {
+export function normalizeMetadata(job, reading) {
   if (typeof job?.prompt !== 'string' || !record(job.params))
     throw new Error('METAの生成設定が不正です');
   const params = Object.fromEntries(
@@ -57,7 +57,11 @@ function normalizeMetadata(job, reading) {
     )
       throw new Error(`METAの${key}が不正です`);
   }
-  if (params.mode !== undefined && !generationModes.includes(params.mode))
+  if (
+    params.mode !== undefined &&
+    !generationModes.includes(params.mode) &&
+    params.mode !== 'Image'
+  )
     throw new Error('METAの生成方式が不正です');
   if (job.params.upscale !== undefined) params.upscale = upscaleSelection(job.params.upscale);
   params.advanced = Object.fromEntries(
@@ -98,6 +102,7 @@ function normalizeMetadata(job, reading) {
     preset = {
       name: String(p.name || 'imported'),
       label: String(p.label || 'Imported META'),
+      ...(params.mode === 'Image' ? { type: 'image', imageVae: baseName(p.imageVae) } : {}),
       checkpoint: baseName(p.checkpoint),
       textEncoder: baseName(p.textEncoder),
       ...(p.videoVae !== undefined ? { videoVae: baseName(p.videoVae) } : {}),
@@ -239,5 +244,6 @@ export async function readMetadata(blob) {
   );
   if (value.format !== 'telaWebUI' || value.version !== 1)
     throw new Error('未対応のMETAバージョンです');
+  if (value.params?.mode === 'Image') throw new Error('Invalid video metadata');
   return normalizeMetadata(value, true);
 }

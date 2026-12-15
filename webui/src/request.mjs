@@ -21,6 +21,14 @@ export const advancedKeys = [
   'remake',
   'facefix',
 ];
+export const imageKeys = [
+  'spark-warmup',
+  'shift',
+  'knots',
+  'ref-tokens',
+  'ref-cache',
+  'step-cache',
+];
 const flModes = ['T2VA', 'I2VA', 'FL2VA'];
 export const generationModes = [...flModes, 'Ref2VA'];
 /**
@@ -32,7 +40,7 @@ export const generationModes = [...flModes, 'Ref2VA'];
 export function modeRefs(refs, mode, audio = 'generate', frames = 0) {
   let index = 0;
   return refs.map((ref) => {
-    let role = '';
+    let role = mode === 'Image' && ref.kind !== 'picture' ? '対象外' : '';
     if (ref.enabled && ref.kind === 'audio' && (audio === 'none' || frames === 1)) role = '対象外';
     if (ref.enabled && flModes.includes(mode) && ref.kind !== 'audio') {
       role = '対象外';
@@ -89,6 +97,7 @@ export function referenceTokens(refs, params = {}) {
 }
 const durationText = (frames) => (frames / 24).toFixed(2);
 export function sceneTemplate({ mode = 'Ref2VA', frames }) {
+  if (mode === 'Image') return '';
   const sound = 'overall_soundscape:\n\n\nnon_diegetic_music:\n\n';
   if (!flModes.includes(mode))
     return (
@@ -175,6 +184,7 @@ export function buildRequest(prompt, p, refs, media = [], preset = {}) {
     }
   }
   for (const [key, val] of Object.entries(p.advanced || {})) {
+    if (p.mode === 'Image' && !imageKeys.includes(key)) continue;
     if (key === 'pins' && flModes.includes(p.mode)) continue;
     if (!advancedKeys.includes(key)) throw new Error(tr('unknownParam', key));
     if (String(val).trim()) options.push(`${key}=${val}`);
@@ -188,6 +198,12 @@ export function buildRequest(prompt, p, refs, media = [], preset = {}) {
     refs,
     options,
   };
+  if (p.mode === 'Image') {
+    delete result.frames;
+    delete result.audio;
+    result.output_format = 'png';
+    result.response_format = 'url';
+  }
   if (p.model) result.model = p.model;
   if (p.promptNeg) result.prompt_neg = p.promptNeg;
   for (const key of p.advanced?.knots?.trim() ? ['cfg', 'sampler'] : ['steps', 'cfg', 'sampler'])
@@ -195,7 +211,7 @@ export function buildRequest(prompt, p, refs, media = [], preset = {}) {
   return result;
 }
 export function requestPreview(payload) {
-  return JSON.parse(
+  const preview = JSON.parse(
     JSON.stringify({
       ...payload,
       refs: payload.refs.map((ref) => {
@@ -205,6 +221,11 @@ export function requestPreview(payload) {
       }),
     }),
   );
+  if (payload.output_format === 'png') {
+    if (preview.refs.length) preview.image = preview.refs;
+    delete preview.refs;
+  }
+  return preview;
 }
 export function matchRefs(metadata, current) {
   return metadata.map((m) => {

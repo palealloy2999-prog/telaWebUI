@@ -87,6 +87,8 @@
         <Button Name="Browse" DockPanel.Dock="Right"/>
         <TextBox Name="Folder" VerticalContentAlignment="Center" Padding="4" Background="#111b15" Foreground="#dbe5de"/>
        </DockPanel>
+       <TextBlock Name="ImageTitle" Style="{StaticResource Heading}" Margin="0,14,0,4"/>
+       <StackPanel Name="ImageList"/>
        <TextBlock Name="VideoHint" Foreground="#a1b3a7" FontSize="12" Margin="0,10,0,0"/>
       </StackPanel>
      </Border>

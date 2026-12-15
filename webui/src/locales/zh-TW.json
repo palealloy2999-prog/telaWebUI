@@ -145,7 +145,7 @@
     "request": "傳送給 tela 的參數",
     "noRequest": "沒有要求記錄。",
     "tabs": "導覽",
-    "generate": "生成",
+    "generate": "影片生成",
     "settings": "設定",
     "dismiss": "關閉",
     "generation": "生成設定",
@@ -247,7 +247,14 @@
     "unknownParam": "不支援的進階參數：{0}",
     "copyName": "{0} 的副本",
     "deleteConfirm": "刪除 {0}？",
-    "omitted": "[已省略媒體]"
+    "omitted": "[已省略媒體]",
+    "imageTab": "圖像生成",
+    "imageOutput": "圖像輸出資料夾",
+    "imageMedia": "參考圖片",
+    "imagePrompt": "圖像提示詞",
+    "usePicture": "加入參考圖片",
+    "toVideo": "傳送至影片生成",
+    "reloadPicture": "重新載入圖片"
   },
   "help": {
     "cacheTmp": "tela 生成的暫存影片和未完成的檔案。啟動時會清理已結束處理程序留下的檔案。",
@@ -271,7 +278,7 @@
     "device": "選擇 CPU，或選擇 CUDA 使用 NVIDIA GPU。",
     "keepAlive": "LLM 在使用後保留的秒數。設為 0 時立即卸載。生成影片前始終會先卸載 LLM。",
     "context": "指令、輸入和輸出的 token 總數上限。上下文越長，需要的記憶體越多。",
-    "system": "為 Prompt Enhancer 設定系統提示詞。Auto 根據生成模式使用 H3 官方指南。Custom 讓所有模式共用你撰寫的指令。",
+    "system": "Auto 依影片模式讀取指示，圖像使用 Image.txt。Custom 可分別編輯影片和圖像的指示。",
     "presets": "輸入文字篩選預設，或選擇「新增預設」。儲存後，在「生成」頁選擇該預設。",
     "checkpoint": "選擇主模型。請在「生成」頁另行選擇模型支援的模式。",
     "quant": "Auto 自動偵測量化方式。僅在需要配合檔案格式時手動指定。",
@@ -282,7 +289,7 @@
     "plato": "如果使用的小型文字編碼器需要 Plato Key，請選擇相符的金鑰。",
     "spark": "在支援的模型上啟用 Spark 稀疏注意力，嘗試加快生成速度。",
     "defaults": "設定選擇此預設時套用的步數、CFG 和取樣器。",
-    "steps": "降噪步數。使用自訂 knots 時，步數由排程序列自動決定。",
+    "steps": "降噪步數。使用自訂 knots 時，步數由排程序列自動決定。 圖像的 Auto 使用模型的排程。",
     "cfg": "引導強度。小於或等於 1 時，負面提示詞不起作用。",
     "sampler": "選擇模型和 LoRA 推薦的取樣器。",
     "flags": "以 JSON 陣列填寫 tela 的額外啟動參數。僅使用可信的參數。",
@@ -322,6 +329,13 @@
     "pins": "指定用於固定參考圖片的影格。",
     "keyframe-until": "當 sigma 低於此閾值時解除關鍵影格約束。設為 0 則全程保留。",
     "remake": "為支援 Remake 的模型設定處理方式。",
-    "facefix": "啟用面部修正。需要畫布（canvas）和遮色片（mask）。"
+    "facefix": "啟用面部修正。需要畫布（canvas）和遮色片（mask）。",
+    "imageGeneration": "將含有 telaWebUI 中繼資料的 PNG 拖到這裡即可還原圖像設定。",
+    "imageMedia": "拖入圖片，或按一下拖放區後按 Ctrl+V。",
+    "imagePrompt": "描述主體、構圖與光線。使用 <Picture 1> 引用圖片。",
+    "pngMeta": "將設定、提示詞、模型名稱、參考檔名與 ComfyUI 工作流程嵌入 PNG。使用 LLM 時也會包含原文。",
+    "pictureVae": "選擇用來編碼參考圖片的 Video VAE。Image VAE 僅用於輸出。",
+    "imageVae": "用於圖像解碼的 VAE。auto 優先尋找 Ostris，再尋找 MiniMax。",
+    "imageOutput": "WebUI 目錄以外的資料夾請使用絕對路徑。留空可在瀏覽器中選擇資料夾。"
   }
 }

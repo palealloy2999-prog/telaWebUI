@@ -1,0 +1,814 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>telaWebUI · 長尺モック</title>
+    <link rel="stylesheet" href="../webui/src/style.css" />
+    <style>
+      .row,
+      .spread,
+      .pair {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .spread {
+        justify-content: space-between;
+      }
+      .pair > * {
+        flex: 1;
+        min-width: 0;
+      }
+      main {
+        display: grid;
+        grid-template-columns: 236px minmax(0, 1fr);
+        gap: 16px;
+        align-items: start;
+        padding-bottom: 60px;
+      }
+      section,
+      article,
+      .copy {
+        min-width: 0;
+      }
+      .columns {
+        display: grid;
+        grid-template-columns: minmax(360px, 1fr) minmax(320px, 1.05fr);
+        gap: 16px;
+        align-items: start;
+        margin-top: 16px;
+      }
+      .panel {
+        padding: 16px;
+      }
+      .panel h2 {
+        letter-spacing: 0.03em;
+      }
+      .panel label {
+        margin: 10px 0;
+      }
+      input,
+      select {
+        padding: 7px 8px;
+      }
+      .hint,
+      small {
+        color: var(--soft);
+        font-size: 12px;
+      }
+      .mono,
+      output,
+      time {
+        font:
+          13px Consolas,
+          monospace;
+        font-variant-numeric: tabular-nums;
+      }
+      output,
+      .mint {
+        color: var(--accent);
+      }
+      .header-right {
+        padding-bottom: 12px;
+      }
+      .header-right span {
+        letter-spacing: 0.08em;
+        font-size: 11px;
+        color: var(--soft);
+      }
+      nav button:disabled {
+        opacity: 0.8;
+      }
+      .divider {
+        border-top: 1px solid var(--line);
+        margin: 16px 0 12px;
+      }
+      .track {
+        display: flex;
+        gap: 3px;
+        margin: 14px 0 6px;
+      }
+      .track button {
+        overflow: hidden;
+        min-width: 0;
+        padding: 0;
+        height: 46px;
+        position: relative;
+        border: 1px solid transparent;
+        background: var(--tone);
+        color: #eef6ef;
+        border-radius: 5px;
+      }
+      .track button:hover,
+      .track button[aria-current='true'] {
+        border-color: var(--accent);
+        filter: brightness(1.15);
+      }
+      .track span {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font:
+          600 12px Consolas,
+          monospace;
+      }
+      .track i {
+        display: block;
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        border-left: 1px dashed #ffffff60;
+      }
+      .ticks {
+        display: flex;
+        justify-content: space-between;
+        color: var(--soft);
+        font:
+          11px Consolas,
+          monospace;
+      }
+      .total {
+        font:
+          600 20px Consolas,
+          monospace;
+        color: var(--accent);
+      }
+      .list {
+        display: grid;
+        gap: 8px;
+        margin: 14px 0 10px;
+      }
+      .scene {
+        position: relative;
+        background: var(--field);
+        border: 1px solid var(--line);
+        padding: 10px 10px 10px 6px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        cursor: pointer;
+      }
+      .scene[aria-current='true'] {
+        background: #1d3126;
+        border-color: #78b38c;
+      }
+      .scene:hover {
+        border-color: #678e76;
+      }
+      .scene.before {
+        box-shadow: 0 -3px var(--accent);
+      }
+      .grip {
+        color: var(--soft);
+        cursor: grab;
+        font-size: 18px;
+        letter-spacing: -3px;
+        padding-right: 3px;
+      }
+      .copy {
+        flex: 1;
+      }
+      .clip {
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        overflow: hidden;
+      }
+      .excerpt {
+        font-size: 12px;
+        line-height: 1.55;
+        margin: 4px 0;
+        color: #b4c4ba;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+        overflow-wrap: anywhere;
+      }
+      .scene b {
+        font:
+          600 12px Consolas,
+          monospace;
+        color: var(--accent);
+      }
+      .scene small,
+      .scene time {
+        font-size: 11px;
+        color: var(--soft);
+      }
+      .thumb {
+        width: clamp(70px, 7.7vw, 130px);
+        aspect-ratio: 1.52;
+        border-radius: 5px;
+        position: relative;
+        overflow: hidden;
+        background: #223229;
+        flex: none;
+        display: grid;
+        place-items: center;
+      }
+      .thumb video {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        position: absolute;
+      }
+      .coast {
+        background:
+          radial-gradient(circle at var(--x) 42%, #ffeda8 0 6%, transparent 7%),
+          linear-gradient(
+            175deg,
+            #3b6379,
+            #e1a07b 46%,
+            #ffc57c 54%,
+            #387285 55%,
+            #295469 75%,
+            #152f3b
+          );
+      }
+      .coast:before,
+      .coast:after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: #1a3843;
+        clip-path: polygon(0 38%, 17% 50%, 23% 48%, 45% 60%, 0 64%);
+      }
+      .coast:after {
+        background: #102a33;
+        clip-path: polygon(100% 54%, 85% 60%, 78% 75%, 10% 100%, 100% 100%);
+      }
+      .b {
+        --x: 52%;
+        filter: hue-rotate(-18deg);
+        transform: scaleX(-1);
+      }
+      .a {
+        --x: 68%;
+      }
+      .c {
+        --x: 32%;
+        filter: hue-rotate(-42deg) brightness(0.84);
+      }
+      .compact button {
+        padding: 5px 9px;
+        font-size: 12px;
+      }
+      .drop {
+        width: 100%;
+        padding: 17px 6px;
+        color: var(--soft);
+        border: 1px dashed #466450;
+        background: transparent;
+      }
+      .over {
+        outline: 2px dashed var(--accent);
+        outline-offset: -4px;
+      }
+      .edit {
+        position: sticky;
+        top: 12px;
+      }
+      .edit textarea {
+        min-height: 210px;
+        height: clamp(220px, 31vh, 450px);
+        font:
+          13px/1.8 'Segoe UI',
+          'Yu Gothic UI',
+          sans-serif;
+      }
+      .danger {
+        color: #f08c86;
+        border-color: #76433f;
+      }
+      button.danger:hover:enabled {
+        background: #502a29;
+        border-color: #ec8077;
+      }
+      dialog {
+        width: min(660px, 90vw);
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        color: var(--text);
+        padding: 20px;
+      }
+      dialog::backdrop {
+        background: #030906ab;
+      }
+      dialog button.entry {
+        width: 100%;
+        text-align: left;
+        margin-top: 10px;
+      }
+      #message {
+        color: #ffc28a;
+        margin-top: 8px;
+      }
+      #message:empty {
+        display: none;
+      }
+      .source {
+        margin-top: 8px;
+        display: block;
+      }
+      .run {
+        margin-left: auto;
+        min-width: 94px;
+      }
+      .preview {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        justify-content: flex-end;
+        margin-top: 14px;
+      }
+      .preview small {
+        text-align: right;
+      }
+      .preview button {
+        margin: 0;
+      }
+      .settings small {
+        display: block;
+      }
+      .counterText {
+        font:
+          12px Consolas,
+          monospace;
+        color: var(--soft);
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="header-inner">
+        <div class="header-left">
+          <span class="brand">telaWebUI</span>
+          <nav>
+            <button disabled>生成</button><button class="selected" aria-current="page">長尺</button
+            ><button disabled>設定</button>
+          </nav>
+        </div>
+        <div class="header-right"><span>画面モック　·　生成・保存は行いません</span></div>
+      </div>
+    </header>
+    <main>
+      <aside class="panel settings">
+        <h2>共通設定</h2>
+        <label
+          >PRESET<select disabled>
+            <option>Ref2VA - Pika H3 Flex</option>
+          </select></label
+        >
+        <label
+          >Mode<select id="mode">
+            <option>Ref2VA</option>
+            <option>T2VA</option>
+            <option>I2VA</option>
+            <option>FL2VA</option>
+          </select></label
+        >
+        <div class="pair">
+          <label
+            >Aspect Ratio<select id="ratio">
+              <option>16:9</option>
+              <option>9:16</option>
+              <option>1:1</option>
+              <option>4:3</option>
+            </select></label
+          >
+          <label
+            >Mpx<select id="mpx">
+              <option>0.6</option>
+              <option>0.8</option>
+              <option>1.0</option>
+              <option>1.5</option>
+            </select></label
+          >
+        </div>
+        <div class="spread"><small>Resolution</small><output id="size"></output></div>
+        <div class="divider"></div>
+        <h2>ウィンドウ設定</h2>
+        <div class="pair">
+          <label
+            >Frames<select id="frames">
+              <option>73</option>
+              <option>90</option>
+              <option selected>124</option>
+              <option>141</option>
+              <option>175</option>
+              <option>243</option>
+            </select></label
+          >
+          <label
+            >Overlap<select id="overlap">
+              <option>22</option>
+              <option>39</option>
+              <option>56</option>
+            </select></label
+          >
+        </div>
+        <label
+          >Blend<select id="blend">
+            <option>auto</option>
+            <option>pin</option>
+            <option>average</option>
+            <option>warmup</option>
+          </select></label
+        >
+        <div class="spread"><small>1ウィンドウ</small><output id="one"></output></div>
+        <div class="spread"><small>追加ごとの増分</small><output id="increment"></output></div>
+        <details>
+          <summary>生成パラメータ</summary>
+          <small>Steps 6　 CFG 1　 LCM</small
+          ><label>Seed<input value="12345" type="number" min="1" id="seed" /></label>
+        </details>
+      </aside>
+      <section>
+        <article class="panel">
+          <div class="spread">
+            <div class="row">
+              <h2>タイムライン</h2>
+              <span id="summary" class="counterText"></span>
+            </div>
+            <div class="row">
+              <span class="counterText" id="frameCount"></span
+              ><strong class="total" id="duration"></strong>
+            </div>
+          </div>
+          <div class="track" id="track"></div>
+          <div class="ticks" id="ticks"></div>
+          <div class="preview">
+            <small id="notice">重なりを含む各シーンの範囲は一覧に表示</small
+            ><button id="run" class="primary run">Run</button>
+          </div>
+        </article>
+        <div class="columns">
+          <article class="panel" id="board">
+            <div class="spread compact">
+              <h2>シーン一覧</h2>
+              <div class="row">
+                <button id="historyBtn">履歴から</button
+                ><button class="primary" id="add">＋ 新規</button>
+              </div>
+            </div>
+            <div id="list" class="list"></div>
+            <button class="drop" id="drop">＋ META付きMP4をドロップ / 選択</button>
+            <input id="file" type="file" accept=".mp4,video/mp4" multiple hidden />
+            <p id="message" role="status"></p>
+          </article>
+          <article class="panel edit" id="editor">
+            <div class="spread compact">
+              <h2 id="editing">シーン編集</h2>
+              <div class="row">
+                <button id="up" title="上へ移動">↑</button
+                ><button id="down" title="下へ移動">↓</button><button id="copy">複製</button
+                ><button id="remove" class="danger">削除</button>
+              </div>
+            </div>
+            <small id="source" class="source clip"></small>
+            <div class="spread">
+              <label class="row"
+                >Windows
+                <select id="count" style="width: 72px; margin: 0"></select></label
+              ><output id="range"></output>
+            </div>
+            <label
+              >シーンプロンプト<textarea
+                id="prompt"
+                placeholder="このシーンで起こることを入力…"
+                spellcheck="false"
+              ></textarea>
+            </label>
+            <div class="spread compact">
+              <small id="length"></small><button id="after">＋ この後に挿入</button>
+            </div>
+          </article>
+        </div>
+      </section>
+    </main>
+    <dialog id="modal">
+      <div class="spread">
+        <h2 id="title"></h2>
+        <button onclick="this.closest('dialog').close()">閉じる</button>
+      </div>
+      <div id="content"></div>
+    </dialog>
+    <script>
+      'use strict';
+      const $ = (id) => document.getElementById(id);
+      const sample = [
+        {
+          art: 'a',
+          text: '夕暮れの海岸。白いワンピースの女性が波打ち際をゆっくり歩く。\n\nカメラは海側から、彼女と同じ速度で横に移動する。静かな波の音。',
+        },
+        {
+          art: 'b',
+          text: '女性が足を止め、ゆっくりとカメラの方へ振り返る。海風で髪がなびく。\n\nカメラが表情に寄ると、彼女は微笑んで小さく手を振る。\n\n<d>[japanese]また明日。</d>',
+        },
+        {
+          art: 'c',
+          text: 'カメラが砂浜から上空へゆっくりと引いていく。\n\n遠ざかる女性のシルエットと、夕日に染まった海岸線。波の音だけが残る。',
+        },
+      ];
+      const scenes = sample.map((s, i) => ({ ...s, count: i === 1 ? 2 : 1, source: 'サンプル' }));
+      let active = scenes[1],
+        drag = null;
+      const num = (n) => String(n).padStart(2, '0');
+      const seconds = (f) => (f / 24).toFixed(2) + ' s';
+      const tones = ['#315a46', '#365367', '#70523e', '#514866', '#355c5b'];
+      const el = (tag, txt, cls) => {
+        const e = document.createElement(tag);
+        e.textContent = txt;
+        e.className = cls || '';
+        return e;
+      };
+      for (let n = 1; n <= 12; n++) $('count').add(new Option('× ' + n, n));
+      function plan() {
+        const win = +$('frames').value,
+          overlap = +$('overlap').value;
+        // Valid choices are 17k + 5 frames. Each new window advances by whole 17-frame groups.
+        const step = win - overlap;
+        let windows = 0;
+        const spans = scenes.map((s) => {
+          const start = windows * step;
+          windows += s.count;
+          return { start, end: windows * step + overlap };
+        });
+        return {
+          win,
+          overlap,
+          step,
+          windows,
+          spans,
+          total: windows ? windows * step + overlap : 0,
+        };
+      }
+      function select(s) {
+        active = s;
+        render();
+      }
+      function insert(s, at = scenes.length) {
+        scenes.splice(at, 0, s);
+        select(s);
+        $('prompt').focus();
+      }
+      function move(s, to) {
+        const i = scenes.indexOf(s);
+        if (i < 0 || to === i || to < 0 || to >= scenes.length) return;
+        scenes.splice(i, 1);
+        scenes.splice(to, 0, s);
+        select(s);
+      }
+      function valid() {
+        const empty = scenes.some((s) => !s.text.trim());
+        $('run').disabled = !scenes.length || empty;
+        $('notice').textContent = empty
+          ? '空のシーンにプロンプトを入力してください'
+          : 'Run で送信内容をプレビュー';
+        $('length').textContent = (active?.text.length || 0) + ' 文字';
+      }
+      function render() {
+        const { win, overlap, step, windows, spans, total } = plan();
+        const [x, y] = $('ratio').value.split(':').map(Number),
+          mp = +$('mpx').value * 1e6;
+        const dim = (r) => Math.round(Math.sqrt(mp * r) / 32) * 32;
+        $('size').value = dim(x / y) + ' × ' + dim(y / x);
+        $('one').value = seconds(win);
+        $('increment').value = '+' + seconds(step);
+        $('summary').textContent = scenes.length + ' Scenes · ' + windows + ' Windows';
+        $('frameCount').textContent = total + ' frames / 24 fps';
+        $('duration').textContent = seconds(total);
+        $('list').replaceChildren();
+        $('track').replaceChildren();
+        $('ticks').replaceChildren();
+        for (let j = 0; j <= 4; j++)
+          $('ticks').append(el('span', ((total * j) / 96).toFixed(2) + 's'));
+        $('editor').hidden = !active;
+        scenes.forEach((s, i) => {
+          const { start, end } = spans[i],
+            label = 'Scene ' + num(i + 1);
+          const time = (start / 24).toFixed(2) + ' – ' + seconds(end);
+          const bar = el('button', '');
+          bar.style.flexGrow = s.count * step + (i === scenes.length - 1 ? overlap : 0);
+          bar.style.flexBasis = '0px';
+          bar.style.setProperty(
+            '--tone',
+            tones[sample.findIndex((t) => t.art === s.art)] || tones[i % tones.length],
+          );
+          bar.title = label + ' · ' + time;
+          bar.setAttribute('aria-current', String(s === active));
+          bar.onclick = () => select(s);
+          for (let j = 1; j < s.count; j++) {
+            const mark = el('i', '');
+            mark.style.left = (100 * j * step) / Number(bar.style.flexGrow) + '%';
+            bar.append(mark);
+          }
+          bar.append(el('span', num(i + 1)));
+          $('track').append(bar);
+          const row = el('div', '', 'scene');
+          row.tabIndex = 0;
+          row.setAttribute('role', 'button');
+          row.setAttribute('aria-current', String(s === active));
+          row.onclick = () => select(s);
+          row.onkeydown = (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              select(s);
+              $('prompt').focus();
+            }
+          };
+          const grip = el('span', '⠿', 'grip');
+          grip.title = 'ドラッグして並べ替え';
+          grip.draggable = true;
+          grip.ondragstart = (e) => {
+            drag = s;
+            e.dataTransfer.setData('text/plain', label);
+            e.dataTransfer.effectAllowed = 'move';
+          };
+          grip.ondragend = () => {
+            drag = null;
+            row.classList.remove('before');
+          };
+          row.ondragover = (e) => {
+            if (drag) {
+              e.preventDefault();
+              row.classList.add('before');
+            }
+          };
+          row.ondragleave = () => row.classList.remove('before');
+          row.ondrop = (e) => {
+            if (drag) {
+              e.preventDefault();
+              row.classList.remove('before');
+              move(drag, i);
+              drag = null;
+            }
+          };
+          const thumb = el(
+            'div',
+            s.art || s.url ? '' : 'Aa',
+            'thumb ' + (s.art ? 'coast ' + s.art : ''),
+          );
+          if (s.url) {
+            const v = el('video', '');
+            v.muted = true;
+            v.preload = 'metadata';
+            v.src = s.url + '#t=0.1';
+            thumb.append(v);
+          }
+          const copy = el('div', '', 'copy'),
+            head = el('div', '', 'spread');
+          head.append(el('b', label), el('small', 'Window × ' + s.count));
+          const excerpt = el('p', s.text || '未入力', 'excerpt');
+          copy.append(head, excerpt, el('time', time));
+          row.append(grip, thumb, copy);
+          $('list').append(row);
+          if (s === active) {
+            $('editing').textContent = label + ' を編集';
+            $('source').textContent = s.source;
+            $('source').title = s.source;
+            $('count').value = s.count;
+            $('range').value = time;
+            if ($('prompt').value !== s.text) $('prompt').value = s.text;
+            $('prompt').oninput = (e) => {
+              s.text = e.target.value;
+              excerpt.textContent = s.text || '未入力';
+              valid();
+            };
+            $('up').disabled = i === 0;
+            $('down').disabled = i === scenes.length - 1;
+          }
+        });
+        valid();
+      }
+      $('add').onclick = () => insert({ count: 1, text: '', source: '直接入力' });
+      $('after').onclick = () =>
+        insert({ count: 1, text: '', source: '直接入力' }, scenes.indexOf(active) + 1);
+      $('copy').onclick = () => insert({ ...active }, scenes.indexOf(active) + 1);
+      $('up').onclick = () => move(active, scenes.indexOf(active) - 1);
+      $('down').onclick = () => move(active, scenes.indexOf(active) + 1);
+      $('remove').onclick = () => {
+        const i = scenes.indexOf(active);
+        if (active.url && !scenes.some((s) => s !== active && s.url === active.url))
+          URL.revokeObjectURL(active.url);
+        scenes.splice(i, 1);
+        select(scenes[i] || scenes[i - 1]);
+      };
+      $('count').onchange = () => {
+        active.count = +$('count').value;
+        render();
+      };
+      for (const id of ['frames', 'overlap', 'mpx', 'ratio']) $(id).onchange = render;
+      function modal(title) {
+        $('title').textContent = title;
+        $('content').replaceChildren();
+        $('modal').showModal();
+      }
+      $('historyBtn').onclick = () => {
+        modal('履歴から追加（サンプル）');
+        sample.forEach((s, i) => {
+          const button = el('button', num(i + 1) + '　' + s.text.split('\n')[0], 'entry');
+          button.onclick = () => {
+            $('modal').close();
+            insert({ ...s, count: 1, source: '履歴サンプル ' + num(i + 1) });
+          };
+          $('content').append(button);
+        });
+      };
+      $('run').onclick = () => {
+        const { win, overlap, total } = plan();
+        modal('送信内容のプレビュー');
+        $('content').append(
+          el(
+            'p',
+            [
+              $('mode').value,
+              $('size').value,
+              total + ' frames',
+              'window-frames ' + win,
+              'window-overlap ' + overlap,
+              'blend ' + $('blend').value,
+              'Seed ' + $('seed').value,
+            ].join(' · '),
+            'mint',
+          ),
+          el('pre', scenes.flatMap((s) => Array(s.count).fill(s.text)).join('\n\n || \n\n')),
+          el('small', 'モックのため、telaへの送信や動画生成は行いません。'),
+        );
+      };
+      // The file:// mock only reads the prompt from the private MP4 UUID box.
+      async function readPrompt(file) {
+        const uuid = '74656c6157654255895ea23169025101';
+        let result,
+          offset = 0;
+        for (let n = 0; offset < file.size && n < 4096; n++) {
+          const data = await file.slice(offset, offset + 32).arrayBuffer();
+          if (data.byteLength < 8) break;
+          const view = new DataView(data),
+            len = view.getUint32(0),
+            header = len === 1 ? 16 : 8;
+          const size = len === 1 ? Number(view.getBigUint64(8)) : len || file.size - offset;
+          if (size < header || size > file.size - offset) break;
+          if (
+            view.getUint32(4) === 0x75756964 &&
+            size >= header + 16 &&
+            size <= header + 16 + 2097152
+          ) {
+            const id = Array.from(new Uint8Array(data, header, 16), (b) =>
+              b.toString(16).padStart(2, '0'),
+            ).join('');
+            if (id === uuid) {
+              const meta = JSON.parse(await file.slice(offset + header + 16, offset + size).text());
+              if (
+                meta.format === 'telaWebUI' &&
+                meta.version === 1 &&
+                typeof meta.prompt === 'string'
+              )
+                result = meta.prompt;
+            }
+          }
+          offset += size;
+        }
+        if (!result?.trim()) throw Error('METAなし');
+        return result;
+      }
+      async function loadFiles(files) {
+        const errors = [];
+        for (const file of files) {
+          try {
+            if (!/\.mp4$/i.test(file.name)) throw Error('MP4のみ');
+            const text = await readPrompt(file);
+            insert({ text, count: 1, source: file.name, url: URL.createObjectURL(file) });
+          } catch {
+            errors.push(file.name + '：telaWebUIのMETAを読み込めません。');
+          }
+        }
+        $('message').textContent = errors.join(' ');
+      }
+      $('drop').onclick = () => $('file').click();
+      $('file').onchange = (e) => {
+        loadFiles([...e.target.files]);
+        e.target.value = '';
+      };
+      document.ondragover = (e) => {
+        e.preventDefault();
+        if (e.dataTransfer.types.includes('Files')) $('board').classList.add('over');
+      };
+      document.ondragleave = (e) => {
+        if (!e.relatedTarget) $('board').classList.remove('over');
+      };
+      document.ondrop = (e) => {
+        e.preventDefault();
+        $('board').classList.remove('over');
+        if (e.dataTransfer.files.length) loadFiles([...e.dataTransfer.files]);
+      };
+      render();
+    </script>
+  </body>
+</html>

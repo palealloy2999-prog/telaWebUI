@@ -62,6 +62,20 @@
     "hash": "de3745ceb7d8d5c20898dd8fa3a05f1c0b00089ccd55297b2a8bab95c766b0e0",
     "to": "loras/pika_h3_flex_ref2va_v1_bf16.safetensors"
   },
+  "image": {
+    "label": "MiniMax H3 Image INT8",
+    "url": "https://huggingface.co/Comfy-Org/MiniMax-H3-Image/resolve/bacff39403ac8e4a4cb6e34d5a130455b3da3bf2/diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors",
+    "size": 20979314802,
+    "hash": "83eb140f1ff95c068f8a6886e6d3f3d0d4ab2e07bb2fe6d2ef992a51146ee622",
+    "to": "diffusion_models/minimax_h3_image_pruned_int8_convrot.safetensors"
+  },
+  "imageVae": {
+    "label": "MiniMax H3 Image VAE",
+    "url": "https://huggingface.co/Comfy-Org/MiniMax-H3-Image/resolve/bacff39403ac8e4a4cb6e34d5a130455b3da3bf2/vae/minimax_h3_image_vae_fp16.safetensors",
+    "size": 1168505312,
+    "hash": "d80e9c2e5cfc9844869961ff5a58c9a9e52182df6bfb30b26018dd7f348721af",
+    "to": "vae/minimax_h3_image_vae_fp16.safetensors"
+  },
   "text": {
     "label": "Qwen3-VL 32B INT8",
     "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/4b53a35191437de05370da548e59aeabe2a5a09a/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors",

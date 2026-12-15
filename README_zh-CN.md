@@ -83,9 +83,17 @@ WebUI 默认监听 `127.0.0.1:5174`，tela 默认监听 `127.0.0.1:8765`，均�
 
 要添加语言，请将 [ja.json](webui/src/locales/ja.json) 或 [en.json](webui/src/locales/en.json) 复制到同一目录并改名。将 `locale` 设为唯一的语言标签（如 `fr`），将 `name` 设为显示名称（如 `Français`）。翻译 `text` 和 `help`，保留 `{0}` 等占位符。刷新页面即可生效。缺少的条目会显示日语。
 
-### 选择生成模式
+### 图像生成
 
-在 **生成设置** 中，用 **PRESET** 选择模型配置，用 **Mode** 选择生成方式。内置预设面向 Ref2VA。复制预设用于其他模型时，请按模型要求调整 checkpoint、LoRA、采样器、CFG、步数、knots 和 shift。
+1. 在 `setup.cmd` 中勾选可选的图像模型。要使用已有模型，请在设置的图像预设中选择 [MiniMax-H3-Image](https://huggingface.co/Comfy-Org/MiniMax-H3-Image) 的 checkpoint、文本编码器和 Image VAE。处理参考图像还需要 Video VAE。
+2. 在「图像生成」中选择 **minimax-h3-image-int8**，设置宽高比和分辨率（最低 2 Mpx，默认 4 Mpx）。可只输入提示词，也可添加参考图像并用 `<Picture 1>` 引用。Steps 的 Auto 使用模型的调度方案。LLM 的 Auto 读取 `LLM/system_prompt/Image.txt`。
+3. 点击 **Run** 加入图像和视频共用的队列。PNG 保存位置可在「图像输出文件夹」设置。点击「发送到视频生成」即可将结果添加为视频参考图像。
+
+将包含 META 的 PNG 拖到图像生成设置可恢复设置，拖到参考区只会添加素材，拖到 ComfyUI 可打开工作流。参考文件只记录文件名。自动选择的 VAE 和调度方案可能需要在 ComfyUI 中调整。
+
+### 选择视频生成模式
+
+在 **生成设置** 中，用 **PRESET** 选择模型配置，用 **Mode** 选择生成方式。内置视频预设面向 Ref2VA。复制预设用于其他模型时，请按模型要求调整 checkpoint、LoRA、采样器、CFG、步数、knots 和 shift。
 
 | Mode | 主模型示例 | 输入 |
 |---|---|---|

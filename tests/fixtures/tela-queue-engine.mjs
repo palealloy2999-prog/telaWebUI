@@ -20,6 +20,34 @@ const server = http.createServer(async (req, res) => {
         jobs_in_progress: [...jobs.values()].filter((j) => j.status === 'in_progress').length,
       }),
     );
+  } else if (route === '/v1/images/generations' || route === '/v1/images/edits') {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const p = JSON.parse(Buffer.concat(chunks));
+    if (
+      p.steps !== undefined ||
+      p.frames !== undefined ||
+      p.audio !== undefined ||
+      p.response_format !== 'url' ||
+      p.output_format !== 'png' ||
+      route.endsWith('edits') !== !!p.image?.length
+    ) {
+      res.statusCode = 400;
+      return res.end('{"error":"Incorrect image request"}');
+    }
+    res.end(
+      JSON.stringify({
+        data: [{ url: 'http://localhost/v1/images/img_' + p.prompt + '/content' }],
+      }),
+    );
+  } else if (route.startsWith('/v1/images/') && route.endsWith('/content')) {
+    res.setHeader('Content-Type', 'image/png');
+    res.end(
+      Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    );
   } else if (route === '/v1/videos' && req.method === 'POST') {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);

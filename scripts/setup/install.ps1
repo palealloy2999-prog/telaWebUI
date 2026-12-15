@@ -144,6 +144,7 @@ function Get-Selection($keys, $cuda) {
     }
     foreach ($key in $keys) {
         if ($key -eq 'llama') { continue }
+        if ($key -eq 'image') { $all += @('imageVae','text','video') }
         $all += $key
         if ($key -in $upscale) { $all += ($key+'Vae') }
     }

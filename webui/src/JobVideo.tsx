@@ -4,8 +4,18 @@ import { api } from './api';
 import type { JobRecord } from './types';
 import type { SaveDirectory } from './storage';
 
-export function JobVideo({ job, directory }: { job: JobRecord; directory?: SaveDirectory }) {
-  const temporary = job.telaJobId && job.temporaryAvailable ? api.content(job.telaJobId) : '';
+export function JobVideo({
+  job,
+  directory,
+  onUse,
+}: {
+  job: JobRecord;
+  directory?: SaveDirectory;
+  onUse: (src: string, video: boolean, savedPath?: string) => void;
+}) {
+  const image = job.preset?.type === 'image';
+  const temporary =
+    job.telaJobId && job.temporaryAvailable ? api.content(job.telaJobId, image) : '';
   const [src, setSrc] = useState(temporary);
   const [unavailable, setUnavailable] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -21,7 +31,8 @@ export function JobVideo({ job, directory }: { job: JobRecord; directory?: SaveD
         const prefix = `${directory.name}/`;
         if (!job.savedPath?.startsWith(prefix)) return;
         const name = job.savedPath.slice(prefix.length);
-        if (!name || /[\\/]/.test(name) || !name.toLowerCase().endsWith('.mp4')) return;
+        if (!name || /[\\/]/.test(name) || !name.toLowerCase().endsWith(image ? '.png' : '.mp4'))
+          return;
         const handle = await directory.getFileHandle(name, { create: false });
         if (!handle.getFile) return;
         const file = await handle.getFile();
@@ -37,10 +48,29 @@ export function JobVideo({ job, directory }: { job: JobRecord; directory?: SaveD
       live = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [job.localId, job.savedPath, temporary, savedInBrowser, directory, retry]);
+  }, [image, job.localId, job.savedPath, temporary, savedInBrowser, directory, retry]);
   return (
     <>
-      {src && !unavailable && (
+      {image && src && !unavailable && (
+        <>
+          <a href={src} target="_blank" rel="noreferrer">
+            <img
+              className="image-result"
+              src={src}
+              alt={job.prompt}
+              onError={() => {
+                if (temporary && src !== temporary) setSrc(temporary);
+                else setUnavailable(true);
+              }}
+            />
+          </a>
+          <div className="toolbar">
+            <button onClick={() => onUse(src, false, job.savedPath)}>{tr('usePicture')}</button>
+            <button onClick={() => onUse(src, true, job.savedPath)}>{tr('toVideo')}</button>
+          </div>
+        </>
+      )}
+      {!image && src && !unavailable && (
         <video
           controls
           preload="metadata"
@@ -64,7 +94,7 @@ export function JobVideo({ job, directory }: { job: JobRecord; directory?: SaveD
                   .catch(() => {});
               }}
             >
-              {tr('reloadVideo')}
+              {tr(image ? 'reloadPicture' : 'reloadVideo')}
             </button>
           )}
         </p>

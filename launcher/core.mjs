@@ -85,6 +85,9 @@ export function validatePreset(p, { stored = false } = {}) {
   presetName(p.name);
   bare(p.checkpoint, true);
   bare(p.textEncoder ?? '');
+  if (p.type !== undefined && !['video', 'image'].includes(p.type))
+    throw new Error('Invalid preset type');
+  bare(p.imageVae ?? '');
   bare(p.videoVae ?? '');
   bare(p.audioVae ?? '');
   bare(p.platoKey ?? '');
@@ -123,17 +126,18 @@ export function validateConfig(c, root) {
     if (!Number.isInteger(c[key]) || c[key] < 1024 || c[key] > 65535)
       throw new Error(`${key} が不正`);
   if (c.webPort === c.telaPort) throw new Error('ポートは別々に指定してください');
-  if (
-    c.saveDirectory !== undefined &&
-    (typeof c.saveDirectory !== 'string' ||
-      (process.platform === 'win32' &&
-        /^(?:[a-z]:(?![\\/])|[\\/](?![\\/]))/i.test(c.saveDirectory)) ||
-      (c.saveDirectory &&
-        !path.isAbsolute(c.saveDirectory) &&
-        !inside(root, path.resolve(root, c.saveDirectory))) ||
-      /[\x00\r\n]/.test(c.saveDirectory))
-  )
-    throw new Error('WebUI外の動画出力フォルダは絶対パスで指定してください');
+  for (const directory of [c.saveDirectory, c.imageSaveDirectory]) {
+    if (
+      directory !== undefined &&
+      (typeof directory !== 'string' ||
+        (process.platform === 'win32' && /^(?:[a-z]:(?![\\/])|[\\/](?![\\/]))/i.test(directory)) ||
+        (directory &&
+          !path.isAbsolute(directory) &&
+          !inside(root, path.resolve(root, directory))) ||
+        /[\x00\r\n]/.test(directory))
+    )
+      throw new Error('WebUI外の出力フォルダは絶対パスで指定してください');
+  }
   if (typeof c.telaPath !== 'string' || !c.telaPath || /[\x00\r\n]/.test(c.telaPath))
     throw new Error('telaPath を指定してください');
   if (typeof c.comfyModels !== 'string' || /[\x00\r\n]/.test(c.comfyModels))
@@ -248,12 +252,21 @@ export async function commandFor(config, root, raw, upscaleSpec) {
     ? await resolveAsset(config, root, 'text_encoders', p.textEncoder)
     : '';
   const argv = ['serve', '--listen', `127.0.0.1:${config.telaPort}`, '--checkpoint', checkpoint];
-  if (p.videoVae) {
+  if (p.type === 'image') {
+    argv.push(
+      '--image-vae',
+      p.imageVae ? await resolveAsset(config, root, 'vae', p.imageVae) : 'auto',
+    );
+    if (p.videoVae) argv.push('--video-vae', await resolveAsset(config, root, 'vae', p.videoVae));
+    if (!p.loras.length) argv.push('--lora', 'none');
+  } else if (p.videoVae) {
     const videoVae = await resolveAsset(config, root, 'vae', p.videoVae);
     argv.push('--video-vae', videoVae, '--video-vae-decode', videoVae);
   }
-  if (p.audioVae) argv.push('--audio-vae', await resolveAsset(config, root, 'vae', p.audioVae));
+  if (p.type !== 'image' && p.audioVae)
+    argv.push('--audio-vae', await resolveAsset(config, root, 'vae', p.audioVae));
   for (const [part, requested] of Object.entries(p.quant)) {
+    if (p.type === 'image' && part === 'vae-video-dec') continue;
     let quant = requested;
     if (requested === 'auto') {
       // Omit the precision flag for auto to use tela's decoder precision default.

@@ -1,6 +1,10 @@
 # Offline Windows PowerShell checks. Run with -STA, no model or runtime required.
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\..\scripts\setup\setup.ps1" -SelfTest
+$images = @(Get-Selection @('image','text') ([version]'13.0'))
+foreach ($part in 'image','imageVae','text','video') {
+    if (@($images | Where-Object { $_ -eq $part }).Count -ne 1) { throw "Image dependency: $part" }
+}
 foreach ($prop in $catalog.PSObject.Properties) {
     $p = $prop.Value
     if ($p.url -notmatch '^https://(nodejs\.org|github\.com|huggingface\.co)/[A-Za-z0-9._/-]+$' -or

@@ -5,7 +5,7 @@ import { createQueue } from './queue.mjs';
 import { createUpscale } from './upscale.mjs';
 import { probeAudio } from './reference-audio.mjs';
 import { scheduledParams, validSeed } from '../webui/src/generation.mjs';
-import { advancedKeys, requestPreview } from '../webui/src/request.mjs';
+import { advancedKeys, imageKeys, requestPreview } from '../webui/src/request.mjs';
 import { createLlm } from './llm.mjs';
 import { readCatalogs } from './locales.mjs';
 import { openBrowser } from './browser.mjs';
@@ -45,6 +45,7 @@ import {
   validatePreset,
 } from './core.mjs';
 
+const imageOptions = new Set([...imageKeys, 'spark', 'sheet-megapixels']);
 const jobOptions = new Set([...advancedKeys, 'spark', 'sheet-megapixels', 'guide-megapixels']);
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -58,7 +59,14 @@ export async function createLauncher(
   const savedVideos = await createSavedVideos(userDir);
   const upscale = createUpscale(root);
   let config = validateConfig(JSON.parse(await fs.readFile(configFile, 'utf8')), root);
-  const outputDirectory = () => config.saveDirectory;
+  const outputDirectory = (job) =>
+    job?.preset?.type === 'image' ? config.imageSaveDirectory : config.saveDirectory;
+  const contentPath = (job, id) =>
+    '/v1/' +
+    (job.preset?.type === 'image' ? 'images' : 'videos') +
+    '/' +
+    encodeURIComponent(id) +
+    '/content';
   const webPort = config.webPort;
   const authorize = uiSession(webPort, development);
   let nativeKey;
@@ -427,7 +435,35 @@ export async function createLauncher(
       if (!same) await restart(preset, false, upscaleSpec);
       return { serverGeneration: generation, version: (await getHealth())?.version };
     },
-    submit: (payload) => nativeRequest('/v1/videos', 'POST', payload),
+    async submit(payload, signal) {
+      if (!signal) return nativeRequest('/v1/videos', 'POST', payload);
+      const start = Date.now();
+      const { refs = [], ...data } = payload;
+      const edit = refs.length > 0;
+      if (edit) data.image = refs;
+      const response = await nativeFetch('/v1/images/' + (edit ? 'edits' : 'generations'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+        signal,
+      });
+      const value = await response.json();
+      if (!response.ok)
+        throw new Error(value.error?.message || value.error || 'Image generation failed');
+      // Never fetch an absolute URL supplied by a renderer.
+      const id = /^\/v1\/images\/(img_[\w-]+)\/content$/.exec(
+        new URL(value.data[0].url, 'http://localhost').pathname,
+      )?.[1];
+      if (!id) throw new Error('Invalid image result');
+      return {
+        id,
+        status: 'completed',
+        progress: 100,
+        elapsed_s: (Date.now() - start) / 1000,
+        size: value.size,
+        frames: 1,
+      };
+    },
     video: (id) => nativeRequest(`/v1/videos/${encodeURIComponent(id)}`),
     cancel: (id) => nativeRequest(`/v1/videos/${encodeURIComponent(id)}`, 'DELETE'),
     recover: () => stop(true),
@@ -438,7 +474,7 @@ export async function createLauncher(
           options.saveDirectory,
           job,
           (id) =>
-            nativeFetch(`/v1/videos/${encodeURIComponent(id)}/content`, {
+            nativeFetch(contentPath(job, id), {
               signal: AbortSignal.timeout(60000),
             }),
           options.embedMetadata,
@@ -575,6 +611,23 @@ export async function createLauncher(
         )
           throw new Error('ジョブIDが不正です');
         const preset = validatePreset(b.preset);
+        if (preset.type === 'image') {
+          if (
+            b.record.params?.mode !== 'Image' ||
+            b.record.params.upscale ||
+            b.payload?.image !== undefined ||
+            b.record.params.frames !== 1 ||
+            !Array.isArray(b.payload?.refs) ||
+            b.payload.refs.some(
+              (v) => typeof v !== 'string' || !/^data:image\/(png|jpeg|webp|bmp);base64,/i.test(v),
+            )
+          )
+            throw new Error('Invalid image request');
+          b.payload.response_format = 'url';
+          b.payload.output_format = 'png';
+          delete b.payload.audio;
+          delete b.payload.frames;
+        } else if (b.record.params?.mode === 'Image') throw new Error('Image preset required');
         if (!b.payload || typeof b.payload.prompt !== 'string')
           throw new Error('生成リクエストが不正です');
         validSeed(b.payload.seed);
@@ -587,7 +640,11 @@ export async function createLauncher(
         )
           throw new Error('Seedとstepsは生成設定で指定してください');
         if (
-          options.some((value) => !value.includes('=') || !jobOptions.has(value.split('=', 1)[0]))
+          options.some(
+            (value) =>
+              !value.includes('=') ||
+              !(preset.type === 'image' ? imageOptions : jobOptions).has(value.split('=', 1)[0]),
+          )
         )
           throw new Error('生成リクエストに未対応のオプションが含まれています');
         const explicit = options.findLast((v) => v.startsWith('knots='));
@@ -641,7 +698,7 @@ export async function createLauncher(
             upscaleSpec,
             autoSave: b.autoSave === true,
             embedMetadata: b.embedMetadata === true,
-            saveDirectory: outputDirectory(),
+            saveDirectory: outputDirectory(record),
           }),
         );
       }
@@ -719,13 +776,14 @@ export async function createLauncher(
       if (route === '/launcher/preview' && method === 'POST')
         return json(res, 200, await commandFor(config, root, await body(req)));
       if (route === '/launcher/user-state' && method === 'GET') {
-        const [generation, history, preferences] = await Promise.all(
-          ['generation.json', 'history.json', 'preferences.json'].map((name) =>
-            readUserJson(userDir, name),
+        const [generation, history, preferences, imageGeneration] = await Promise.all(
+          ['generation.json', 'history.json', 'preferences.json', 'image-generation.json'].map(
+            (name) => readUserJson(userDir, name),
           ),
         );
         return json(res, 200, {
           generation,
+          ...(imageGeneration ? { imageGeneration } : {}),
           history: history === null && !queue.list().length ? null : mergeHistory(history || []),
           preferences,
           ...(url.searchParams.get('locales') === '1' ? { locales: await readCatalogs(root) } : {}),
@@ -796,10 +854,10 @@ export async function createLauncher(
       if (route === '/launcher/save-output' && method === 'POST') {
         const { job, embedMetadata } = await body(req);
         const saved = await saveOutput(
-          outputDirectory(),
+          outputDirectory(job),
           job,
           (id) =>
-            nativeFetch(`/v1/videos/${encodeURIComponent(id)}/content`, {
+            nativeFetch(contentPath(job, id), {
               signal: AbortSignal.timeout(60000),
             }),
           embedMetadata === true,

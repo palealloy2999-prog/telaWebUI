@@ -4,7 +4,7 @@ import { tr } from './i18n.mjs';
 import { useEffect, useRef } from 'react';
 import { pastedMedia, referenceKind } from './clipboard';
 import { modeRefs, numbered } from './request.mjs';
-import { useForm, useRefs } from './store';
+import { useForm as videoForm, useRefs as videoRefs, useImageForm, useImageRefs } from './store';
 import type { RefItem } from './types';
 const probes = new WeakMap<File, Promise<boolean | null>>();
 function probe(file: File) {
@@ -24,10 +24,14 @@ function probe(file: File) {
 export function References({
   notify,
   active = true,
+  image = false,
 }: {
   notify: (s: string) => void;
   active?: boolean;
+  image?: boolean;
 }) {
+  const useRefs = image ? useImageRefs : videoRefs,
+    useForm = image ? useImageForm : videoForm;
   const { items, set } = useRefs(),
     { params, setParams } = useForm();
   const dragging = useRef<string | null>(null);
@@ -41,7 +45,7 @@ export function References({
     const added: RefItem[] = [];
     for (const file of Array.from(files)) {
       const kind = referenceKind(file);
-      if (!kind) {
+      if (!kind || (image && kind !== 'picture')) {
         notify(tr('badFile', file.name));
         continue;
       }
@@ -82,6 +86,7 @@ export function References({
     set([...useRefs.getState().items, ...added]);
   }
   useEffect(() => {
+    if (!active) return;
     const over = (event: DragEvent) => {
       if (event.dataTransfer?.types.includes('Files')) event.preventDefault();
     };
@@ -118,7 +123,7 @@ export function References({
     <aside className="panel references">
       <div className="section-title">
         <h2>
-          <Help topic="media">{tr('media')}</Help>
+          <Help topic={image ? 'imageMedia' : 'media'}>{tr(image ? 'imageMedia' : 'media')}</Help>
         </h2>
         <span className="counter">{selected.filter((r: RefItem) => r.enabled).length} active</span>
       </div>
@@ -151,7 +156,7 @@ export function References({
           ref={input}
           type="file"
           multiple
-          accept="image/*,video/*,audio/*"
+          accept={image ? 'image/png,image/jpeg,image/webp,image/bmp' : 'image/*,video/*,audio/*'}
           hidden
           onChange={(e) => {
             if (e.target.files) void add(e.target.files);
@@ -254,24 +259,26 @@ export function References({
         <summary>
           <Help topic="refSize">{tr('refSize')}</Help>
         </summary>
-        {(['sheetMegapixels', 'guideMegapixels'] as const).map((key, i) => (
-          <label key={key}>
-            <Help topic={i ? 'videoMpx' : 'imageMpx'}>{i ? tr('videoMpx') : tr('imageMpx')}</Help>
-            <input
-              type="number"
-              min="0.01"
-              step="0.01"
-              placeholder={tr('serverDefault')}
-              value={params[key] ?? ''}
-              onChange={(e) =>
-                setParams({
-                  ...params,
-                  [key]: e.target.value === '' ? undefined : Number(e.target.value),
-                })
-              }
-            />
-          </label>
-        ))}
+        {(['sheetMegapixels', 'guideMegapixels'] as const)
+          .filter((key) => !image || key === 'sheetMegapixels')
+          .map((key, i) => (
+            <label key={key}>
+              <Help topic={i ? 'videoMpx' : 'imageMpx'}>{i ? tr('videoMpx') : tr('imageMpx')}</Help>
+              <input
+                type="number"
+                min="0.01"
+                step="0.01"
+                placeholder={tr('serverDefault')}
+                value={params[key] ?? ''}
+                onChange={(e) =>
+                  setParams({
+                    ...params,
+                    [key]: e.target.value === '' ? undefined : Number(e.target.value),
+                  })
+                }
+              />
+            </label>
+          ))}
       </details>
       <p className="hint">{tr('refHint')}</p>
     </aside>

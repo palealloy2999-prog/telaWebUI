@@ -145,7 +145,7 @@
     "request": "Parameters sent to tela",
     "noRequest": "No request recorded.",
     "tabs": "Navigation",
-    "generate": "Generate",
+    "generate": "Video",
     "settings": "Settings",
     "dismiss": "Dismiss",
     "generation": "Generation settings",
@@ -247,7 +247,14 @@
     "unknownParam": "Unsupported advanced parameter: {0}",
     "copyName": "Copy of {0}",
     "deleteConfirm": "Delete {0}?",
-    "omitted": "[media omitted]"
+    "omitted": "[media omitted]",
+    "imageTab": "Image",
+    "imageOutput": "Image output folder",
+    "imageMedia": "Reference images",
+    "imagePrompt": "Image prompt",
+    "usePicture": "Use as reference",
+    "toVideo": "Send to video",
+    "reloadPicture": "Reload image"
   },
   "help": {
     "cacheTmp": "Temporary videos and unfinished files from tela. Startup removes leftovers from processes that have exited.",
@@ -271,7 +278,7 @@
     "device": "Choose CPU or select CUDA to use an NVIDIA GPU.",
     "keepAlive": "Seconds to keep the LLM loaded. Zero unloads it immediately. Video generation always unloads it first.",
     "context": "Token limit for instructions, input and output combined. Longer contexts need more memory.",
-    "system": "Set the system prompt for Prompt Enhancer. Auto uses the official H3 instructions for the selected generation mode. With Custom, you can write your own instructions for all modes.",
+    "system": "Auto uses the video mode instructions or Image.txt for images. Custom lets you edit video and image instructions separately.",
     "presets": "Type to filter presets or choose New preset. Save, then select the preset on the Generate tab.",
     "checkpoint": "Choose the main model. Select a supported mode separately on the Generate tab.",
     "quant": "Auto detects quantization. Only override it to match the file format.",
@@ -282,7 +289,7 @@
     "plato": "Choose the matching Plato Key if your smaller text encoder requires one.",
     "spark": "Enable Spark sparse attention to try faster generation on supported models.",
     "defaults": "Set the steps, CFG and sampler applied when selecting this preset.",
-    "steps": "Number of denoising steps. A custom knots schedule determines the count automatically.",
+    "steps": "Number of denoising steps. A custom knots schedule determines the count automatically. For images, Auto uses the model schedule.",
     "cfg": "Guidance strength. Negative prompts have no effect at 1 or below.",
     "sampler": "Choose the sampler recommended for your model and LoRAs.",
     "flags": "Enter extra tela launch arguments as a JSON array. Use only arguments you trust.",
@@ -322,6 +329,13 @@
     "pins": "Specify frames to anchor reference images.",
     "keyframe-until": "Release keyframes below this sigma threshold. Zero keeps them throughout.",
     "remake": "Configure Remake processing for a supported model.",
-    "facefix": "Enable face correction. Requires a canvas and a mask."
+    "facefix": "Enable face correction. Requires a canvas and a mask.",
+    "imageGeneration": "Drop a PNG with telaWebUI metadata here to restore image settings.",
+    "imageMedia": "Drop images or click the drop zone and press Ctrl+V.",
+    "imagePrompt": "Describe the subject, framing and lighting. Use <Picture 1> for a reference.",
+    "pngMeta": "Embed settings, prompts, model and reference names and the ComfyUI workflow in the PNG. LLM jobs include the original text.",
+    "pictureVae": "Select the Video VAE used to encode reference images. Image VAE handles output only.",
+    "imageVae": "Image decoder. Auto looks for Ostris first, then MiniMax.",
+    "imageOutput": "Use an absolute path for folders outside the WebUI directory. Leave blank to choose a folder in the browser."
   }
 }

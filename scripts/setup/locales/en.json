@@ -2,6 +2,7 @@
   "runtime": "Runtime",
   "installed": "Installed",
   "add": "To install",
+  "image": "Image models (optional)",
   "video": "Video models",
   "recommended": "Use recommended",
   "download": "Download",

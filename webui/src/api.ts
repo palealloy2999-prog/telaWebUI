@@ -150,7 +150,8 @@ export const api = {
   submit: (data: unknown) => request<TelaVideo>('/tela/v1/videos', 'POST', data),
   video: (id: string) => request<TelaVideo>(`/tela/v1/videos/${encodeURIComponent(id)}`),
   cancel: (id: string) => request(`/tela/v1/videos/${encodeURIComponent(id)}`, 'DELETE'),
-  content: (id: string) => `/tela/v1/videos/${encodeURIComponent(id)}/content`,
+  content: (id: string, image = false) =>
+    `/tela/v1/${image ? 'images' : 'videos'}/${encodeURIComponent(id)}/content`,
   savedContent: (id: string) => `/launcher/saved-videos/${encodeURIComponent(id)}`,
   events: (id: string, update: (v: TelaVideo) => void, error: () => void) => {
     const stream = new EventSource(`/tela/v1/videos/${encodeURIComponent(id)}/events`);

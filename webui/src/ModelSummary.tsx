@@ -25,14 +25,25 @@ export function ModelSummary({ preset, checkpoint }: { preset?: Preset; checkpoi
             tr('none')
           )}
         </dd>
-        <dt>Video VAE</dt>
-        <dd title={preset?.videoVae || tr('telaDefault')}>
-          {preset?.videoVae || tr('telaDefault')}
-        </dd>
-        <dt>Audio VAE</dt>
-        <dd title={preset?.audioVae || tr('telaDefault')}>
-          {preset?.audioVae || tr('telaDefault')}
-        </dd>
+        {preset?.type === 'image' ? (
+          <>
+            <dt>Reference VAE</dt>
+            <dd title={preset.videoVae || 'auto'}>{preset.videoVae || 'auto'}</dd>
+            <dt>Image VAE</dt>
+            <dd title={preset.imageVae || 'auto'}>{preset.imageVae || 'auto'}</dd>
+          </>
+        ) : (
+          <>
+            <dt>Video VAE</dt>
+            <dd title={preset?.videoVae || tr('telaDefault')}>
+              {preset?.videoVae || tr('telaDefault')}
+            </dd>
+            <dt>Audio VAE</dt>
+            <dd title={preset?.audioVae || tr('telaDefault')}>
+              {preset?.audioVae || tr('telaDefault')}
+            </dd>
+          </>
+        )}
         <dt>Text Encoder</dt>
         <dd title={preset?.textEncoder || tr('telaDefault')}>
           {preset?.textEncoder || tr('telaDefault')}

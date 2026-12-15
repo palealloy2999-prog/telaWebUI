@@ -38,7 +38,11 @@ export async function createSavedVideos(userDir) {
           file = job.savedPath;
           root = await outputPath(config.base, config.saveDirectory);
         }
-        if (path.extname(file).toLowerCase() !== '.mp4') return null;
+        if (
+          path.extname(file).toLowerCase() !== '.mp4' &&
+          !(Object.hasOwn(records, id) && path.extname(file).toLowerCase() === '.png')
+        )
+          return null;
         const real = await fs.realpath(file);
         if (!inside(root, real) || !(await fs.stat(real)).isFile()) return null;
         return real;
@@ -86,7 +90,7 @@ export async function streamSavedVideo(req, res, file) {
       }
     }
     res.writeHead(range ? 206 : 200, {
-      'Content-Type': 'video/mp4',
+      'Content-Type': path.extname(file).toLowerCase() === '.png' ? 'image/png' : 'video/mp4',
       'X-Content-Type-Options': 'nosniff',
       'Accept-Ranges': 'bytes',
       'Content-Length': Math.max(0, end - start + 1),

@@ -83,9 +83,17 @@ Hover over a heading on the generation screen or a **?** icon in Settings to see
 
 To add a language, copy [ja.json](webui/src/locales/ja.json) or [en.json](webui/src/locales/en.json) to a new filename in the same directory. Set `locale` to a unique language tag such as `fr` and `name` to the display name, for example `Français`. Translate `text` and `help`, keeping placeholders such as `{0}` intact. Reload the page to see changes. Missing keys fall back to Japanese.
 
-### Choose a generation mode
+### Generate an image
 
-In **Generation settings**, choose the model configuration with **PRESET** and the generation method with **Mode**. The bundled presets target Ref2VA. When duplicating one for another model, adjust the checkpoint, LoRAs, sampler, CFG, steps, knots and shift for that model.
+1. Select the optional image models in `setup.cmd`. To reuse models, select the [MiniMax-H3-Image](https://huggingface.co/Comfy-Org/MiniMax-H3-Image) checkpoint, text encoder and Image VAE in the image preset settings. Reference images also require a Video VAE.
+2. In **Image**, select **minimax-h3-image-int8**, an aspect ratio and a resolution (minimum 2 Mpx, default 4 Mpx). Enter a prompt and optionally add images using tokens such as `<Picture 1>`. Auto steps use the model schedule. The LLM’s Auto setting reads `LLM/system_prompt/Image.txt`.
+3. **Run** adds the job to the shared video and image queue. Set the **Image output folder** for PNG files. **Send to video** adds the result as a video reference.
+
+Drop a PNG with metadata on the image settings to restore its settings, on the reference area to use it as input, or in ComfyUI to open the workflow. Only filenames are stored for references. You may need to adjust the automatic VAE and schedule in ComfyUI.
+
+### Choose a video generation mode
+
+In **Generation settings**, choose the model configuration with **PRESET** and the generation method with **Mode**. The bundled video presets target Ref2VA. When duplicating one for another model, adjust the checkpoint, LoRAs, sampler, CFG, steps, knots and shift for that model.
 
 | Mode | Example checkpoint | Inputs |
 |---|---|---|

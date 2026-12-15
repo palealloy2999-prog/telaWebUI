@@ -36,12 +36,18 @@ export function createQueue({
           if (entry.cancelled || closed) throw new Error('キャンセルしました');
           Object.assign(entry.record, prepared);
           entry.submissionStarted = true;
-          let result = await submit(entry.payload);
+          const image = entry.preset.type === 'image';
+          if (image) {
+            entry.controller = new AbortController();
+            Object.assign(entry.record, { status: 'in_progress', elapsedUpdatedAt: Date.now() });
+            onChange();
+          }
+          let result = await submit(entry.payload, entry.controller?.signal);
           entry.record.telaJobId = result.id;
           while (true) {
             if (entry.cancelled || closed) {
               // The native worker serializes subsequent renders while cancellation finishes.
-              await cancel(result.id);
+              if (!image) await cancel(result.id);
               entry.cancelled = true;
               break;
             }
@@ -155,6 +161,7 @@ export function createQueue({
       if (!entry) throw new Error('ジョブが見つかりません');
       if (!['queued', 'submitting', 'in_progress'].includes(entry.record.status)) return;
       entry.cancelled = true;
+      entry.controller?.abort();
       if (entry.record.status === 'queued' && !entry.submissionStarted) {
         Object.assign(entry.record, {
           status: 'failed',
@@ -175,6 +182,7 @@ export function createQueue({
     async close() {
       closed = true;
       for (const entry of entries.values()) {
+        entry.controller?.abort();
         if (entry.record.status === 'queued' && !entry.submissionStarted) {
           Object.assign(entry.record, {
             status: 'failed',

@@ -15,6 +15,8 @@ const defaults = {
   timeout: 300,
   contextSize: 32768,
   promptSource: 'auto',
+  imageSystemPrompt:
+    'Write a concise English prompt for a single still image. Preserve picture tags and quoted text. Return only the prompt.',
   systemPrompt:
     'Translate the scene prompt into English. Return only the resulting prompt. Preserve all section headings, line breaks, <Picture N>, <Audio N>, <Video N> and || separators. For <d>[language]dialogue</d>, preserve the markup and write only the dialogue in the indicated language. Leave unknown tags unchanged.',
 };
@@ -36,6 +38,7 @@ function validate(c) {
     c.roots.some((r) => typeof r !== 'string' || !r.trim() || /^[\\/]{2}/.test(r.trim())) ||
     typeof c.model !== 'string' ||
     typeof c.systemPrompt !== 'string' ||
+    (c.imageSystemPrompt !== undefined && typeof c.imageSystemPrompt !== 'string') ||
     !['plamo', 'chat'].includes(c.mode) ||
     !['CPU', 'CUDA'].includes(c.device) ||
     !Number.isInteger(c.timeout) ||
@@ -66,7 +69,7 @@ function expandPrompt(template, context = {}) {
 
 export async function autoPrompt(root, context) {
   const mode = context?.mode;
-  if (!['T2VA', 'I2VA', 'FL2VA', 'Ref2VA'].includes(mode))
+  if (!['T2VA', 'I2VA', 'FL2VA', 'Ref2VA', 'Image'].includes(mode))
     throw new Error('生成設定のModeを確認してください');
   const relative = `LLM/system_prompt/${mode}.txt`;
   const file = path.join(root, relative);
@@ -313,7 +316,12 @@ export async function createLlm(
         c.systemPrompt =
           c.promptSource === 'auto'
             ? await autoPrompt(root, context)
-            : expandPrompt(c.systemPrompt, context);
+            : expandPrompt(
+                context?.mode === 'Image'
+                  ? (c.imageSystemPrompt ?? defaults.imageSystemPrompt)
+                  : c.systemPrompt,
+                context,
+              );
       if (
         engine &&
         (engine.config.model !== c.model ||

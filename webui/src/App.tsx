@@ -40,6 +40,7 @@ import {
 } from './generation.mjs';
 import {
   advancedKeys,
+  imageKeys,
   generationModes,
   promptContext,
   sceneTemplate,
@@ -51,7 +52,15 @@ import {
   refWarnings,
   requestPreview,
 } from './request.mjs';
-import { initialParams, useForm, useJobs, useRefs } from './store';
+import {
+  initialParams,
+  initialImageParams,
+  useForm as videoForm,
+  useJobs,
+  useRefs as videoRefs,
+  useImageForm,
+  useImageRefs,
+} from './store';
 import { chooseDirectory, readState, saveJob } from './storage';
 import type { SaveDirectory } from './storage';
 import type {
@@ -78,22 +87,64 @@ const statusNames = () => ({
   completed: tr('complete'),
   failed: tr('failed'),
 });
+function useWorkspace(image: boolean) {
+  const [storedDraft, setDraft] = useState(() =>
+    originalDraft(image ? '' : sceneTemplate(videoForm.getState().params)),
+  );
+  const [generationPreset, setGenerationPreset] = useState<Preset>();
+  const [missing, setMissing] = useState<JobRecord['refs']>([]);
+  const [directory, setDirectory] = useState<SaveDirectory>();
+  const restoredInput = useRef(false),
+    initializedPreset = useRef(false);
+  return {
+    storedDraft,
+    setDraft,
+    generationPreset,
+    setGenerationPreset,
+    missing,
+    setMissing,
+    directory,
+    setDirectory,
+    restoredInput,
+    initializedPreset,
+  };
+}
 export default function App() {
   useSyncExternalStore(subscribeLocale, locale);
+  const [image, setImage] = useState(false);
+  const videoState = useWorkspace(false),
+    imageState = useWorkspace(true);
+  const {
+    storedDraft,
+    setDraft,
+    generationPreset,
+    setGenerationPreset,
+    missing,
+    setMissing,
+    directory,
+    setDirectory,
+    restoredInput,
+    initializedPreset,
+  } = image ? imageState : videoState;
+  const useForm = image ? useImageForm : videoForm,
+    useRefs = image ? useImageRefs : videoRefs;
   const [tab, setTab] = useState('generate'),
     [dirty, setDirty] = useState(false),
     [notice, setNotice] = useState('');
   const [config, setConfig] = useState<Config>(),
-    [presets, setPresets] = useState<Preset[]>([]),
+    [allPresets, setPresets] = useState<Preset[]>([]),
     [status, setStatus] = useState<LauncherStatus>();
+  const presets = useMemo(
+    () => allPresets.filter((p) => (p.type === 'image') === image),
+    [allPresets, image],
+  );
+  const saveDirectory = image ? config?.imageSaveDirectory : config?.saveDirectory;
   const [health, setHealth] = useState<Health>(),
     [logs, setLogs] = useState<string[]>([]),
     [showLogs, setShowLogs] = useState(false);
   const [sending, setSending] = useState(false),
-    [switching, setSwitching] = useState(false),
-    [missing, setMissing] = useState<JobRecord['refs']>([]);
-  const [directory, setDirectory] = useState<SaveDirectory>(),
-    [autoSave, setAutoSave] = useState(true),
+    [switching, setSwitching] = useState(false);
+  const [autoSave, setAutoSave] = useState(true),
     [embedMetadata, setEmbedMetadata] = useState(true),
     [saving, setSaving] = useState<string>();
   const [importedPreset, setImportedPreset] = useState<Preset>();
@@ -103,7 +154,7 @@ export default function App() {
   const { params, setParams } = useForm();
   const [upscaleCatalog, setUpscaleCatalog] = useState<UpscaleCatalog>();
   const template = sceneTemplate(params);
-  const [storedDraft, setDraft] = useState(() => originalDraft(template));
+
   const llmConfigured = !!status?.llm?.configured;
   const llmHint = llmConfigured ? undefined : tr('llmSetup');
   const draft =
@@ -123,17 +174,14 @@ export default function App() {
   const refs = useRefs((s) => s.items),
     jobs = useJobs((s) => s.items),
     loaded = useJobs((s) => s.loaded);
-  const promptArea = useRef<HTMLTextAreaElement>(null),
-    initializedPreset = useRef(false);
-  const [generationPreset, setGenerationPreset] = useState<Preset>();
-  const [selectedPreset, setSelectedPreset] = useState('');
+  const promptArea = useRef<HTMLTextAreaElement>(null);
+  const selectedPreset = generationPreset?.name || '';
   const configuredDefaults = formDefaults(generationPreset?.defaults);
   const effectiveSchedule = schedule(params, generationPreset);
   const mode = params.mode ?? 'Ref2VA';
   const effectiveRefs = modeRefs(refs, mode, params.audio, params.frames);
   const llmContext = useMemo(() => promptContext(params, refs), [params, refs]);
-  const restoredInput = useRef(false),
-    historyRestored = useRef<string | undefined>(undefined);
+  const historyRestored = useRef<string | undefined>(undefined);
   const restoredCompleted = useRef(new Set<string>());
   const hasRunningJob = jobs.some((job) => job.status === 'in_progress');
   useEffect(() => {
@@ -167,7 +215,7 @@ export default function App() {
       .then(setUpscaleCatalog)
       .catch((e) => notify(errorMessage(e)));
     initializeUserState(api, readState)
-      .then((value) => {
+      .then(async (value) => {
         registerCatalogs(value.locales);
         setLocale(value.language);
         const records = value.records as JobRecord[],
@@ -189,7 +237,30 @@ export default function App() {
               : { ...j, temporaryAvailable: false },
           ),
         );
-        setDirectory(dir);
+        videoState.setDirectory(dir);
+        try {
+          imageState.setDirectory(
+            (await readState('image-directory')) as SaveDirectory | undefined,
+          );
+          if (value.imageGeneration) {
+            const savedImage = await api.loadGeneration(value.imageGeneration);
+            if (savedImage.params.mode === 'Image' && savedImage.preset?.type === 'image') {
+              useImageRefs
+                .getState()
+                .set(
+                  (restoreGenerationRefs(savedImage) as RefItem[]).filter(
+                    (r) => r.kind === 'picture',
+                  ),
+                );
+              useImageForm.getState().setParams(savedImage.params);
+              imageState.setDraft(savedImage.draft ?? originalDraft(savedImage.prompt));
+              imageState.setGenerationPreset(savedImage.preset);
+              imageState.restoredInput.current = true;
+            }
+          }
+        } catch (e) {
+          notify(tr('inputRestore', errorMessage(e)));
+        }
         setAutoSave(auto ?? true);
         setEmbedMetadata(value.embed);
         if (saved) {
@@ -208,7 +279,6 @@ export default function App() {
         }
         if (saved?.preset) {
           setGenerationPreset(saved.preset);
-          setSelectedPreset(saved.preset.name);
         }
         setInputLoaded(true);
       })
@@ -217,7 +287,7 @@ export default function App() {
         useJobs.getState().load([]);
         setInputLoaded(true);
       });
-  }, [refresh, notify, setParams]);
+  }, [refresh, notify]);
   useEffect(() => {
     if (!loaded || historyRestored.current === undefined) return;
     const legacy = jobs.filter((job) => !job.managed);
@@ -244,12 +314,13 @@ export default function App() {
   }, []);
   function loadPreset(preset: Preset, keepInputs = false) {
     setGenerationPreset(structuredClone(preset));
-    setSelectedPreset(preset.name);
+
     if (keepInputs) return;
     const { steps, cfg, sampler } = formDefaults(preset.defaults);
     setParams({
       ...useForm.getState().params,
-      steps,
+      steps: image ? preset.defaults.steps : steps,
+      ...(image ? { spark: preset.spark } : {}),
       cfg,
       sampler,
       model: '',
@@ -263,41 +334,42 @@ export default function App() {
     loadPreset(preset, restoredInput.current);
   }, [inputLoaded, presets, config, generationPreset]);
   const monitors = useRef(new Map<string, () => void>());
-  const saveContext = useRef({
-    directory,
-    autoSave,
-    embedMetadata,
-    saveDirectory: config?.saveDirectory,
-  });
   const browserSaving = useRef(new Set<string>());
-  saveContext.current = {
-    directory,
-    autoSave,
-    embedMetadata,
-    saveDirectory: config?.saveDirectory,
-  };
+  const currentSave = { videoState, imageState, autoSave, embedMetadata, config };
+  const saveContext = useRef(currentSave);
+  saveContext.current = currentSave;
   const save = useCallback(
     async (job: JobRecord, interactive = true) => {
       if (!job.telaJobId) return;
       setSaving(job.localId);
       try {
         let savedPath: string;
+        const isImage = job.preset?.type === 'image',
+          ctx = saveContext.current;
+        const workspace = isImage ? ctx.imageState : ctx.videoState;
+        const path = isImage ? ctx.config?.imageSaveDirectory : ctx.config?.saveDirectory;
         const embed = job.browserSavePending
           ? job.embedMetadata === true
           : saveContext.current.embedMetadata;
-        if (saveContext.current.saveDirectory && !job.browserSavePending) {
+        if (path && !job.browserSavePending) {
           savedPath = (await api.saveOutput(job, saveContext.current.embedMetadata)).savedPath;
         } else {
-          let dir = saveContext.current.directory;
+          let dir = workspace.directory;
           if (!dir && interactive) {
-            dir = await chooseDirectory();
-            setDirectory(dir);
+            dir = await chooseDirectory(isImage);
+            workspace.setDirectory(dir);
           }
           if (!dir) throw new Error(tr('dirRequired'));
-          savedPath = await saveJob(job, api.content(job.telaJobId), dir, interactive, embed);
+          savedPath = await saveJob(
+            job,
+            api.content(job.telaJobId, isImage),
+            dir,
+            interactive,
+            embed,
+          );
         }
         useJobs.getState().update(job.localId, { savedPath });
-        if (job.browserSavePending || (job.managed && !saveContext.current.saveDirectory))
+        if (job.browserSavePending || (job.managed && !path))
           await api.browserSaved(job.localId, savedPath);
         notify(tr('saved'));
       } catch (e) {
@@ -483,7 +555,11 @@ export default function App() {
   function importMetadata(metadata: ImportedMetadata) {
     if (metadata.preset) loadPreset(metadata.preset, true);
     setDraft(metadata.draft ?? originalDraft(metadata.prompt));
-    setParams({ ...initialParams(), ...metadata.params, seedMode: 'fix' });
+    setParams({
+      ...(image ? initialImageParams() : initialParams()),
+      ...metadata.params,
+      seedMode: 'fix',
+    });
     restoredInput.current = true;
     const matches = matchRefs(metadata.refs, useRefs.getState().items) as (RefItem | null)[];
     const absent = metadata.refs.filter((ref, i) => ref.enabled && !matches[i]);
@@ -513,7 +589,7 @@ export default function App() {
               .catch((error) => notify(errorMessage(error)));
           }}
         />
-        <Help topic="meta">{tr('meta')}</Help>
+        <Help topic={image ? 'pngMeta' : 'meta'}>{tr('meta')}</Help>
       </label>
     );
   }
@@ -659,9 +735,39 @@ export default function App() {
       setStoppingLlm(false);
     }
   }
-  const currentJobs = activeJobs.length ? activeJobs : jobs.slice(0, 1);
-  const historyJobs = jobs.filter((job) => !active(job)).slice(0, 5);
+  async function usePicture(src: string, video: boolean, savedPath?: string) {
+    try {
+      const response = await fetch(src);
+      if (!response.ok) throw Error(tr('expired'));
+      const blob = await response.blob();
+      if (blob.type !== 'image/png') throw Error('Invalid PNG');
+      const id = crypto.randomUUID(),
+        file = new File([blob], savedPath?.split(/[\\/]/).pop() || 'tela-' + id + '.png', {
+          type: 'image/png',
+        });
+      const target = (video ? videoRefs : useImageRefs).getState();
+      target.set([
+        ...target.items,
+        {
+          kind: 'picture',
+          enabled: true,
+          file,
+          name: file.name,
+          id,
+          thumbUrl: URL.createObjectURL(file),
+        },
+      ]);
+      setImage(!video);
+      setTab('generate');
+    } catch (e) {
+      notify(errorMessage(e));
+    }
+  }
+  const pageJobs = jobs.filter((j) => (j.preset?.type === 'image') === image);
+  const currentJobs = activeJobs.length ? activeJobs : pageJobs.slice(0, 1);
+  const historyJobs = pageJobs.filter((job) => !active(job)).slice(0, 5);
   const renderJob = (job: JobRecord) => {
+    const still = job.preset?.type === 'image';
     const upscaling = isUpscaling(job);
     const wallMs = job.result?.tela?.wall_ms;
     const timings = timingRows(job.result?.tela ?? {});
@@ -682,7 +788,9 @@ export default function App() {
             {upscaling
               ? tr('upscaling')
               : job.status === 'in_progress'
-                ? generationStage(job.progress, job.params.steps)
+                ? still
+                  ? tr('generating')
+                  : generationStage(job.progress, job.params.steps)
                 : statusNames()[job.status]}
           </span>
           <small>{new Date(job.createdAt).toLocaleString(locale())}</small>
@@ -694,7 +802,7 @@ export default function App() {
                 {tr('elapsed')}
                 {formatSeconds(elapsed)}
               </span>
-              {!upscaling && (
+              {!still && !upscaling && (
                 <span title={tr('etaTip')}>
                   {tr('eta')}
                   {formatSeconds(remainingSeconds(elapsed ?? 0, job.progress))}
@@ -721,11 +829,15 @@ export default function App() {
           )}
         </div>
         {job.status === 'completed' && job.telaJobId ? (
-          <JobVideo job={job} directory={directory} />
-        ) : (
+          <JobVideo
+            job={job}
+            directory={still ? imageState.directory : videoState.directory}
+            onUse={usePicture}
+          />
+        ) : job.status === 'in_progress' ? (
           <div className="job-progress">
-            {upscaling ? (
-              <progress aria-label={tr('upscaling')} />
+            {upscaling || still ? (
+              <progress aria-label={tr(still ? 'generating' : 'upscaling')} />
             ) : (
               <>
                 <progress max="100" value={job.progress} />
@@ -733,7 +845,7 @@ export default function App() {
               </>
             )}
           </div>
-        )}
+        ) : null}
         {job.finishing && <p className="hint">{tr('savingAuto')}</p>}
         {job.saveError && (
           <p className="inline-warning">
@@ -746,7 +858,7 @@ export default function App() {
         <div className="job-meta">
           {job.params.mode && <span>{job.params.mode}</span>}
           <span>
-            {job.params.size} · {job.params.frames}f
+            {job.params.size} {!still && '· ' + job.params.frames + 'f'}
             {job.params.upscale &&
               ' → ' + upscaleSize(job.params.size, job.params.upscale.scale) + ' px'}
           </span>
@@ -774,11 +886,13 @@ export default function App() {
           </details>
         )}
         <div className="toolbar">
-          <button disabled={executing} onClick={() => restore(job)}>
+          <button disabled={executing || still !== image} onClick={() => restore(job)}>
             {tr('restore')}
           </button>
           <button
-            disabled={sending || !inputLoaded || llmBusy || job.params.seed === 0}
+            disabled={
+              still !== image || sending || !inputLoaded || llmBusy || job.params.seed === 0
+            }
             title={job.params.seed === 0 ? seedWarning() : undefined}
             onClick={() => void submit(job)}
           >
@@ -844,13 +958,20 @@ export default function App() {
               telaWebUI
             </a>
             <nav aria-label={tr('tabs')}>
-              <button
-                className={tab === 'generate' ? 'selected' : ''}
-                aria-current={tab === 'generate' ? 'page' : undefined}
-                onClick={() => setTab('generate')}
-              >
-                {tr('generate')}
-              </button>
+              {[false, true].map((isImage) => (
+                <button
+                  key={String(isImage)}
+                  disabled={!inputLoaded || executing || sending}
+                  className={tab === 'generate' && image === isImage ? 'selected' : ''}
+                  aria-current={tab === 'generate' && image === isImage ? 'page' : undefined}
+                  onClick={() => {
+                    setImage(isImage);
+                    setTab('generate');
+                  }}
+                >
+                  {tr(isImage ? 'imageTab' : 'generate')}
+                </button>
+              ))}
               <button
                 className={tab === 'settings' ? 'selected' : ''}
                 aria-current={tab === 'settings' ? 'page' : undefined}
@@ -902,7 +1023,7 @@ export default function App() {
                 void (async () => {
                   for (const file of files) {
                     try {
-                      const metadata = await readSettingsMetadata(file);
+                      const metadata = await readSettingsMetadata(file, image);
                       if (metadata) importMetadata(metadata);
                     } catch (error) {
                       notify(tr('metaFailed', file.name, errorMessage(error)));
@@ -913,7 +1034,7 @@ export default function App() {
             >
               <div className="section-title">
                 <h2>
-                  <Help topic="generation">{tr('generation')}</Help>
+                  <Help topic={image ? 'imageGeneration' : 'generation'}>{tr('generation')}</Help>
                 </h2>
                 <span className="counter">VIDEO</span>
               </div>
@@ -956,14 +1077,16 @@ export default function App() {
                 </div>
                 <ModelSummary preset={generationPreset} checkpoint={params.model} />
               </div>
-              <label>
-                <Help topic="mode">Mode</Help>
-                <select value={mode} onChange={(e) => patch({ mode: e.target.value })}>
-                  {generationModes.map((name) => (
-                    <option key={name}>{name}</option>
-                  ))}
-                </select>
-              </label>
+              {!image && (
+                <label>
+                  <Help topic="mode">Mode</Help>
+                  <select value={mode} onChange={(e) => patch({ mode: e.target.value })}>
+                    {generationModes.map((name) => (
+                      <option key={name}>{name}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <div className="two-col">
                 <label>
                   <Help topic="aspect">Aspect Ratio</Help>
@@ -971,7 +1094,7 @@ export default function App() {
                     value={params.aspectRatio || ''}
                     onChange={(e) => {
                       const aspectRatio = e.target.value,
-                        megapixels = params.megapixels ?? 0.6;
+                        megapixels = params.megapixels ?? (image ? 4 : 0.6);
                       patch({
                         aspectRatio,
                         megapixels,
@@ -1010,9 +1133,12 @@ export default function App() {
                         {tr('historySize')}
                       </option>
                     )}
-                    {megapixelChoices.map((mp) => (
+                    {(image
+                      ? [2, 3, 4, 4.194304, 6, 8, 10, 12, 14, 16, 16.777216]
+                      : megapixelChoices
+                    ).map((mp) => (
                       <option key={mp} value={mp}>
-                        {Number.isInteger(mp) ? mp.toFixed(1) : mp}
+                        {image ? mp.toFixed(2) : Number.isInteger(mp) ? mp.toFixed(1) : mp}
                       </option>
                     ))}
                   </select>
@@ -1021,26 +1147,28 @@ export default function App() {
               <output className="hint resolution-output" aria-label={tr('resolution')}>
                 {params.size.replace('x', ' × ')} px
               </output>
-              <div className="compact-field">
-                <label>
-                  <Help topic="duration">Duration (s)</Help>
-                  <input
-                    type="number"
-                    min="4"
-                    max="120"
-                    step="1"
-                    value={params.durationS ?? Number((params.frames / 24).toFixed(3))}
-                    onChange={(e) => {
-                      const durationS = Math.min(120, Number(e.target.value));
-                      if (Number.isFinite(durationS) && durationS >= 0)
-                        patch({ durationS, frames: framesForSeconds(durationS) });
-                    }}
-                  />
-                </label>
-                <output className="hint" aria-label="Frames">
-                  {params.frames} frames
-                </output>
-              </div>
+              {!image && (
+                <div className="compact-field">
+                  <label>
+                    <Help topic="duration">Duration (s)</Help>
+                    <input
+                      type="number"
+                      min="4"
+                      max="120"
+                      step="1"
+                      value={params.durationS ?? Number((params.frames / 24).toFixed(3))}
+                      onChange={(e) => {
+                        const durationS = Math.min(120, Number(e.target.value));
+                        if (Number.isFinite(durationS) && durationS >= 0)
+                          patch({ durationS, frames: framesForSeconds(durationS) });
+                      }}
+                    />
+                  </label>
+                  <output className="hint" aria-label="Frames">
+                    {params.frames} frames
+                  </output>
+                </div>
+              )}
               <div className="compact-field">
                 <label>
                   <Help topic="seed">Seed</Help>
@@ -1075,11 +1203,13 @@ export default function App() {
                       type="number"
                       step="1"
                       min={key === 'cfg' ? '0' : '1'}
+                      placeholder={image && key === 'steps' ? 'Auto' : undefined}
                       disabled={key === 'steps' && !!effectiveSchedule.knots}
                       value={
                         key === 'steps' && effectiveSchedule.knots
                           ? (effectiveSchedule.steps ?? '')
-                          : (params[key] ?? configuredDefaults[key])
+                          : (params[key] ??
+                            (image && key === 'steps' ? '' : configuredDefaults[key]))
                       }
                       onChange={(e) =>
                         patch({ [key]: e.target.value ? +e.target.value : undefined })
@@ -1109,17 +1239,19 @@ export default function App() {
                   ))}
                 </select>
               </label>
-              <label>
-                <Help topic="audio">Audio</Help>
-                <select
-                  value={params.audio}
-                  onChange={(e) => patch({ audio: e.target.value as GenerateParams['audio'] })}
-                >
-                  <option value="generate">generate</option>
-                  <option value="forced">forced</option>
-                  <option value="none">none</option>
-                </select>
-              </label>
+              {!image && (
+                <label>
+                  <Help topic="audio">Audio</Help>
+                  <select
+                    value={params.audio}
+                    onChange={(e) => patch({ audio: e.target.value as GenerateParams['audio'] })}
+                  >
+                    <option value="generate">generate</option>
+                    <option value="forced">forced</option>
+                    <option value="none">none</option>
+                  </select>
+                </label>
+              )}
               <label>
                 <Help topic="spark">Spark</Help>
                 <select
@@ -1144,7 +1276,7 @@ export default function App() {
                   <Help topic="advanced">Advanced Parameters</Help>
                 </summary>
                 {[
-                  ...advancedKeys.filter((key) =>
+                  ...(image ? imageKeys : advancedKeys).filter((key) =>
                     key === 'upscaler'
                       ? !!params.advanced.upscaler
                       : key !== 'pins' || mode === 'Ref2VA',
@@ -1173,11 +1305,18 @@ export default function App() {
                 ))}
               </details>
             </aside>
-            <References notify={notify} active={tab === 'generate'} />
+            <References
+              key={String(image)}
+              image={image}
+              notify={notify}
+              active={tab === 'generate'}
+            />
             <section className="panel prompt-panel">
               <div className="section-title">
                 <h2>
-                  <Help topic="scene">{tr('scene')}</Help>
+                  <Help topic={image ? 'imagePrompt' : 'scene'}>
+                    {tr(image ? 'imagePrompt' : 'scene')}
+                  </Help>
                 </h2>
                 <span className="counter">{prompt.length.toLocaleString()} chars</span>
               </div>
@@ -1206,7 +1345,7 @@ export default function App() {
                 </button>
               </nav>
               <div className="toolbar prompt-tools">
-                {!draft.useLlm && (
+                {!image && !draft.useLlm && (
                   <button
                     disabled={executing}
                     onClick={() => setPrompt(prompt ? `${prompt}\n\n${template}` : template)}
@@ -1239,7 +1378,7 @@ export default function App() {
                 aria-label={draft.useLlm ? tr('llmOutput') : tr('input')}
                 className="prompt-input"
                 spellCheck={false}
-                placeholder={tr('sceneHint')}
+                placeholder={tr(image ? 'imagePrompt' : 'sceneHint')}
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
               />
@@ -1326,11 +1465,11 @@ export default function App() {
               <div className="toolbar">
                 <button
                   className="save-destination"
-                  title={config?.saveDirectory ? tr('dirSettings') : tr('chooseDir')}
+                  title={saveDirectory ? tr('dirSettings') : tr('chooseDir')}
                   onClick={() =>
-                    config?.saveDirectory
+                    saveDirectory
                       ? setTab('settings')
-                      : chooseDirectory()
+                      : chooseDirectory(image)
                           .then((dir) => {
                             setDirectory(dir);
                             notify(tr('dirSaved'));
@@ -1338,11 +1477,7 @@ export default function App() {
                           .catch((e) => notify(errorMessage(e)))
                   }
                 >
-                  {config?.saveDirectory
-                    ? tr('dir')
-                    : directory
-                      ? tr('dirChange')
-                      : tr('dirSelect')}
+                  {saveDirectory ? tr('dir') : directory ? tr('dirChange') : tr('dirSelect')}
                 </button>
                 <label className="check">
                   <input
@@ -1373,7 +1508,7 @@ export default function App() {
             )}
           </section>
         </div>
-        {config && presets.length > 0 && (
+        {config && allPresets.length > 0 && (
           <div hidden={tab !== 'settings'}>
             <Settings
               upscaleCatalog={upscaleCatalog}
@@ -1381,7 +1516,7 @@ export default function App() {
               active={tab === 'settings'}
               llmContext={tab === 'settings' ? llmContext : undefined}
               config={config}
-              presets={presets}
+              presets={allPresets}
               status={status}
               onConfigSaved={setConfig}
               onPresetsChange={setPresets}

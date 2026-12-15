@@ -2,6 +2,7 @@
   "runtime": "実行環境",
   "installed": "導入済み",
   "add": "インストール予定",
+  "image": "画像モデル（任意）",
   "video": "動画生成モデル",
   "recommended": "推奨構成に戻す",
   "download": "ダウンロード",

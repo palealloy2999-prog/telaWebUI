@@ -8,6 +8,7 @@ tela/
 /user/
 /output/
 /LLM/system_prompt/*.txt
+!/LLM/system_prompt/Image.txt
 /launcher.config.json
 /presets/
 /Models/

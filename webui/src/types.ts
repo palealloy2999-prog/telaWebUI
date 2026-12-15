@@ -84,6 +84,7 @@ export interface StoredGeneration extends Omit<SavedGeneration, 'refs'> {
   })[];
 }
 export interface UserState {
+  imageGeneration?: StoredGeneration | null;
   generation: StoredGeneration | null;
   history: JobRecord[] | null;
   preferences: { autoSave: boolean; embedMetadata?: boolean; language?: string } | null;
@@ -95,6 +96,8 @@ export interface UserState {
   }[];
 }
 export interface Preset {
+  type?: 'image' | 'video';
+  imageVae?: string;
   name: string;
   label: string;
   checkpoint: string;
@@ -110,6 +113,7 @@ export interface Preset {
 }
 export interface Config {
   saveDirectory?: string;
+  imageSaveDirectory?: string;
   telaPath: string;
   webPort: number;
   telaPort: number;

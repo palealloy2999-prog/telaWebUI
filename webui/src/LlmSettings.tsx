@@ -12,6 +12,7 @@ interface Configuration {
   timeout: number;
   contextSize: number;
   systemPrompt: string;
+  imageSystemPrompt?: string;
   promptSource: 'auto' | 'custom';
 }
 const url = '/launcher/llm';
@@ -265,6 +266,7 @@ export function LlmSettings({
             {auto && chat && context && (
               <p className="hint">LLM/system_prompt/{context.mode}.txt</p>
             )}
+            {!auto && <h3>{tr('generate')}</h3>}
             {previewError && <p className="inline-warning">{previewError}</p>}
             <textarea
               aria-labelledby="system-prompt-heading"
@@ -273,6 +275,17 @@ export function LlmSettings({
               readOnly={auto}
               onChange={(e) => setDraft({ ...draft, systemPrompt: e.target.value })}
             />
+            {!auto && (
+              <>
+                <h3>{tr('imageTab')}</h3>
+                <textarea
+                  aria-label={tr('imageTab')}
+                  rows={6}
+                  value={draft.imageSystemPrompt ?? ''}
+                  onChange={(e) => setDraft({ ...draft, imageSystemPrompt: e.target.value })}
+                />
+              </>
+            )}
           </fieldset>
           <div className="toolbar actions">
             <button className="primary" disabled={!dirty} onClick={() => void save()}>

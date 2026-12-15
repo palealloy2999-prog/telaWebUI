@@ -68,6 +68,7 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
     readyTimeoutMs: 5000,
     folderSources: {},
     saveDirectory: 'output',
+    imageSaveDirectory: 'pictures',
   };
   async function model(dir, name, dtype = 'I8') {
     await fs.mkdir(path.join(config.comfyModels, dir), { recursive: true });
@@ -278,4 +279,44 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
   assert.equal(spawned.length, 3);
   assert.equal(app.status().pid, originalPid);
   assert.equal((await uiFetch(base + '/tela/v1/videos/slow')).status, 404);
+  const { readPng } = await import('../shared/png-metadata.mjs');
+  await model('vae', 'picture.safetensors');
+  const still = {
+    ...preset,
+    type: 'image',
+    videoVae: 'picture.safetensors',
+    imageVae: 'picture.safetensors',
+  };
+  for (const id of ['plain', 'edit']) {
+    const params = { ...metadataJob.params, mode: 'Image', frames: 1, seed: 42, audio: 'none' };
+    const refs = id === 'plain' ? [] : metadataJob.refs;
+    await request('/launcher/jobs', 'POST', {
+      record: { localId: id, params, refs, createdAt: Date.now() },
+      preset: still,
+      payload: buildRequest(
+        id,
+        params,
+        refs.map(() => 'data:image/png;base64,AA=='),
+        refs,
+      ),
+      autoSave: true,
+      embedMetadata: true,
+    });
+  }
+  for (let i = 0; i < 160; i++) {
+    jobs = await request('/launcher/jobs');
+    if (jobs.find((j) => j.localId === 'edit')?.savedPath) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  for (const id of ['plain', 'edit']) {
+    const record = jobs.find((j) => j.localId === id);
+    assert.equal(record.status, 'completed', record.error);
+    assert.equal(path.dirname(record.savedPath), path.join(root, 'pictures'));
+    const file = await uiFetch(base + '/launcher/saved-videos/' + id);
+    assert.equal(file.headers.get('content-type'), 'image/png');
+    assert.equal((await readPng(await file.blob())).prompt, id);
+  }
+  assert.ok(spawned.at(-1).includes('--image-vae'));
+  assert.ok(spawned.at(-1).includes('--video-vae'));
+  assert.ok(!spawned.at(-1).includes('--video-vae-decode'));
 });

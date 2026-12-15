@@ -704,6 +704,20 @@ nav button.selected {
   overflow-x: auto;
 }
 
+.job-card .image-result {
+  display: block;
+  width: 100%;
+  max-height: 58vh;
+  object-fit: contain;
+  background: var(--field);
+  border-radius: 6px;
+  cursor: zoom-in;
+}
+
+.history .image-result {
+  height: 170px;
+}
+
 .history .job-card {
   min-width: 0;
   padding: 12px;

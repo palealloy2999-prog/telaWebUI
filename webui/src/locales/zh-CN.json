@@ -145,7 +145,7 @@
     "request": "发送给 tela 的参数",
     "noRequest": "没有请求记录。",
     "tabs": "导航",
-    "generate": "生成",
+    "generate": "视频生成",
     "settings": "设置",
     "dismiss": "关闭",
     "generation": "生成设置",
@@ -247,7 +247,14 @@
     "unknownParam": "不支持的高级参数：{0}",
     "copyName": "{0} 的副本",
     "deleteConfirm": "删除 {0}？",
-    "omitted": "[已省略媒体]"
+    "omitted": "[已省略媒体]",
+    "imageTab": "图像生成",
+    "imageOutput": "图像输出文件夹",
+    "imageMedia": "参考图片",
+    "imagePrompt": "图像提示词",
+    "usePicture": "添加为参考",
+    "toVideo": "发送到视频生成",
+    "reloadPicture": "重新加载图片"
   },
   "help": {
     "cacheTmp": "tela 生成的临时视频和未完成的文件。启动时会清理已退出进程留下的文件。",
@@ -271,7 +278,7 @@
     "device": "选择 CPU，或选择 CUDA 使用 NVIDIA GPU。",
     "keepAlive": "LLM 在使用后保留的秒数。设为 0 时立即卸载。生成视频前始终会先卸载 LLM。",
     "context": "指令、输入和输出的 token 总数上限。上下文越长，需要的内存越多。",
-    "system": "为 Prompt Enhancer 设置系统提示词。Auto 根据生成模式使用 H3 官方指南。Custom 让所有模式共用你编写的指令。",
+    "system": "Auto 根据视频模式读取指令，图像使用 Image.txt。Custom 可分别编辑视频和图像的指令。",
     "presets": "输入文字筛选预设，或选择“新建预设”。保存后，在“生成”页选择该预设。",
     "checkpoint": "选择主模型。请在“生成”页另行选择模型支持的模式。",
     "quant": "Auto 自动检测量化方式。仅在需要匹配文件格式时手动指定。",
@@ -282,7 +289,7 @@
     "plato": "如果使用的小型文本编码器需要 Plato Key，请选择匹配的密钥。",
     "spark": "在支持的模型上启用 Spark 稀疏注意力，尝试加快生成速度。",
     "defaults": "设置选择此预设时应用的步数、CFG 和采样器。",
-    "steps": "去噪步数。使用自定义 knots 时，步数由调度序列自动决定。",
+    "steps": "去噪步数。使用自定义 knots 时，步数由调度序列自动决定。 图像的 Auto 使用模型的调度方案。",
     "cfg": "引导强度。小于或等于 1 时，负面提示词不起作用。",
     "sampler": "选择模型和 LoRA 推荐的采样器。",
     "flags": "以 JSON 数组填写 tela 的额外启动参数。仅使用可信的参数。",
@@ -322,6 +329,13 @@
     "pins": "指定用于固定参考图片的帧。",
     "keyframe-until": "当 sigma 低于此阈值时解除关键帧约束。设为 0 则全程保留。",
     "remake": "为支持 Remake 的模型设置处理方式。",
-    "facefix": "启用面部修正。需要画布（canvas）和蒙版（mask）。"
+    "facefix": "启用面部修正。需要画布（canvas）和蒙版（mask）。",
+    "imageGeneration": "将带有 telaWebUI 元数据的 PNG 拖到这里即可恢复图像设置。",
+    "imageMedia": "拖入图片，或点击拖放区后按 Ctrl+V。",
+    "imagePrompt": "描述主体、构图和光线。使用 <Picture 1> 引用图片。",
+    "pngMeta": "将设置、提示词、模型名、参考文件名和 ComfyUI 工作流嵌入 PNG。使用 LLM 时还包含原文。",
+    "pictureVae": "选择用于编码参考图片的 Video VAE。Image VAE 仅用于输出。",
+    "imageVae": "用于图像解码的 VAE。auto 优先查找 Ostris，其次是 MiniMax。",
+    "imageOutput": "WebUI 目录以外的文件夹请使用绝对路径。留空可在浏览器中选择文件夹。"
   }
 }

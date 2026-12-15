@@ -16,17 +16,37 @@ export const initialParams = (): GenerateParams => ({
   spark: true,
   advanced: {},
 });
-export const useRefs = create<{ items: RefItem[]; set: (items: RefItem[]) => void }>((set) => ({
-  items: [],
-  set: (items) => set({ items }),
-}));
-export const useForm = create<{
-  params: GenerateParams;
-  setParams: (params: GenerateParams) => void;
-}>((set) => ({
-  params: initialParams(),
-  setParams: (params) => set({ params }),
-}));
+export const initialImageParams = (): GenerateParams => ({
+  ...initialParams(),
+  mode: 'Image',
+  aspectRatio: '1:1',
+  megapixels: 4,
+  size: resolutionFor('1:1', 4),
+  durationS: undefined,
+  frames: 1,
+  audio: 'none',
+  spark: false,
+  steps: undefined,
+  cfg: 1,
+  sampler: 'euler',
+});
+const refsStore = () =>
+  create<{ items: RefItem[]; set: (items: RefItem[]) => void }>((set) => ({
+    items: [],
+    set: (items) => set({ items }),
+  }));
+export const useRefs = refsStore(),
+  useImageRefs = refsStore();
+const formStore = (params: GenerateParams) =>
+  create<{
+    params: GenerateParams;
+    setParams: (params: GenerateParams) => void;
+  }>((set) => ({
+    params,
+    setParams: (params) => set({ params }),
+  }));
+export const useForm = formStore(initialParams()),
+  useImageForm = formStore(initialImageParams());
 export const useJobs = create<{
   items: JobRecord[];
   loaded: boolean;

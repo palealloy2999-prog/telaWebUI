@@ -56,6 +56,7 @@ export function submissionParams(params, defaults, replay = false) {
   return {
     ...params,
     ...formDefaults(params, defaults),
+    ...(params.mode === 'Image' ? { steps: params.steps } : {}),
     seed: nextSeed(params.seed, params.seedMode || 'fix'),
   };
 }

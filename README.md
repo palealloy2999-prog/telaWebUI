@@ -83,9 +83,17 @@ WebUIは既定で `127.0.0.1:5174`、telaは `127.0.0.1:8765` に限定して待
 
 言語を追加するには [ja.json](webui/src/locales/ja.json) または [en.json](webui/src/locales/en.json) を同じフォルダに別名でコピーします。`locale` に重複しない言語タグ（例 `fr`）、`name` に選択肢の表示名（例 `Français`）を指定し、`text` と `help` を翻訳してください。`{0}` などの置換記号は残してください。変更はページの再読み込みで反映されます。未翻訳のキーには日本語を使用します。
 
-### 生成方式の選択
+### 画像生成
 
-「生成設定」の **PRESET** でモデル構成を選び、**Mode** で生成方式を選びます。付属プリセットはRef2VA用です。別のモデル用に複製する場合は、Checkpoint、LoRA、Sampler、CFG、Steps、knots、shiftを使用モデルに合わせてください。
+1. `setup.cmd` の「画像モデル（任意）」を選択します。既存モデルを使う場合は「設定」の画像用プリセットで [MiniMax-H3-Image](https://huggingface.co/Comfy-Org/MiniMax-H3-Image) のCheckpoint、テキストエンコーダー、Image VAEを指定します。参照画像の処理にはVideo VAEも使います。
+2. 「画像生成」で **minimax-h3-image-int8** を選び、比率と解像度（2 Mpx以上、初期値4 Mpx）を指定します。プロンプトのみでも、参照画像を追加して `<Picture 1>` で指定しても生成できます。StepsのAutoはモデルのスケジュールを使います。LLMのAutoは `LLM/system_prompt/Image.txt` を読みます。
+3. **Run** で動画と共通のキューに追加します。画像の保存先は「画像出力フォルダ」で指定します。生成したPNGは「動画生成へ送る」で動画の参照に追加できます。
+
+META付きPNGを画像の生成設定にドロップすると設定を復元します。参照欄にドロップすると素材としてのみ使います。ComfyUIにドロップするとワークフローを開けます。参照ファイルは名前のみ記録されます。自動選択のVAEやスケジュールはComfyUI側で調整が必要な場合があります。
+
+### 動画の生成方式の選択
+
+「生成設定」の **PRESET** でモデル構成を選び、**Mode** で生成方式を選びます。動画用の付属プリセットはRef2VA用です。別のモデル用に複製する場合は、Checkpoint、LoRA、Sampler、CFG、Steps、knots、shiftを使用モデルに合わせてください。
 
 | Mode | チェックポイントの例 | 入力と使い方 |
 |---|---|---|

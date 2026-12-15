@@ -36,6 +36,7 @@ function Get-Keys {
 function Get-RowPackages($key) {
     if ($key -eq 'llama') { return Get-Selection @('llama') $cuda | Select-Object -Skip 3 }
     $key
+    if ($key -eq 'image') { 'imageVae'; 'text'; 'video' }
     if ($key -in $upscale) { $key+'Vae' }
 }
 function Update-Plan {
@@ -80,6 +81,7 @@ function Set-Language($code) {
     $ui.Language.SelectedValue = $code
     foreach ($name in 'runtime','video','assist','upscale') { $ui[$name].Text = $tr.$name }
     foreach ($name in 'recommended','download','existing','skip','browse','start','reset','guide') { $ui[$name].Content = $tr.$name }
+    $ui.ImageTitle.Text = $tr.image
     $ui.SizeLabel.Text = $tr.size
     $ui.FreeLabel.Text = $tr.free
     $ui.Sources.Content = $tr.selection
@@ -99,6 +101,7 @@ function Set-Language($code) {
         $label = if ($key -eq 'llama') {
             if ($cuda -ge [version]'13.0') {'llama.cpp (CPU + CUDA)'} else {'llama.cpp (CPU)'}
         } else { $catalog.$key.label }
+        if ($key -eq 'image') { $label += [Environment]::NewLine + 'Image / Video VAE + Qwen3-VL 32B' }
         if ($key -in $assist) { $label += [Environment]::NewLine + $tr.$key }
         $labels[$key].Text = $label
         [long]$size = 0
@@ -143,6 +146,7 @@ function Add-Option($panel,$key) {
     $labels[$key] = $label
     $amounts[$key] = $amount
 }
+Add-Option $ui.ImageList 'image'
 foreach ($key in $video) { Add-Option $ui.VideoList $key }
 foreach ($key in (@('llama') + $assist)) { Add-Option $ui.AssistList $key }
 foreach ($key in $upscale) { Add-Option $ui.UpscaleList $key }

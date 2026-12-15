@@ -19,6 +19,7 @@ export async function initializeUserState(service, readLegacy) {
     saved = oldGeneration;
   }
   return {
+    imageGeneration: state.imageGeneration,
     records,
     auto,
     embed,

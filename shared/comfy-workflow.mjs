@@ -36,7 +36,11 @@ export function comfyWorkflow({ params: p, prompt, preset = {}, refs }) {
   }
   const mode = p.mode || 'Ref2VA';
   const [width, height] = p.size.split('x').map(Number);
-  const { steps, cfg, sampler } = formDefaults(p);
+  const still = mode === 'Image';
+  const { steps, cfg, sampler } = formDefaults(
+    p,
+    still ? { steps: 6, cfg: 1, sampler: 'euler' } : {},
+  );
   const { knots, shift, denoise } = p.advanced;
   const shifts = shift?.split('/').map(Number);
   const pair =
@@ -49,6 +53,12 @@ export function comfyWorkflow({ params: p, prompt, preset = {}, refs }) {
     'Schedule: ' + (knots ? 'ManualSigmas (' + steps + ' steps)' : 'simple (ComfyUI)'),
     'Audio: ' + (p.audio || 'generate'),
   ];
+  if (still) {
+    notes[0] = 'H3 Image · ' + width + ' × ' + height;
+    notes.pop();
+    if (!p.steps && !knots)
+      notes.push('tela auto schedule (checkpoint PDD). ComfyUI fallback: 6 steps, simple.');
+  }
   const checkpoint = (p.model || preset.checkpoint || '').split(/[\\/]/).pop();
   if (p.upscale)
     notes.push(
@@ -81,23 +91,29 @@ export function comfyWorkflow({ params: p, prompt, preset = {}, refs }) {
     [preset.textEncoder || '', 'minimax', 'default'],
     ['CLIP'],
   );
-  const vae = node('VAELoader', 460, 180, [390, 68], [preset.videoVae || ''], ['VAE'], 'Video VAE');
-  const audioVae = node(
+  const vae = node(
     'VAELoader',
     460,
-    310,
+    180,
     [390, 68],
-    [preset.audioVae || ''],
+    [(still ? preset.imageVae : preset.videoVae) || ''],
     ['VAE'],
-    'Audio VAE',
+    still ? 'Image VAE' : 'Video VAE',
   );
-  if (!preset.textEncoder || !preset.videoVae || !preset.audioVae)
+  const audioVae = still
+    ? null
+    : node('VAELoader', 460, 310, [390, 68], [preset.audioVae || ''], ['VAE'], 'Audio VAE');
+  if (!preset.textEncoder || (still ? !preset.imageVae : !preset.videoVae || !preset.audioVae))
     notes.push('Select local files for blank tela defaults.');
   const refMode = mode === 'Ref2VA';
-  const values = [prompt, width, height, p.frames];
+  const values = still ? [prompt, width, height] : [prompt, width, height, p.frames];
   if (refMode) values.push('match');
   const positive = node(
-    refMode ? 'MiniMaxH3ReferenceToVideo' : 'MiniMaxH3ImageToVideo',
+    still
+      ? 'MiniMaxH3ImageConditioning'
+      : refMode
+        ? 'MiniMaxH3ReferenceToVideo'
+        : 'MiniMaxH3ImageToVideo',
     960,
     0,
     [520, 520],
@@ -155,7 +171,16 @@ export function comfyWorkflow({ params: p, prompt, preset = {}, refs }) {
     } else media.push({ r, loader });
   }
   let conditioning = positive;
-  if (refMode) {
+  if (still) {
+    for (let i = 0; i < Math.min(100, media.length + 1); i++) {
+      const name = 'images.image_' + i;
+      if (media[i]) wire(positive, name, media[i].loader);
+      else positive.inputs.push({ name, type: 'IMAGE', link: null });
+      Object.assign(positive.inputs.at(-1), { shape: 7, label: 'image_' + i });
+    }
+    positive.size[1] = Math.max(520, positive.inputs.length * 23 + 300);
+    negative.pos[1] = positive.size[1] + 70;
+  } else if (refMode) {
     // Dynamic slots are zero-based. Keep gaps in soundtrack indices for silent videos.
     const groups = { ref_image: [], ref_video: [], ref_video_audio: [], ref_audio: [] };
     for (const { r, loader } of media) {
@@ -249,23 +274,28 @@ export function comfyWorkflow({ params: p, prompt, preset = {}, refs }) {
   const decode = node('VAEDecode', 1990, 0, [260, 85], [], ['IMAGE']);
   wire(decode, 'samples', sample);
   wire(decode, 'vae', vae);
-  const create = node('CreateVideo', 2330, 0, [300, 150], [24, 8, 'sRGB'], ['VIDEO']);
-  wire(create, 'images', decode);
-  if (audio) {
-    const sound = node('VAEDecodeAudio', 1990, 170, [260, 85], [], ['AUDIO']);
-    wire(sound, 'samples', sample);
-    wire(sound, 'vae', audioVae);
-    wire(create, 'audio', sound);
+  if (still) {
+    const save = node('SaveImage', 2330, 0, [400, 410], ['telaWebUI'], []);
+    wire(save, 'images', decode);
+  } else {
+    const create = node('CreateVideo', 2330, 0, [300, 150], [24, 8, 'sRGB'], ['VIDEO']);
+    wire(create, 'images', decode);
+    if (audio) {
+      const sound = node('VAEDecodeAudio', 1990, 170, [260, 85], [], ['AUDIO']);
+      wire(sound, 'samples', sample);
+      wire(sound, 'vae', audioVae);
+      wire(create, 'audio', sound);
+    }
+    const save = node(
+      'SaveVideo',
+      2330,
+      220,
+      [400, 410],
+      ['video/telaWebUI', 'auto', 'auto', 'auto'],
+      ['VIDEO:video'],
+    );
+    wire(save, 'video', create);
   }
-  const save = node(
-    'SaveVideo',
-    2330,
-    220,
-    [400, 410],
-    ['video/telaWebUI', 'auto', 'auto', 'auto'],
-    ['VIDEO:video'],
-  );
-  wire(save, 'video', create);
   node(
     'Note',
     1560,
