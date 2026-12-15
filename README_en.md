@@ -1,6 +1,6 @@
 # telaWebUI
 
-[日本語](README.md)
+[日本語](README.md) | [简体中文](README_zh-CN.md) | [繁體中文](README_zh-TW.md)
 
 telaWebUI is a local web interface and Windows launcher for MiniMax-H3. It uses [tela](https://github.com/sfumato-ai/tela) to generate videos from text, animate a starting image, connect first and last frames, or work with reference images, videos and audio. You can reuse a model library from ComfyUI or another application.
 
@@ -26,7 +26,7 @@ The tested setup used tela **v0.5.19 / Windows cu134** and Node.js **v24.16.0**.
    cd telaWebUI
    ```
 
-2. Open `setup.cmd`. Use the button in the top right to switch between Japanese and English.
+2. Open `setup.cmd`. Select Japanese, English, Simplified Chinese or Traditional Chinese from the menu in the top right.
 
    With one click, the installer sets up the runtime and downloads the models you select for H3 video generation, LLM prompt expansion, and upscaling.
 
@@ -177,6 +177,8 @@ telaWebUI/
   start-ui.cmd        # Start the WebUI
   README.md           # Japanese
   README_en.md        # English
+  README_zh-CN.md     # Simplified Chinese
+  README_zh-TW.md     # Traditional Chinese
   LICENSE
   webui/
     src/              # Interface and index.html

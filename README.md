@@ -1,6 +1,6 @@
 # telaWebUI
 
-[English](README_en.md)
+[English](README_en.md) | [简体中文](README_zh-CN.md) | [繁體中文](README_zh-TW.md)
 
 MiniMax-H3向けのローカルWebUIとWindows用ランチャーです。[tela](https://github.com/sfumato-ai/tela)を使って、テキストからの動画生成、開始・終了画像を指定した動画生成、画像・動画・音声を参照した動画生成ができます。
 ComfyUIなどで既にモデルを持っている場合は既存のモデルフォルダを参照できます。
@@ -28,7 +28,7 @@ ComfyUIなどで既にモデルを持っている場合は既存のモデルフ�
    cd telaWebUI
    ```
 
-2. `setup.cmd` を開きます。右上で日本語と英語を切り替えられます。
+2. `setup.cmd` を開きます。右上のプルダウンで日本語・英語・簡体字中国語・繁体字中国語を選べます。
 
 GUIで環境構築から必要なモデル(基本のH3モデル、LLMプロンプト拡張、アップスケール)までワンクリックで自動インストールできます
 <img width="722" height="576" alt="image" src="https://github.com/user-attachments/assets/e7d7c405-48a1-4c82-a240-d2f88514fef0" />
@@ -173,6 +173,8 @@ telaWebUI/
   start-ui.cmd        # 起動
   README.md           # 日本語
   README_en.md        # 英語
+  README_zh-CN.md     # 簡体字中国語
+  README_zh-TW.md     # 繁体字中国語
   LICENSE
   webui/
     src/              # 画面・index.html

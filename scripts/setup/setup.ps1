@@ -8,7 +8,12 @@ $ui = @{}
 foreach ($element in $markup.SelectNodes('//*[@Name]')) { $ui[$element.Name] = $win.FindName($element.Name) }
 $displayCache = $true
 $conflicts = @{}
-$lang = if ([Globalization.CultureInfo]::CurrentUICulture.Name -like 'ja*') {'ja'} else {'en'}
+$lang = switch -Regex ([Globalization.CultureInfo]::CurrentUICulture.Name) {
+    '^ja' { 'ja'; break }
+    '^zh-(TW|HK|MO|Hant|CHT)' { 'zh-TW'; break }
+    '^zh' { 'zh-CN'; break }
+    default { 'en' }
+}
 $cuda = Get-CudaVersion
 $mode = 'download'
 $busy = $false
@@ -72,7 +77,7 @@ function Set-Language($code) {
     $wasComplete = $complete
     $script:lang = $code
     $script:tr = Get-Content -Raw -Encoding UTF8 -LiteralPath "$PSScriptRoot\locales\$code.json" | ConvertFrom-Json
-    $ui.Language.Content = if ($code -eq 'ja') {'English'} else { [string][char]0x65E5 + [char]0x672C + [char]0x8A9E }
+    $ui.Language.SelectedValue = $code
     foreach ($name in 'runtime','video','assist','upscale') { $ui[$name].Text = $tr.$name }
     foreach ($name in 'recommended','download','existing','skip','browse','start','reset','guide') { $ui[$name].Content = $tr.$name }
     $ui.SizeLabel.Text = $tr.size
@@ -147,7 +152,12 @@ function Reset-Options {
     $ui.Folder.Text = ''
     if ($locked) { Set-Mode 'skip' } else { Set-Mode 'download' }
 }
-$ui.Language.Add_Click({ if ($lang -eq 'ja') { Set-Language 'en' } else { Set-Language 'ja' } })
+$ui.Language.Add_SelectionChanged({
+    $selection = $this.SelectedItem.Tag
+    if ($selection -and $selection -ne $script:lang) {
+        Set-Language $selection
+    }
+})
 $ui.Sources.Add_Click({ Start-Process -FilePath "$env:SystemRoot\System32\notepad.exe" -ArgumentList (Join-WindowsArguments @("$PSScriptRoot\manifest.json")) })
 $ui.Browse.Add_Click({
     $picker = New-Object Windows.Forms.FolderBrowserDialog
@@ -251,9 +261,11 @@ try {
     exit 1
 }
 if ($SelfTest) {
-    foreach ($code in 'en','ja') {
-        Set-Language $code
-        if (!$ui.Start.Content -or $ui.Video.Text -ne $tr.video) { throw 'Language binding' }
+    foreach ($code in 'en','ja','zh-CN','zh-TW') {
+        $ui.Language.SelectedValue = $code
+        if ($lang -ne $code -or !$ui.Start.Content -or !$tr.video -or $ui.Video.Text -ne $tr.video) {
+            throw "Language binding: expected $code, got $lang"
+        }
         Set-Mode 'skip'
         $checks.gemma.IsChecked = $true
         $checks.gemma.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))

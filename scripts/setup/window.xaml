@@ -40,7 +40,13 @@
  </Window.Resources>
  <DockPanel Margin="14,8">
   <DockPanel DockPanel.Dock="Top" Margin="7,6,7,12">
-   <Button Name="Language" DockPanel.Dock="Right" MinWidth="110"/>
+   <ComboBox Name="Language" DockPanel.Dock="Right" MinWidth="128" Margin="3" Padding="8,5"
+             SelectedValuePath="Tag" Foreground="#101713" VerticalContentAlignment="Center">
+    <ComboBoxItem Tag="ja">日本語</ComboBoxItem>
+    <ComboBoxItem Tag="en">English</ComboBoxItem>
+    <ComboBoxItem Tag="zh-CN">简体中文</ComboBoxItem>
+    <ComboBoxItem Tag="zh-TW">繁體中文</ComboBoxItem>
+   </ComboBox>
    <TextBlock FontSize="22"><Bold><Run Foreground="#92d7ac">tela</Run>WebUI</Bold> Setup</TextBlock>
   </DockPanel>
   <StackPanel DockPanel.Dock="Bottom" Margin="7,10">

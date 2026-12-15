@@ -25,24 +25,33 @@ import { advancedKeys } from '../webui/src/request.mjs';
 import { generationStage } from '../webui/src/generation.mjs';
 import ja from '../webui/src/locales/ja.json' with { type: 'json' };
 import en from '../webui/src/locales/en.json' with { type: 'json' };
+import cn from '../webui/src/locales/zh-CN.json' with { type: 'json' };
+import tw from '../webui/src/locales/zh-TW.json' with { type: 'json' };
 
 test('language catalogs match and live labels, help and progress switch together', (t) => {
   registerCatalogs([
     en,
     ja,
+    cn,
+    tw,
     { locale: 'fr', name: 'Français', text: { settings: 'Paramètres' }, help: {} },
   ]);
   assert.deepEqual(languages(), [
     { locale: 'ja', name: '日本語' },
     { locale: 'en', name: 'English' },
+    { locale: 'zh-CN', name: '简体中文' },
+    { locale: 'zh-TW', name: '繁體中文' },
     { locale: 'fr', name: 'Français' },
   ]);
-  for (const group of ['text', 'help']) {
-    assert.deepEqual(Object.keys(ja[group]).sort(), Object.keys(en[group]).sort());
-    for (const key of Object.keys(ja[group])) {
-      const slots = (text) => (text.match(/\{\d+\}/g) || []).sort();
-      assert.deepEqual(slots(ja[group][key]), slots(en[group][key]), key);
-      assert.ok(ja[group][key].trim() && en[group][key].trim());
+  const slots = (text) => (text.match(/\{\d+\}/g) || []).sort();
+  for (const catalog of [en, cn, tw]) {
+    for (const group of ['text', 'help']) {
+      assert.deepEqual(Object.keys(ja[group]).sort(), Object.keys(catalog[group]).sort());
+      for (const [key, original] of Object.entries(ja[group])) {
+        const value = catalog[group][key];
+        assert.deepEqual(slots(original), slots(value), catalog.locale + '.' + key);
+        assert.ok(original.trim() && value.trim());
+      }
     }
   }
   const changes = [];
@@ -58,13 +67,19 @@ test('language catalogs match and live labels, help and progress switch together
   assert.equal(tr('removeFile', 'sample.mp4'), 'Remove sample.mp4');
   for (const key of advancedKeys) assert.ok(helpText(key), key);
   assert.equal(generationStage(48, 6), 'Sampling Step 3 / 6');
+  setLocale('zh-CN');
+  assert.equal(tr('save'), '保存');
+  assert.match(helpText('output'), /文件夹/);
+  setLocale('zh-TW');
+  assert.equal(tr('save'), '儲存');
+  assert.match(helpText('output'), /資料夾/);
   setLocale('fr');
   assert.equal(tr('settings'), 'Paramètres');
   assert.equal(helpText('mode'), ja.help.mode);
   assert.equal(tr('save'), ja.text.save);
   setLocale('missing');
   assert.equal(tr('settings'), '設定');
-  assert.deepEqual(changes, ['en', 'fr', 'ja']);
+  assert.deepEqual(changes, ['en', 'zh-CN', 'zh-TW', 'fr', 'ja']);
 });
 import { buildRequest } from '../webui/src/request.mjs';
 import { scheduledParams } from '../webui/src/generation.mjs';
