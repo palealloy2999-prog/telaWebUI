@@ -156,7 +156,9 @@ The WebUI stores personal settings and job data under **`user/`**.
 | `user/presets/` | Personal presets for models, LoRAs and generation defaults |
 | `user/generation.json` | Most recently submitted settings, prompts and reference information |
 | `user/references/` | Reference media for restoring inputs |
-| `user/history.json` | Job history |
+| `user/history.json` | Video history |
+| `user/image-history.json` | Image history |
+| `user/history-limits.json` | Video and image history limits |
 | `user/saved-videos.json` | Saved videos and their job IDs |
 | `user/preferences.json` | Display language, autosave and metadata preferences |
 | `user/model-view/` | Links to existing models |
@@ -169,7 +171,7 @@ To restore a prompt, generation settings, models and LoRAs for the next job, dro
 
 When you specify a video output folder, the launcher saves files directly and adds a number to duplicate filenames. Autosave is on by default. Leave the output folder blank to use the browser’s folder picker. Keep the WebUI open for browser-based autosave. Videos on tela are temporary, so save anything you want to keep before it expires or the engine restarts.
 
-History retains job settings. After a reload, thumbnails and playback return only for videos still available in the save folder. The WebUI keeps no backup of unsaved videos.
+In **Settings → History settings**, choose how many video and image entries to keep. Each defaults to 5. Set either limit to 0 to disable history for that type. On first launch, the WebUI separates existing entries by type and keeps only the most recent successful jobs up to each limit. Lowering a limit permanently removes older entries. MP4 and PNG files are kept and can be opened from history after a reload if they are still in the output folder. The WebUI does not back up unsaved videos.
 
 ### Open generation settings in ComfyUI
 

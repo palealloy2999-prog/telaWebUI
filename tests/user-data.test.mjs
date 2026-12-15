@@ -11,6 +11,8 @@ import {
   saveGeneration,
   readUserJson,
 } from '../launcher/user-data.mjs';
+import { createHistory } from '../launcher/history.mjs';
+import { retainJobs, historyLimits } from '../shared/history.mjs';
 import { initializeUserState } from '../webui/src/user-state.mjs';
 import {
   tr,
@@ -277,6 +279,37 @@ test('reference storage deduplicates immutable blobs and does not accept caller-
   await assert.rejects(storeReference(user, Readable.from(['too large']), 2), /256MiB/);
   assert.equal((await fs.readdir(path.join(user, 'references'))).length, 1);
 });
+test('mixed history migrates into independent capped lists; active and saving jobs never consume slots', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tela-history-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const mixed = Array.from({ length: 20 }, (_, index) => ({
+    localId: String(index),
+    createdAt: index,
+    status: index === 19 ? 'failed' : 'completed',
+    preset: { type: index % 2 ? 'image' : 'video' },
+  }));
+  await fs.writeFile(path.join(dir, 'history.json'), JSON.stringify(mixed));
+  const h = await createHistory(dir, { list: () => [], retain() {} }, { retain() {} });
+  assert.equal(h.list().length, 10);
+  const ids = async (file) => (await readUserJson(dir, file)).map((j) => j.localId);
+  assert.deepEqual(await ids('history.json'), ['18', '16', '14', '12', '10']);
+  assert.deepEqual(await ids('image-history.json'), ['17', '15', '13', '11', '9']);
+  await h.write(undefined, { video: 0, image: 2 });
+  await h.write(undefined, { video: 8, image: 8 });
+  assert.deepEqual(await ids('history.json'), []);
+  assert.deepEqual(await ids('image-history.json'), ['17', '15']);
+  const current = [
+    { status: 'completed', finishing: true },
+    { status: 'queued' },
+    { status: 'in_progress' },
+    mixed[18],
+    mixed[16],
+  ];
+  assert.deepEqual(retainJobs(current, { video: 1, image: 0 }, true), current.slice(0, 4));
+  assert.deepEqual(retainJobs(current, { video: 1, image: 0 }), [mixed[18]]);
+  for (const video of [-1, 1.5, '3', null]) assert.throws(() => historyLimits({ video, image: 0 }));
+});
+
 test('video drafts with stale Image mode restore as T2VA without replacing the image draft', async () => {
   const generation = { params: { mode: 'Image', frames: 124 }, preset: { name: 'video' } };
   const image = { params: { mode: 'Image', frames: 1 }, preset: { type: 'image' } };

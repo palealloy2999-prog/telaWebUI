@@ -1,3 +1,9 @@
+import {
+  defaultHistoryLimits,
+  retainJobs,
+  pendingJob,
+  historyKind,
+} from '../../shared/history.mjs';
 import { version as webuiVersion } from '../package.json';
 import { Help } from './Help';
 import {
@@ -148,6 +154,7 @@ export default function App() {
     [showLogs, setShowLogs] = useState(false);
   const [sending, setSending] = useState(false),
     [switching, setSwitching] = useState(false);
+  const [limits, setLimits] = useState(defaultHistoryLimits);
   const [autoSave, setAutoSave] = useState(true),
     [embedMetadata, setEmbedMetadata] = useState(true),
     [saving, setSaving] = useState<string>();
@@ -268,6 +275,7 @@ export default function App() {
         } catch (e) {
           notify(tr('inputRestore', errorMessage(e)));
         }
+        setLimits(value.limits ?? defaultHistoryLimits);
         setAutoSave(auto ?? true);
         setEmbedMetadata(value.embed);
         if (saved) {
@@ -345,6 +353,20 @@ export default function App() {
   }, [inputLoaded, presets, config, generationPreset]);
   const monitors = useRef(new Map<string, () => void>());
   const browserSaving = useRef(new Set<string>());
+  useEffect(() => {
+    const current = useJobs.getState().items;
+    const retained: JobRecord[] = retainJobs(current, limits, true);
+    const kept = retained.map((j) =>
+      !j.historyExcluded && !pendingJob(j) && limits[historyKind(j)] === 0
+        ? { ...j, historyExcluded: true }
+        : j,
+    );
+    if (kept.length !== current.length || kept.some((j, i) => current[i] !== j))
+      useJobs.getState().load(kept);
+    const ids = new Set(kept.map((j) => j.localId));
+    for (const set of [browserSaving.current, restoredCompleted.current])
+      for (const id of set) if (!ids.has(id)) set.delete(id);
+  }, [jobs, limits]);
   const currentSave = { videoState, imageState, autoSave, embedMetadata, config };
   const saveContext = useRef(currentSave);
   saveContext.current = currentSave;
@@ -784,7 +806,10 @@ export default function App() {
   }
   const pageJobs = jobs.filter((j) => (j.preset?.type === 'image') === image);
   const currentJobs = activeJobs.length ? activeJobs : pageJobs.slice(0, 1);
-  const historyJobs = pageJobs.filter((job) => !active(job)).slice(0, 5);
+  const limit = image ? limits.image : limits.video;
+  const historyJobs = pageJobs
+    .filter((job) => job.status === 'completed' && !job.historyExcluded && !pendingJob(job))
+    .slice(0, limit);
   const renderJob = (job: JobRecord) => {
     const still = job.preset?.type === 'image';
     const upscaling = isUpscaling(job);
@@ -1519,7 +1544,7 @@ export default function App() {
               <div className="empty-state">
                 <span>◇</span>
                 <h3>{tr('emptyHistory')}</h3>
-                <p>{tr('historyHint')}</p>
+                <p>{limit ? tr('historyHint') : tr('historyDisabled')}</p>
               </div>
             ) : (
               <div className="job-grid">{historyJobs.map(renderJob)}</div>
@@ -1539,6 +1564,8 @@ export default function App() {
               onConfigSaved={setConfig}
               onPresetsChange={setPresets}
               onPresetSaved={onPresetSaved}
+              limits={limits}
+              onLimitsSaved={setLimits}
               onLlmSaved={(configured) =>
                 setStatus((current) =>
                   current?.llm ? { ...current, llm: { ...current.llm, configured } } : current,

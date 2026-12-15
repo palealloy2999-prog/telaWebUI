@@ -34,6 +34,7 @@ export async function initializeUserState(service, readLegacy) {
   return {
     imageGeneration: snapshot(imageGeneration, true, records),
     records,
+    limits: state.historyLimits,
     auto,
     embed,
     saved,

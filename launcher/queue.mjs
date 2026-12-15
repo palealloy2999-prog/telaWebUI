@@ -62,6 +62,7 @@ export function createQueue({
             });
             // Polling clients read live progress from list(). Persist transitions
             // and occasional progress changes, never repeated identical polls.
+            if (result.status === 'completed') entry.record.finishing = true;
             if (
               changed ||
               (entry.lastProgress !== result.progress && Date.now() - entry.lastWrite >= 5000)
@@ -124,6 +125,13 @@ export function createQueue({
   }
   return {
     list: () => [...entries.values()].map(snapshot),
+    retain(ids, excluded) {
+      for (const [id, entry] of entries) {
+        if (entry.payload !== null) continue;
+        if (!ids.has(id)) entries.delete(id);
+        else if (excluded.has(id)) entry.record.historyExcluded = true;
+      }
+    },
     active: () =>
       pumping ||
       [...entries.values()].some((e) =>

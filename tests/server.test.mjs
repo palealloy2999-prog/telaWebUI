@@ -195,6 +195,7 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
   assert.deepEqual(await (await uiFetch(base + '/launcher/user-state')).json(), {
     generation: null,
     history: null,
+    historyLimits: { video: 5, image: 5 },
     preferences: null,
   });
   const reference = await (
@@ -214,7 +215,7 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
   };
   for (const [route, value] of [
     ['generation', generation],
-    ['history', [{ localId: 'private-job' }]],
+    ['history', [{ localId: 'private-job', status: 'completed' }]],
     ['preferences', { autoSave: false }],
   ]) {
     assert.equal(

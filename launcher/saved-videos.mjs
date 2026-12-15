@@ -12,6 +12,20 @@ export async function createSavedVideos(userDir) {
   );
   let writes = Promise.resolve();
   return {
+    async retain(ids) {
+      writes = writes
+        .catch(() => {})
+        .then(async () => {
+          let changed = false;
+          for (const id of Object.keys(records)) {
+            if (ids.has(id)) continue;
+            delete records[id];
+            changed = true;
+          }
+          if (changed) await atomicJson(path.join(userDir, 'saved-videos.json'), records);
+        });
+      await writes;
+    },
     async register(id, file) {
       if (!validId(id)) throw new Error('保存済み動画IDが不正です');
       writes = writes

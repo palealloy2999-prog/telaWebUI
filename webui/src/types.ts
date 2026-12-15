@@ -83,7 +83,9 @@ export interface StoredGeneration extends Omit<SavedGeneration, 'refs'> {
     storedPath: string;
   })[];
 }
+export type HistoryLimits = { video: number; image: number };
 export interface UserState {
+  historyLimits?: HistoryLimits;
   imageGeneration?: StoredGeneration | null;
   generation: StoredGeneration | null;
   history: JobRecord[] | null;
@@ -192,6 +194,7 @@ export interface TelaVideo {
 export interface JobRecord {
   localId: string;
   managed?: boolean;
+  historyExcluded?: boolean;
   finishing?: boolean;
   browserSavePending?: boolean;
   embedMetadata?: boolean;

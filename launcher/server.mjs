@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { uiSession } from './session.mjs';
 import http from 'node:http';
+import { createHistory } from './history.mjs';
 import { createQueue } from './queue.mjs';
 import { createUpscale } from './upscale.mjs';
 import { probeAudio } from './reference-audio.mjs';
@@ -392,31 +393,9 @@ export async function createLauncher(
     return value;
   }
   const browserSaves = new Map();
-  let historyWrites = Promise.resolve();
-  const mergeHistory = (records) => {
-    const merged = new Map(records.map((record) => [record.localId, record]));
-    for (const record of queue.list()) merged.set(record.localId, record);
-    return [...merged.values()].sort((a, b) => b.createdAt - a.createdAt);
-  };
-  const writeHistory = (records) => {
-    historyWrites = historyWrites
-      .catch(() => {})
-      .then(async () => {
-        const previous = await readUserJson(userDir, 'history.json');
-        const managed = (previous || []).filter((r) => r.managed);
-        const input =
-          records && previous !== null
-            ? [...records.filter((r) => !r.managed), ...managed]
-            : (records ?? previous ?? []);
-        const next = mergeHistory(input);
-        if (JSON.stringify(previous) !== JSON.stringify(next))
-          await atomicJson(path.join(userDir, 'history.json'), next);
-      });
-    return historyWrites;
-  };
   const queue = createQueue({
     onChange: () => {
-      void writeHistory().catch((error) => log(error.message));
+      void history.write().catch((error) => log(error.message));
     },
     async prepare(preset, upscaleSpec) {
       while (busy) await sleep(100);
@@ -503,31 +482,7 @@ export async function createLauncher(
       }
     },
   });
-  // A launcher restart cannot resume the previous process's in-memory FIFO.
-  const oldHistory = await readUserJson(userDir, 'history.json');
-  if (
-    oldHistory?.some(
-      (r) =>
-        r.managed && (r.finishing || ['queued', 'submitting', 'in_progress'].includes(r.status)),
-    )
-  ) {
-    for (const r of oldHistory) {
-      if (!r.managed) continue;
-      if (['queued', 'submitting', 'in_progress'].includes(r.status))
-        Object.assign(r, {
-          status: 'failed',
-          error: 'WebUIの終了によりジョブが中断されました',
-          completedAt: Date.now(),
-        });
-      if (r.finishing)
-        Object.assign(r, {
-          finishing: false,
-          browserSavePending: false,
-          saveError: 'WebUIの終了により保存が中断されました',
-        });
-    }
-    await atomicJson(path.join(userDir, 'history.json'), oldHistory);
-  }
+  const history = await createHistory(userDir, queue, savedVideos);
   if (!(await portOpen(config.telaPort)))
     await manageCache(userDir, 'startup').catch((error) => log(error.message));
   const server = http.createServer(async (req, res) => {
@@ -783,15 +738,16 @@ export async function createLauncher(
       if (route === '/launcher/preview' && method === 'POST')
         return json(res, 200, await commandFor(config, root, await body(req)));
       if (route === '/launcher/user-state' && method === 'GET') {
-        const [generation, history, preferences, imageGeneration] = await Promise.all(
-          ['generation.json', 'history.json', 'preferences.json', 'image-generation.json'].map(
-            (name) => readUserJson(userDir, name),
+        const [generation, preferences, imageGeneration] = await Promise.all(
+          ['generation.json', 'preferences.json', 'image-generation.json'].map((name) =>
+            readUserJson(userDir, name),
           ),
         );
         return json(res, 200, {
           generation,
           ...(imageGeneration ? { imageGeneration } : {}),
-          history: history === null && !queue.list().length ? null : mergeHistory(history || []),
+          history: history.list(),
+          historyLimits: history.limits(),
           preferences,
           ...(url.searchParams.get('locales') === '1' ? { locales: await readCatalogs(root) } : {}),
         });
@@ -829,10 +785,16 @@ export async function createLauncher(
       }
       if (route === '/launcher/generation' && method === 'PUT')
         return json(res, 200, await saveGeneration(userDir, await body(req)));
+      if (route === '/launcher/history-limits' && method === 'PUT') {
+        const limits = await body(req);
+        if (!limits) throw new Error('履歴設定が不正です');
+        await history.write(undefined, limits);
+        return json(res, 200, history.limits());
+      }
       if (route === '/launcher/history' && method === 'PUT') {
         const value = await body(req, 16 * 1024 * 1024);
         if (!Array.isArray(value)) throw new Error('履歴の形式が不正です');
-        await writeHistory(value);
+        await history.write(value);
         return json(res, 200, { ok: true });
       }
       if (route === '/launcher/preferences' && method === 'PUT') {
@@ -982,7 +944,7 @@ export async function createLauncher(
       await llm.stop();
       for (const done of browserSaves.values()) done(undefined, 'WebUIを終了しました');
       await queue.close();
-      await historyWrites.catch(() => {});
+      await history.flush().catch(() => {});
       if (child) await stop(true);
       server.closeAllConnections();
       await new Promise((resolve) => server.close(resolve));

@@ -229,7 +229,8 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
   app = await create();
   await listen();
   const state = await request('/launcher/user-state');
-  assert.equal(state.history.length, 4);
+  assert.equal(state.history.length, 3);
+  assert.ok(state.history.every((j) => j.status === 'completed'));
   const historyFile = path.join(root, 'user', 'history.json');
   const before = await fs.stat(historyFile, { bigint: true });
   for (let i = 0; i < 3; i++) await request('/launcher/jobs');
@@ -271,10 +272,15 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
   await request('/launcher/jobs/slow', 'DELETE');
   for (let i = 0; i < 150; i++) {
     jobs = await request('/launcher/jobs');
-    if (jobs.find((j) => j.localId === 'after-cancel')?.savedPath) break;
+    // Persistence trims the in-memory queue asynchronously after the file is saved.
+    if (
+      jobs.find((j) => j.localId === 'after-cancel')?.savedPath &&
+      !jobs.some((j) => j.localId === 'slow')
+    )
+      break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  assert.equal(jobs.find((j) => j.localId === 'slow').error, 'キャンセルしました');
+  assert.ok(!jobs.some((j) => j.localId === 'slow'));
   assert.equal(jobs.find((j) => j.localId === 'after-cancel').status, 'completed');
   assert.equal(spawned.length, 3);
   assert.equal(app.status().pid, originalPid);
@@ -319,4 +325,32 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
   assert.ok(spawned.at(-1).includes('--image-vae'));
   assert.ok(spawned.at(-1).includes('--video-vae'));
   assert.ok(!spawned.at(-1).includes('--video-vae-decode'));
+  const oldFile = jobs.find((j) => j.localId === 'plain').savedPath;
+  const read = async (name) => JSON.parse(await fs.readFile(path.join(root, 'user', name), 'utf8'));
+  const limits = { video: 2, image: 1 };
+  assert.deepEqual(await request('/launcher/history-limits', 'PUT', limits), limits);
+  assert.equal((await read('history.json')).length, 2);
+  assert.deepEqual(
+    (await read('image-history.json')).map((j) => j.localId),
+    ['edit'],
+  );
+  assert.equal(
+    (await request('/launcher/jobs')).some((j) => j.localId === 'plain'),
+    false,
+  );
+  assert.equal((await read('saved-videos.json')).plain, undefined);
+  assert.ok((await fs.stat(oldFile)).isFile());
+  await request('/launcher/history-limits', 'PUT', { video: 2, image: 0 });
+  assert.deepEqual(await read('image-history.json'), []);
+  await request('/launcher/history-limits', 'PUT', { video: 2, image: 5 });
+  assert.deepEqual(await read('image-history.json'), []);
+  await request('/launcher/history-limits', 'PUT', { video: 2, image: 0 });
+  await app.close();
+  app = await create();
+  await listen();
+  const after = await request('/launcher/user-state');
+  assert.deepEqual(after.historyLimits, { video: 2, image: 0 });
+  assert.equal(after.history.length, 2);
+  assert.ok(after.history.every((j) => j.preset.type !== 'image' && j.status === 'completed'));
+  assert.ok((await fs.stat(oldFile)).isFile());
 });
