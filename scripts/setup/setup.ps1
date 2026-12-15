@@ -1,0 +1,252 @@
+param([switch]$SelfTest)
+. "$PSScriptRoot\install.ps1"
+Add-Type -AssemblyName PresentationFramework, System.Windows.Forms
+[xml]$markup = Get-Content -Raw -Encoding UTF8 -LiteralPath "$PSScriptRoot\window.xaml"
+$win = [Windows.Markup.XamlReader]::Load([Xml.XmlNodeReader]::new($markup))
+$win.MaxHeight = [Windows.SystemParameters]::WorkArea.Height
+$ui = @{}
+foreach ($element in $markup.SelectNodes('//*[@Name]')) { $ui[$element.Name] = $win.FindName($element.Name) }
+$lang = if ([Globalization.CultureInfo]::CurrentUICulture.Name -like 'ja*') {'ja'} else {'en'}
+$cuda = Get-CudaVersion
+$mode = 'download'
+$busy = $false
+$complete = $false
+$locked = (Test-Path -LiteralPath $configPath) -or (Test-Path -LiteralPath "$root\launcher.config.json")
+$checks = @{}
+$labels = @{}
+$amounts = @{}
+$green = '#92d7ac'
+$soft = '#a1b3a7'
+$drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($root))
+$guideUrl = 'https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE'
+
+function Format-GB($bytes) { return ('{0:N2} GB' -f ($bytes/1e9)) }
+function Get-Keys {
+    foreach ($key in $checks.Keys) {
+        if ($checks[$key].IsChecked -and ($mode -eq 'download' -or $key -notin $video)) { $key }
+    }
+}
+function Get-RowPackages($key) {
+    if ($key -eq 'llama') { return Get-Selection @('llama') $cuda | Select-Object -Skip 3 }
+    $key
+    if ($key -in $upscale) { $key+'Vae' }
+}
+function Update-Plan {
+    $plan = Get-Plan @(Get-Keys) $cuda
+    $ui.SizeValue.Text = Format-GB $plan.bytes
+    $ui.FreeValue.Text = Format-GB $drive.AvailableFreeSpace
+    $ui.Start.IsEnabled = $drive.AvailableFreeSpace -ge $plan.space -and
+        ($mode -ne 'existing' -or ($ui.Folder.Text -match '^[A-Za-z]:[\\/]' -and (Test-Path -LiteralPath $ui.Folder.Text -PathType Container)))
+    $ui.Status.Text = if ($drive.AvailableFreeSpace -lt $plan.space) { $tr.space }
+        elseif ($cuda -lt [version]'12.8') { $tr.warning }
+        elseif ($locked) { $tr.locked }
+        elseif ($mode -eq 'skip') { $tr.modelNote }
+        else { $tr.dest }
+    if ($complete) {
+        $script:complete = $false
+        $ui.Start.Content = $tr.start
+        $ui.Progress.Value = 0
+    }
+}
+function Set-Mode($value) {
+    $script:mode = $value
+    foreach ($name in 'download','existing','skip') {
+        $ui[$name].Background = if ($name -eq $mode) {'#304b3a'} else {'#111b15'}
+    }
+    $ui.Existing.IsEnabled = !$locked
+    $ui.VideoList.Visibility = if ($mode -eq 'download') {'Visible'} else {'Collapsed'}
+    $ui.FolderRow.Visibility = if ($mode -eq 'existing') {'Visible'} else {'Collapsed'}
+    $ui.Recommended.Visibility = $ui.VideoList.Visibility
+    $ui.VideoHint.Text = switch ($mode) {
+        'existing' { $tr.folderHelp }
+        'download' { $tr.guiding }
+        'skip' { if ($locked) {$tr.locked} else {$tr.modelNote} }
+    }
+    Update-Plan
+}
+function Set-Language($code) {
+    $wasComplete = $complete
+    $script:lang = $code
+    $script:tr = Get-Content -Raw -Encoding UTF8 -LiteralPath "$PSScriptRoot\locales\$code.json" | ConvertFrom-Json
+    $ui.Language.Content = if ($code -eq 'ja') {'English'} else { [string][char]0x65E5 + [char]0x672C + [char]0x8A9E }
+    foreach ($name in 'runtime','video','assist','upscale') { $ui[$name].Text = $tr.$name }
+    foreach ($name in 'recommended','download','existing','skip','browse','start','reset','guide') { $ui[$name].Content = $tr.$name }
+    $ui.SizeLabel.Text = $tr.size
+    $ui.FreeLabel.Text = $tr.free
+    $ui.Sources.Content = $tr.selection
+    $ui.Optional1.Text = $ui.Optional2.Text = $tr.optional
+    $ui.Packages.Children.Clear()
+    foreach ($key in Get-Selection @() $cuda) {
+        $entry = New-Object Windows.Controls.TextBlock
+        $title = switch ($key) { 'node' {'Node.js v24.16.0'} 'ff' {'FFmpeg / ffprobe'} default {"tela v0.5.19 ($key)"} }
+        $entry.Text = $title + [Environment]::NewLine
+        if (Test-Package $key) {
+            $entry.Text += $tr.installed
+            $entry.Foreground = $green
+        } else { $entry.Text += $tr.add + '  ' + (Format-GB $catalog.$key.size) }
+        [void]$ui.Packages.Children.Add($entry)
+    }
+    foreach ($key in $checks.Keys) {
+        $label = if ($key -eq 'llama') {
+            if ($cuda -ge [version]'13.0') {'llama.cpp (CPU + CUDA)'} else {'llama.cpp (CPU)'}
+        } else { $catalog.$key.label }
+        if ($key -in $assist) { $label += [Environment]::NewLine + $tr.$key }
+        $labels[$key].Text = $label
+        [long]$size = 0
+        foreach ($part in Get-RowPackages $key) {
+            if (!(Test-Package $part)) { $size += $catalog.$part.size }
+        }
+        $amounts[$key].Text = if ($size) { Format-GB $size } else { $tr.installed }
+        $amounts[$key].Foreground = if ($size) { $soft } else { $green }
+    }
+    Set-Mode $mode
+    if ($wasComplete) { Show-Complete }
+}
+function Show-Complete {
+    $script:complete = $true
+    $ui.Start.Content = $tr.launch
+    $ui.Start.IsEnabled = $true
+    $ui.Progress.Value = 100
+    $ui.Status.Text = "$($tr.finished)   $($tr.finishHint)"
+}
+function Add-Option($panel,$key) {
+    $row = New-Object Windows.Controls.DockPanel
+    $amount = New-Object Windows.Controls.TextBlock
+    $amount.FontSize = 12
+    [Windows.Controls.DockPanel]::SetDock($amount,'Right')
+    [void]$row.Children.Add($amount)
+    $check = New-Object Windows.Controls.CheckBox
+    $check.Tag = $key
+    $check.FontSize = 13
+    $label = New-Object Windows.Controls.TextBlock
+    $check.Content = $label
+    $check.ToolTip = ((Get-RowPackages $key | ForEach-Object { $catalog.$_.url }) -join [Environment]::NewLine)
+    $check.Add_Click({
+        if ($this.Tag -in $assist -and $this.IsChecked) { $checks.llama.IsChecked = $true }
+        if ($this.Tag -eq 'llama' -and !$this.IsChecked) {
+            foreach ($id in $assist) { $checks[$id].IsChecked = $false }
+        }
+        Update-Plan
+    })
+    [void]$row.Children.Add($check)
+    [void]$panel.Children.Add($row)
+    $checks[$key] = $check
+    $labels[$key] = $label
+    $amounts[$key] = $amount
+}
+foreach ($key in $video) { Add-Option $ui.VideoList $key }
+foreach ($key in (@('llama') + $assist)) { Add-Option $ui.AssistList $key }
+foreach ($key in $upscale) { Add-Option $ui.UpscaleList $key }
+function Reset-Options {
+    foreach ($key in $checks.Keys) { $checks[$key].IsChecked = !$locked -and $key -in $video[0..4] }
+    $ui.Guide.IsChecked = $false
+    $ui.Folder.Text = ''
+    if ($locked) { Set-Mode 'skip' } else { Set-Mode 'download' }
+}
+$ui.Language.Add_Click({ if ($lang -eq 'ja') { Set-Language 'en' } else { Set-Language 'ja' } })
+$ui.Sources.Add_Click({ Start-Process -FilePath notepad.exe -ArgumentList ('"'+$PSScriptRoot+'\manifest.json"') })
+$ui.Browse.Add_Click({
+    $picker = New-Object Windows.Forms.FolderBrowserDialog
+    try {
+        if ($picker.ShowDialog() -eq 'OK') { $ui.Folder.Text = $picker.SelectedPath }
+    } finally { $picker.Dispose() }
+})
+$ui.Folder.Add_TextChanged({ Update-Plan })
+foreach ($key in 'download','existing','skip') {
+    $ui[$key].Add_Click({ Set-Mode ($this.Name.ToLowerInvariant()) })
+}
+$ui.Recommended.Add_Click({
+    foreach ($id in $video) { $checks[$id].IsChecked = $id -in $video[0..4] }
+    Update-Plan
+})
+$ui.Guide.Add_Click({
+    if ($this.IsChecked) {
+        Start-Process $guideUrl
+        $this.IsChecked = [Windows.MessageBox]::Show($win,$tr.terms,'MiniMax H3','YesNo','Question','No') -eq 'Yes'
+    }
+    Update-Plan
+})
+$timer = New-Object Windows.Threading.DispatcherTimer
+$timer.Interval = [TimeSpan]::FromMilliseconds(250)
+function Stop-Setup {
+    $state.cancel = $true
+    $ui.Reset.IsEnabled = $false
+    $ui.Status.Text = $tr.canceling
+}
+$ui.Reset.Add_Click({ if ($busy) { Stop-Setup } else { Reset-Options } })
+$win.Add_Closing({ if ($busy) { $_.Cancel = $true; Stop-Setup } })
+function Start-Worker {
+    $script:busy = $true
+    $ui.Start.IsEnabled = $ui.Options.IsEnabled = $ui.Language.IsEnabled = $false
+    $ui.Reset.Content = $tr.cancel
+    $script:state = [hashtable]::Synchronized(@{cancel=$false;stage='verify';item='';rate=0;total=0;done=0})
+    $script:worker = [PowerShell]::Create()
+    $folder = if ($mode -eq 'existing') { $ui.Folder.Text } else { '' }
+    [void]$worker.AddScript({
+        param($file,$selection,$version,$directory,$shared,$guide)
+        . $file
+        Invoke-Setup $selection $version $directory $shared $guide
+    }).AddArgument("$PSScriptRoot\install.ps1").AddArgument(@(Get-Keys)).AddArgument($cuda).AddArgument($folder).AddArgument($state).AddArgument($ui.Guide.IsChecked)
+    $script:job = $worker.BeginInvoke()
+    $timer.Start()
+}
+$ui.Start.Add_Click({
+    if ($complete) {
+        Start-Process -FilePath "$root\start-ui.cmd" -WorkingDirectory $root
+        $win.Close()
+        return
+    }
+    if ([Windows.MessageBox]::Show($win,($tr.confirm + [Environment]::NewLine + $ui.SizeValue.Text),$win.Title,'YesNo','Question','No') -eq 'Yes') { Start-Worker }
+})
+$timer.Add_Tick({
+    if (!$job.IsCompleted) {
+        if ($state.cancel) { return }
+        $stage = $state.stage
+        $ui.Progress.IsIndeterminate = $stage -ne 'download'
+        if ($state.total) { $ui.Progress.Value = [Math]::Min(100.0,100.0*$state.done/$state.total) }
+        $msg = "$($tr.$stage)  $($state.item)"
+        if ($stage -eq 'download' -and $state.rate -gt 0) {
+            $eta = [TimeSpan]::FromSeconds([Math]::Max(0,($state.total-$state.done)/$state.rate))
+            $msg += ('  {0:N1}%   {1:N1} MB/s   {2} {3:hh\:mm\:ss}' -f $ui.Progress.Value,($state.rate/1e6),$tr.remaining,$eta)
+        }
+        $ui.Status.Text = $msg
+        return
+    }
+    $timer.Stop()
+    $failure = $null
+    try {
+        [void]$worker.EndInvoke($job)
+        if ($state.stage -ne 'finished') { $failure = $worker.Streams.Error -join [Environment]::NewLine }
+    } catch { $failure = $_.Exception.Message }
+    finally { $worker.Dispose() }
+    $script:busy = $false
+    $ui.Options.IsEnabled = $ui.Language.IsEnabled = $ui.Reset.IsEnabled = $true
+    $ui.Progress.IsIndeterminate = $false
+    $script:locked = (Test-Path -LiteralPath $configPath) -or (Test-Path -LiteralPath "$root\launcher.config.json")
+    if ($locked -and $mode -eq 'existing') { $script:mode = 'skip' }
+    Set-Language $lang
+    if ($state.stage -eq 'finished') {
+        Show-Complete
+    } elseif ($state.cancel) { $ui.Status.Text = $tr.canceled }
+    else {
+        $ui.Status.Text = $tr.error
+        [void][Windows.MessageBox]::Show($win,"$($state.item)  $failure",$tr.error,'OK','Error')
+    }
+})
+Set-Language $lang
+Reset-Options
+if ($SelfTest) {
+    foreach ($code in 'en','ja') {
+        Set-Language $code
+        if (!$ui.Start.Content -or $ui.Video.Text -ne $tr.video) { throw 'Language binding' }
+        Set-Mode 'skip'
+        $checks.gemma.IsChecked = $true
+        $checks.gemma.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Button]::ClickEvent))
+        if (!$checks.llama.IsChecked) { throw 'LLM dependency' }
+        Reset-Options
+        $win.Measure([Windows.Size]::new(990,810))
+        $win.Arrange([Windows.Rect]::new(0,0,990,810))
+        $win.UpdateLayout()
+        Write-Output "$code $($ui.Start.Content) $($ui.SizeValue.Text)"
+    }
+} else { [void]$win.ShowDialog() }

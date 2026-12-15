@@ -11,13 +11,27 @@ ComfyUIなどで既にモデルを持っている場合は既存のモデルフ�
 ## 動作環境
 
 - Windows x64、NVIDIA GPU、利用するtelaビルドに対応したドライバー
-- Node.js 24 LTS、Git、FFmpeg / ffprobe
+- Windows PowerShell 5.1、curl.exe。Node.js 24 LTS、FFmpeg / ffprobe はセットアップから取得できます。Git はクローンする場合に使用します。
 - telaの対応モデル一式（チェックポイント、テキストエンコーダー、VAEなど）。モデルごとの利用条件と必要メモリを確認してください。
 - ChromeまたはChromium系ブラウザ
 
 確認に使用した組み合わせはtela **v0.5.19 / Windows cu134**、Node.js **v24.16.0**です。このリポジトリにはtela本体、Node.js、FFmpeg、モデル、個人設定を含みません。
 
 ## インストールと環境構築
+
+### Windows用セットアップ
+
+1. [リポジトリ](https://github.com/palealloy2999-prog/telaWebUI) の **Code → Download ZIP** で取得し、書き込み可能なフォルダに展開します。更新時はWebUIを終了します。
+2. **`setup.cmd`** をダブルクリックします。右上のボタンで日本語と英語を切り替えられます。Node.js、FFmpeg、tela は `runtime/` に配置されます。
+3. 新規環境では **Ref2VA · Pika H3 Flex** 用の5点（約53.5 GB）が選択されています。手持ちのモデルを使う場合は「既存フォルダ」でモデルルートを指定します。tela はここに書き込むこともあります。初回設定後に参照先を変える場合はWebUIの「設定」を使用してください。
+4. 必要に応じて翻訳用の [PLaMo 0.8B Q4_K_M](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF)、Gemma 4 E4B、Qwen3.5-9B、アップスケールモデルを選びます。LLMには llama.cpp、アップスケールには専用VAEまたはデコーダーが付属します。System Prompt の Auto を使う場合は、利用条件を確認して H3 公式ガイドも取得してください。
+5. [取得元とSHA-256](scripts/setup/manifest.json)、各配布元の利用条件、空き容量を確認して「インストール開始」を押します。ビルド完了後は「WebUIを起動」を押します。次回からは `start-ui.cmd` で起動できます。
+
+モデルの追加にも `setup.cmd` を使用できます。取得先は常に `user/tela-data/models/` です。外部フォルダを使用中の場合は必要に応じてWebUIで参照先を調整してください。既存設定と既存ファイルは上書きしません。中断後は同じ項目を選ぶと `user/setup/` の部分ファイルから再開します。再実行時も `npm ci` とビルドを行います。ログは `user/setup/` にあります。
+
+動画モデルに外部フォルダを使い、セットアップで取得したGGUFが一覧に出ない場合は、LLM設定の検索先に `user/tela-data/models/llm` を追加します。Gemma 4 E4B と Qwen3.5-9B には **Chat Completion** を選びます。
+
+### 手動またはエージェントによる導入
 
 エージェントにセットアップを依頼する場合は、[Agent用セットアップSKILL](skill/tela-webui-setup/SKILL.md)を参照させてください。実行ファイル・モデルの配置からビルド、初回設定、動作確認までの手順をまとめています。
 

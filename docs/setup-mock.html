@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="ja">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>telaWebUI Setup · Preview</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      color-scheme: dark;
+      --bg: #101713;
+      --panel: #17211b;
+      --field: #111b15;
+      --line: #304237;
+      --text: #dbe5de;
+      --soft: #a1b3a7;
+      --accent: #92d7ac;
+    }
+    body {
+      margin: 0;
+      background: #0b100d;
+      color: var(--text);
+      font:
+        14px/1.5 'Segoe UI',
+        'Yu Gothic UI',
+        sans-serif;
+      display: grid;
+      place-items: center;
+      min-height: 100vh;
+    }
+    main {
+      background: var(--bg);
+      width: min(980px, 100%);
+      height: min(735px, 100dvh);
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      box-shadow: 0 20px 80px #0006;
+      overflow: hidden;
+    }
+    header,
+    footer,
+    .row,
+    .title,
+    .actions,
+    .bar,
+    .path {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    header,
+    footer {
+      padding: 16px 22px;
+      flex-wrap: wrap;
+    }
+    header {
+      border-bottom: 1px solid var(--line);
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 21px;
+      letter-spacing: -0.6px;
+    }
+    h1 b {
+      color: var(--accent);
+    }
+    h1 span {
+      font-weight: 400;
+    }
+    h2 {
+      font-size: 15px;
+    }
+    small,
+    .sub,
+    .size,
+    .tag {
+      font-size: 12px;
+      color: var(--soft);
+    }
+    .tag {
+      border: 1px solid #44614f;
+      color: var(--accent);
+      padding: 2px 8px;
+      border-radius: 5px;
+      letter-spacing: 1px;
+      font-size: 10px;
+    }
+    .right,
+    .size,
+    .actions {
+      margin-left: auto;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+      accent-color: var(--accent);
+    }
+    button,
+    input[type='text'],
+    select {
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 7px 12px;
+      background: var(--field);
+    }
+    button,
+    select,
+    label {
+      cursor: pointer;
+    }
+    button:hover,
+    select:hover {
+      border-color: var(--accent);
+    }
+    button.primary {
+      background: var(--accent);
+      color: #102517;
+      font-weight: 700;
+      border-color: transparent;
+      padding: 10px 22px;
+    }
+    button.primary:hover {
+      background: #acebc3;
+    }
+    button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    section {
+      overflow: auto;
+      scrollbar-color: #40574a var(--bg);
+      padding: 18px 22px;
+      flex: 1;
+    }
+    article,
+    dialog {
+      border: 1px solid var(--line);
+      background: var(--panel);
+      border-radius: 10px;
+      padding: 14px 18px;
+    }
+    .title {
+      margin-bottom: 10px;
+    }
+    svg {
+      width: 18px;
+      height: 18px;
+      stroke: var(--accent);
+      fill: none;
+      stroke-width: 1.6;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .runtime,
+    .columns,
+    .options {
+      display: grid;
+      gap: 14px;
+    }
+    .runtime {
+      grid-template-columns: repeat(3, 1fr);
+    }
+    .runtime div {
+      border-left: 2px solid #53695b;
+      padding-left: 12px;
+    }
+    .runtime div:first-child {
+      border-color: var(--accent);
+    }
+    .runtime small {
+      display: block;
+    }
+    .columns {
+      grid-template-columns: 1.24fr 1fr;
+      margin-top: 14px;
+    }
+    .options {
+      grid-template-rows: auto 1fr;
+    }
+    .mode {
+      display: flex;
+      padding: 3px;
+      background: var(--field);
+      border-radius: 7px;
+      margin: 12px 0;
+    }
+    .mode button {
+      flex: 1;
+      font-size: 13px;
+      background: none;
+      border-color: transparent;
+      padding: 5px 3px;
+    }
+    .mode button[aria-pressed='true'] {
+      background: #2c4034;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .row {
+      padding: 7px 0;
+      border-top: 1px solid #ffffff0e;
+      font-size: 13px;
+    }
+    .row:hover {
+      color: var(--accent);
+    }
+    input[type='checkbox'] {
+      width: 15px;
+      height: 15px;
+      margin: 0;
+      flex-shrink: 0;
+    }
+    .size,
+    .num {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .link {
+      color: var(--accent);
+      font-size: 12px;
+      background: none;
+      padding: 3px 9px;
+    }
+    .sub {
+      margin-top: 9px;
+    }
+    .path input {
+      width: 100%;
+      min-width: 0;
+    }
+    footer {
+      border-top: 1px solid var(--line);
+      background: #141e18;
+      gap: 24px;
+    }
+    .num {
+      font-size: 19px;
+      font-weight: 600;
+      display: block;
+    }
+    .accent {
+      color: var(--accent);
+    }
+    dialog {
+      width: min(440px, 95%);
+      color: inherit;
+      padding: 24px;
+    }
+    dialog::backdrop {
+      background: #0009;
+    }
+    dialog p {
+      margin: 12px 0;
+    }
+    progress {
+      width: 100%;
+      height: 12px;
+      accent-color: var(--accent);
+    }
+    dialog button {
+      margin-top: 18px;
+      width: 100%;
+    }
+    @media (max-width: 780px) {
+      .columns,
+      .runtime {
+        grid-template-columns: 1fr;
+      }
+      header,
+      footer,
+      section {
+        padding: 12px;
+        gap: 10px;
+      }
+      header small {
+        display: none;
+      }
+      .actions {
+        flex-wrap: wrap;
+      }
+      .row {
+        font-size: 12px;
+      }
+      article {
+        padding: 12px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <h1><b>tela</b>WebUI <span>Setup</span></h1>
+      <span class="tag">PREVIEW</span>
+      <small class="right">Language</small>
+      <select aria-label="Language" id="lang">
+        <option value="ja">日本語</option>
+        <option value="en">English</option>
+      </select>
+    </header>
+    <section id="content"></section>
+    <footer id="summary"></footer>
+  </main>
+  <dialog id="preview" aria-labelledby="stage">
+    <h2 id="stage"></h2>
+    <p id="item"></p>
+    <progress max="100" value="0"></progress>
+    <div class="bar">
+      <strong class="accent" id="percent"></strong><small class="right" id="speed"></small>
+    </div>
+    <p class="sub" id="notice"></p>
+    <button id="close"></button>
+  </dialog>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const lang = $('lang');
+    lang.value = navigator.language.startsWith('ja') ? 'ja' : 'en';
+    const t = (ja, en) => (lang.value === 'ja' ? ja : en);
+    const icons = {
+      runtime: 'M3 3h18v7H3z M3 14h18v7H3z M6 6.5h2 M6 17.5h2',
+      video: 'M3 5h13v14H3z M16 10l6-4v12l-6-4',
+      llm: 'M12 2Q12 12 2 12Q12 12 12 22Q12 12 22 12Q12 12 12 2 M4 3v4 M2 5h4',
+      upscale: 'M14 3h7v7 M21 3l-8 8 M10 21H3v-7 M3 21l8-8',
+    };
+    function heading(icon, title, extra = '') {
+      return `<div class="title"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[icon]}"/></svg><h2>${title}</h2>${extra}</div>`;
+    }
+    // Illustrative values only. No installer, file access or network requests.
+    const files = {
+      tela: ['tela v0.5.19', 1.2],
+      ff: ['FFmpeg / ffprobe', 0.1],
+      ref: ['Singularity Ref2VA v1.3 INT8', 34],
+      pika: ['Pika H3 Flex LoRA', 1.1],
+      text: ['Qwen3-VL 32B INT8', 33],
+      video: ['Video VAE INT8', 1.2],
+      audio: ['Audio VAE FP32', 0.3],
+      any: ['AnyFlow 2.0 LoRA', 1.4],
+      base: ['Ref2VA Base INT8', 34],
+      fl: ['FL2VA INT8', 34],
+      llama: ['llama.cpp', 1.1],
+      plamo: ['PLaMo Translate 0.8B · Q4_K_M', 0.573],
+      gemma: ['Gemma 4 E4B · Q4_K_M', 4.98],
+      qwen: ['Qwen3.5-9B · Q8_0', 9.53],
+      seed: ['SeedVR2 + EMA VAE', 5.8],
+      two: ['RelayVSR ×2 + Flash Decoder', 2.3],
+      four: ['RelayVSR ×4 + Flash Decoder', 2.3],
+    };
+    const llmRoles = {
+      plamo: ['翻訳専用', 'Translation only'],
+      gemma: ['軽量', 'Lightweight'],
+      qwen: ['標準・推奨', 'Standard · Recommended'],
+    };
+    const llmKeys = Object.keys(llmRoles);
+    const recommended = ['ref', 'pika', 'text', 'video', 'audio'];
+    const videoKeys = [...recommended, 'any', 'base', 'fl'];
+    let selected = new Set(recommended),
+      mode = 0,
+      folder = '',
+      timer;
+    function plan() {
+      const keys = [
+        'tela',
+        'ff',
+        ...Array.from(selected).filter((k) => !videoKeys.includes(k) || mode === 0),
+      ];
+      return { keys, total: keys.reduce((sum, k) => sum + files[k][1], 0) };
+    }
+    function rows(keys) {
+      return keys
+        .map((k) => {
+          const [name, size] = files[k];
+          const role = llmRoles[k]
+            ? `<br><small class="${k === 'qwen' ? 'accent' : ''}">${t(...llmRoles[k])}</small>`
+            : '';
+          const amount = size.toFixed(llmRoles[k] ? 2 : 1);
+          return `<label class="row"><input type="checkbox" value="${k}" ${selected.has(k) ? 'checked' : ''}><span>${name}${role}</span><span class="size">${amount} GB</span></label>`;
+        })
+        .join('');
+    }
+    function summary() {
+      $('summary').innerHTML = `
+    <div><small>${t('ダウンロード容量', 'Download size')}</small><span class="num accent">${plan().total.toFixed(2)} GB</span></div>
+    <div><small>${t('空き容量', 'Free space')}</small><span class="num">186.4 GB</span></div>
+    <small>${t('モック表示です。容量・導入状況は架空の値です。', 'Preview only. Sizes and statuses are simulated.')}</small>
+    <div class="actions"><button id="reset">${t('リセット', 'Reset')}</button>
+    <button class="primary" id="start" ${mode === 1 && !folder.trim() ? 'disabled' : ''}>${t('インストール開始', 'Start installation')}</button></div>`;
+      $('reset').onclick = () => {
+        selected = new Set(recommended);
+        mode = 0;
+        folder = '';
+        render();
+      };
+      $('start').onclick = simulate;
+    }
+    function render() {
+      document.documentElement.lang = lang.value;
+      const pending = t('インストール予定', 'To install');
+      const modes = [
+        t('ダウンロード', 'Download'),
+        t('既存フォルダ', 'Existing folder'),
+        t('スキップ', 'Skip'),
+      ];
+      $('content').innerHTML = `
+    <article>
+      ${heading('runtime', t('実行環境', 'Runtime'), '<small class="right">runtime/</small>')}
+      <div class="runtime">
+        <div>Node.js v24.16.0<small class="accent">✓ ${t('導入済み', 'Installed')}</small></div>
+        <div>FFmpeg / ffprobe<small>${pending} · 0.1 GB</small></div>
+        <div>tela v0.5.19<small>${pending} · 1.2 GB</small></div>
+      </div>
+    </article>
+    <div class="columns">
+      <article>
+        ${heading('video', t('動画生成モデル', 'Video models'), mode === 0 ? `<button class="right link" id="recommended">${t('推奨構成に戻す', 'Use recommended')}</button>` : '')}
+        <div class="mode">${modes.map((m, i) => `<button aria-pressed="${i === mode}" data-mode="${i}">${m}</button>`).join('')}</div>
+        ${
+          mode === 0
+            ? rows(videoKeys) +
+              `<p class="sub">${t('推奨構成は Ref2VA · Pika H3 Flex 用の5ファイルです。', 'The recommended five files support Ref2VA · Pika H3 Flex.')}</p>`
+            : mode === 1
+              ? `<label for="folder">${t('モデルフォルダ', 'Model folder')}</label>
+          <div class="path"><input type="text" id="folder" placeholder="D:\\Models"><button id="example">${t('例を入力', 'Example')}</button></div>
+          <p class="sub">${t('既存モデルをコピーせずに利用します。ここではパスの入力だけ試せます。', 'Use existing models without copying. This preview only simulates path entry.')}</p>`
+              : `<p class="sub">${t('動画生成モデルは後から追加できます。', 'You can add video models later.')}</p>`
+        }
+      </article>
+      <div class="options">
+        <article>
+          ${heading('llm', t('LLM・プロンプト拡張', 'LLM · Prompt assistance'), `<small class="right">${t('任意', 'Optional')}</small>`)}
+          ${rows(['llama', ...llmKeys])}
+          <p class="sub">${t('LLMモデルを選ぶと llama.cpp も選択されます。', 'Selecting an LLM also selects llama.cpp.')}</p>
+        </article>
+        <article>
+          ${heading('upscale', t('アップスケール', 'Upscaling'), `<small class="right">${t('任意', 'Optional')}</small>`)}
+          ${rows(['seed', 'two', 'four'])}
+          <p class="sub">${t('専用VAEまたはデコーダーが含まれます。', 'Includes the required VAE or decoder.')}</p>
+        </article>
+      </div>
+    </div>`;
+      document.querySelectorAll('[data-mode]').forEach(
+        (b) =>
+          (b.onclick = () => {
+            mode = Number(b.dataset.mode);
+            render();
+          }),
+      );
+      if ($('recommended'))
+        $('recommended').onclick = () => {
+          videoKeys.forEach((k) => selected.delete(k));
+          recommended.forEach((k) => selected.add(k));
+          render();
+        };
+      if ($('folder')) {
+        $('folder').value = folder;
+        $('folder').oninput = (e) => {
+          folder = e.target.value;
+          summary();
+        };
+        $('example').onclick = () => {
+          folder = $('folder').value = 'D:\\Models';
+          summary();
+        };
+      }
+      summary();
+    }
+    $('content').onchange = (e) => {
+      const k = e.target.value;
+      if (e.target.type !== 'checkbox') return;
+      if (e.target.checked) {
+        if (llmKeys.includes(k)) selected.add('llama');
+        selected.add(k);
+      } else {
+        selected.delete(k);
+        if (k === 'llama') {
+          llmKeys.forEach((key) => selected.delete(key));
+        }
+      }
+      document
+        .querySelectorAll('[type=checkbox]')
+        .forEach((c) => (c.checked = selected.has(c.value)));
+      summary();
+    };
+    function simulate() {
+      const { keys, total } = plan();
+      let p = 0;
+      $('notice').textContent = t(
+        '動作デモです。ダウンロードやファイルの変更は行いません。',
+        'Simulation only. No downloads or file changes.',
+      );
+      function tick() {
+        const done = p === 100;
+        $('stage').textContent = done
+          ? t('セットアップ完了', 'Setup complete')
+          : p >= 90
+            ? t('WebUIを構築中', 'Building WebUI')
+            : t('ダウンロード中', 'Downloading');
+        $('item').textContent = done
+          ? t('起動準備ができました。', 'Ready to launch.')
+          : p >= 90
+            ? 'npm ci · npm run build'
+            : files[keys[Math.floor((p / 90) * keys.length)]][0];
+        document.querySelector('progress').value = p;
+        $('percent').textContent = p + '%';
+        const seconds = Math.ceil(((total * 1000) / 85) * (1 - p / 90));
+        $('speed').textContent =
+          p >= 90
+            ? ''
+            : `85 MB/s · ${t('残り ', '')}${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}${t('', ' left')}`;
+        $('close').textContent = done ? t('閉じる', 'Close') : t('キャンセル', 'Cancel');
+        if (done) clearInterval(timer);
+        p++;
+      }
+      tick();
+      timer = setInterval(tick, 120);
+      $('preview').showModal();
+    }
+    $('close').onclick = () => $('preview').close();
+    $('preview').onclose = () => clearInterval(timer);
+    lang.onchange = render;
+    render();
+  </script>
+</html>
