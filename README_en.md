@@ -27,6 +27,11 @@ The tested setup used tela **v0.5.19 / Windows cu134** and Node.js **v24.16.0**.
    ```
 
 2. Open `setup.cmd`. Use the button in the top right to switch between Japanese and English.
+
+   With one click, the installer sets up the runtime and downloads the models you select for H3 video generation, LLM prompt expansion, and upscaling.
+
+   <img width="722" height="576" alt="telaWebUI Setup window showing runtime components and model options for video generation, prompt expansion, and upscaling" src="https://github.com/user-attachments/assets/e7d7c405-48a1-4c82-a240-d2f88514fef0" />
+
 3. Choose how to set up video models:
    - **Download**: Fresh installs select the five Ref2VA · Pika H3 Flex files (about 53.5 GB). Select any optional LLMs or upscalers you need.
    - **Existing folder**: Reuse a model library on first setup. Choose a folder tela can write to.
