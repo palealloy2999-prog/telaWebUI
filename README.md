@@ -16,8 +16,7 @@ MiniMax-H3向けのローカルWebUIとWindows用ランチャーです。[tela](
 - **生成からアップスケールまで自動実行** — SeedVR2やRelayVSRで生成直後に動画を拡大し、指定したフォルダに保存できます。
 - **画面からまとめてセットアップ** — Windows用のセットアップ画面で、実行環境と、動画生成・プロンプト拡張・アップスケールに使うモデルを選んでインストールできます。
 
-<img width="992" height="765" alt="image" src="https://github.com/user-attachments/assets/3865f4a5-3be6-4137-bf1d-531943ae012f" />
-
+<img width="1139" height="758" alt="image" src="https://github.com/user-attachments/assets/f7b7207e-21ca-4259-9e55-244f4ed6675a" />
 
 ## 動作環境
 
