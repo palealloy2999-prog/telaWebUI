@@ -11,7 +11,7 @@ ComfyUIなどで既にモデルを持っている場合は既存のモデルフ�
 ## 動作環境
 
 - Windows x64、NVIDIA GPU、利用するtelaビルドに対応したドライバー
-- Windows PowerShell 5.1、curl.exe。Node.js 24 LTS、FFmpeg / ffprobe はセットアップから取得できます。Git はクローンする場合に使用します。
+- Windows PowerShell 5.1、curl.exe、Git。Node.js 24 LTS、FFmpeg / ffprobe はセットアップから取得できます。
 - telaの対応モデル一式（チェックポイント、テキストエンコーダー、VAEなど）。モデルごとの利用条件と必要メモリを確認してください。
 - ChromeまたはChromium系ブラウザ
 
@@ -21,7 +21,13 @@ ComfyUIなどで既にモデルを持っている場合は既存のモデルフ�
 
 ### Windows用セットアップ
 
-1. [リポジトリ](https://github.com/palealloy2999-prog/telaWebUI) の **Code → Download ZIP** で取得し、書き込み可能なフォルダに展開します。更新時はWebUIを終了します。
+1. PowerShellで、書き込み可能なフォルダにリポジトリを取得します。更新時は先にWebUIを終了してください。
+
+   ```powershell
+   git clone https://github.com/palealloy2999-prog/telaWebUI.git
+   cd telaWebUI
+   ```
+
 2. **`setup.cmd`** をダブルクリックします。右上のボタンで日本語と英語を切り替えられます。Node.js、FFmpeg、tela は `runtime/` に配置されます。
 3. 新規環境では **Ref2VA · Pika H3 Flex** 用の5点（約53.5 GB）が選択されています。手持ちのモデルを使う場合は「既存フォルダ」でモデルルートを指定します。tela はここに書き込むこともあります。初回設定後に参照先を変える場合はWebUIの「設定」を使用してください。
 4. 必要に応じて翻訳用の [PLaMo 0.8B Q4_K_M](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF)、Gemma 4 E4B、Qwen3.5-9B、アップスケールモデルを選びます。LLMには llama.cpp、アップスケールには専用VAEまたはデコーダーが付属します。System Prompt の Auto を使う場合は、利用条件を確認して H3 公式ガイドも取得してください。

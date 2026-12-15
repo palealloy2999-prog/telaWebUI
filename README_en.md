@@ -9,7 +9,7 @@ telaWebUI is a local web interface and Windows launcher for MiniMax-H3. It uses 
 ## Requirements
 
 - Windows x64, an NVIDIA GPU and a driver compatible with your tela build
-- Windows PowerShell 5.1 and curl.exe. Setup installs Node.js 24 LTS, FFmpeg and ffprobe. Git is only needed for cloning.
+- Windows PowerShell 5.1, curl.exe and Git. Setup installs Node.js 24 LTS, FFmpeg and ffprobe.
 - A compatible checkpoint, text encoder, VAEs and any other files your preset requires. Check each model’s license and memory requirements.
 - Chrome or another Chromium-based browser
 
@@ -19,7 +19,13 @@ The tested setup used tela **v0.5.19 / Windows cu134** and Node.js **v24.16.0**.
 
 ### Windows setup
 
-1. Choose **Code → Download ZIP** on [GitHub](https://github.com/palealloy2999-prog/telaWebUI) and extract it to a writable folder. Close the WebUI before running setup again.
+1. Open PowerShell in a writable folder and clone the repository. Close the WebUI first if you're updating an existing installation.
+
+   ```powershell
+   git clone https://github.com/palealloy2999-prog/telaWebUI.git
+   cd telaWebUI
+   ```
+
 2. Double-click **`setup.cmd`**. The top-right button switches between Japanese and English. Setup installs Node.js, FFmpeg and tela under `runtime/`.
 3. New installations default to five **Ref2VA · Pika H3 Flex** files (about 53.5 GB). Choose **Existing folder** to reuse a model root. tela may write to that folder. To change paths after initial setup, use WebUI Settings.
 4. Optionally select [PLaMo 0.8B Q4_K_M](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF), Gemma 4 E4B, Qwen3.5-9B or upscalers. Setup includes llama.cpp for LLMs and the matching VAEs or decoders for upscalers. For Auto system prompts, review the terms and select the H3 guides.
