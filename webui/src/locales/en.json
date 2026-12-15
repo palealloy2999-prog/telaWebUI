@@ -251,7 +251,7 @@
   },
   "help": {
     "cacheTmp": "Temporary videos and unfinished files from tela. Startup removes leftovers from processes that have exited.",
-    "cachePrompts": "Encoded video prompts and reference inputs. tela manages this cache with a target size of 1 GiB.",
+    "cachePrompts": "Encoded video prompts and reference inputs. tela manages this cache with a target size of 1 GB.",
     "cacheWeights": "Converted Qwen3-VL NVFP4 weights. These are kept until you clear them. Rebuilding them can take time.",
     "generation": "Choose a preset and generation settings. Drop an MP4 with metadata here to restore its settings.",
     "jobs": "Check the current generation stage and elapsed time.",

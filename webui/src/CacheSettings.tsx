@@ -13,7 +13,7 @@ const endpoint = '/launcher/cache';
 function size(bytes: number) {
   if (!bytes) return '0 B';
   const index = Math.min(3, Math.floor(Math.log2(bytes) / 10));
-  return (bytes / 1024 ** index).toFixed(index ? 1 : 0) + ' ' + ['B', 'KiB', 'MiB', 'GiB'][index];
+  return (bytes / 1024 ** index).toFixed(index ? 1 : 0) + ' ' + ['B', 'KB', 'MB', 'GB'][index];
 }
 
 export function CacheSettings({
