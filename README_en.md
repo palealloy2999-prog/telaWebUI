@@ -17,7 +17,7 @@ The tested setup used tela **v0.5.19 / Windows cu134** and Node.js **v24.16.0**.
 
 ## Installation and setup
 
-### Windows setup
+### Manual setup
 
 1. Open PowerShell in a writable folder and clone the repository. Close the WebUI first if you're updating an existing installation.
 
@@ -35,7 +35,7 @@ Run setup again to add models. Downloads always go under `user/tela-data/models/
 
 If you use an external video model folder and the downloaded GGUF files are missing from the list, add `user/tela-data/models/llm` to the search paths in LLM settings. Select **Chat Completion** for Gemma 4 E4B and Qwen3.5-9B.
 
-### Manual and agent-assisted installation
+### Agent-assisted setup
 
 For agent-assisted installation, point your agent to the [setup skill](skill/tela-webui-setup/SKILL.md) (in Japanese). It covers downloading and placing executables and models, building the WebUI, configuring it and testing generation.
 
