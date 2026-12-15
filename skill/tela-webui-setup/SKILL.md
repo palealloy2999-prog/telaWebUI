@@ -6,8 +6,8 @@ description: WindowsでtelaWebUIを導入するときに使用する。実行フ
 # telaWebUI 導入スキル
 
 [palealloy2999-prog/telaWebUI](https://github.com/palealloy2999-prog/telaWebUI) をWindowsマシンに導入する手順。
-前提はWindows x64、NVIDIA GPU、Git、ChromeまたはChromium系ブラウザ。
-作業前に対象リポジトリの [README](../../README.md) を読み、バージョン・配置・コマンドが変わっている場合はREADMEを優先する。
+前提はWindows x64、NVIDIA GPU、対応ドライバー、Windows PowerShell 5.1、curl.exe、Git、Chromium系ブラウザ。
+利用者自身がセットアップする場合は [READMEの手動セットアップ](../../README.md#手動セットアップ) を案内する。エージェント向けの手動配置・確認は本スキルに従う。バージョン・取得元・ハッシュは [セットアップのマニフェスト](../../scripts/setup/manifest.json) も確認する。ダウンロード前に既存モデルと空き容量を調べる。Pikaの標準5ファイルは約53.5 GBで、実行環境・キャッシュ・出力用の空き容量は別途必要。
 
 ## ライセンス
 
@@ -63,7 +63,7 @@ telaWebUI/
 
 ### 補足: 既存モデルの利用
 
-ComfyUIなどのモデルを既に持っている場合は、再ダウンロードやコピーをせず、「設定 → 実行環境 → モデル」に既存のモデルルートを指定できる。WebUIフォルダ基準の相対パスまたは絶対パスを使用する。指定先はtelaの書き込み先も兼ねる。既存モデルの自動移動は行わない。
+ComfyUIなどのモデルを既に持っている場合は、再ダウンロードやコピーをせず、「設定 → 実行環境 → モデル」に既存のモデルルートを指定できる。WebUIフォルダ基準の相対パスまたは絶対パスを使用する。指定先はtelaの書き込み先も兼ねる。空欄で保存すると既定値に戻る。更新時は既存のモデルルートを引き継ぐが、旧「telaデータフォルダ」だけに置いたモデルは自動移動しない。
 フォルダ名がtela標準と異なる場合は、`モデルフォルダの対応`にモデルルートからの相対パスを指定する。
 
 例えば既存のフォルダ名が`DiffusionModels`、`TextEncoders`、`VAE`、`Lora`なら次の対応を使用する。
@@ -77,11 +77,26 @@ ComfyUIなどのモデルを既に持っている場合は、再ダウンロー�
 }
 ```
 
-サブフォルダも検索する。同じ区分内に同名モデルが複数ある場合は選択が曖昧になるため、実際の配置に合わせて参照するサブフォルダを絞る。
+`user/model-view/` に既存モデルへの参照リンクを作り、サブフォルダも検索する。同じ区分の同名モデルは選択を拒否するため、参照先を絞る。
 
 ### ローカルLLM（任意）
 
-翻訳・プロンプト拡張もセットアップする場合は[READMEの手順5](../../README.md#5-ローカルllmの準備任意)に従い、llama.cppのCPU版を `runtime/llama/cpu/`、CUDA版を `runtime/llama/cuda/` に配置する。使用するデバイスに対応した版を選ぶ。GGUFは `user/tela-data/models/llm/` または既存フォルダを使い、LLM設定のモデルルートに1行ずつ指定する。PLaMo TranslateとChat Completionの選択、実行デバイス、モデル保持時間、システムプロンプトを確認して保存する。LLMを使わない場合は省略できる。
+[llama.cpp公式リリース](https://github.com/ggml-org/llama.cpp/releases/tag/b13171)から、使用するデバイス向けのWindows x64版を取得します。アーカイブのSHA-256を配布元と照合し、各フォルダ直下に `llama-server.exe` が来るように展開します。
+
+- CPU版は `llama-b13171-bin-win-cpu-x64.zip` を `runtime/llama/cpu/` に展開します。
+- CUDA版は `llama-b13171-bin-win-cuda-13.5-x64.zip` と `cudart-llama-bin-win-cuda-13.5-x64.zip` を両方とも `runtime/llama/cuda/` に展開します。GPUとドライバーに対応するCUDA版を使用してください。
+
+例として [PLaMo 3 Translate 0.8B GGUF](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF) の `plamo-3-translate-0.8b-Q4_K_M.gguf` を `user/tela-data/models/llm/` に配置します。LLM設定を保存するまではモデルルートの `llm/` が検索先です。既存のGGUFは「設定 → LLM設定 → モデルルート」にフォルダを1行ずつ指定すれば、そのまま使えます。「モデル」でファイルを選択し、以下の設定を保存します。
+
+| 項目 | 設定 |
+|---|---|
+| 処理モード | PLaMo専用の翻訳は **PLaMo Translate**、Qwenなどのチャットモデルは **Chat Completion** |
+| 実行デバイス | CPU または CUDA。実行中にデバイスは自動変更されません。 |
+| モデル保持時間（秒） | 推論後にモデルを保持する秒数。既定は300秒、0は即時解放です。 |
+| コンテキスト長（トークン） | Chat Completionの入力と出力を合わせた上限です。既定は32,768です。モデルの対応長と空きメモリに合わせて16,384～131,072から選択できます。変更は次回のLLM実行時に反映されます。 |
+| システムプロンプト | Chat Completion用の指示文です。Autoは生成画面のModeに連動し、Customは全Modeで同じ入力欄を使います。 |
+
+Gemma 4 E4BとQwen3.5-9Bは **Chat Completion** を選ぶ。動画用に外部モデルフォルダを使い、セットアップで取得したGGUFが見つからない場合は、LLMの検索先に `user/tela-data/models/llm` を追加する。LLMを使わない場合はこの節を省く。
 
 #### Chat CompletionのAutoを準備する場合
 
@@ -114,14 +129,28 @@ cd ..
 1. ルートの`start-ui.cmd`を実行する。WebUIの準備完了後、既定ブラウザで画面が開く。初期URLは`http://127.0.0.1:5174`。
 2. 「設定 → 実行環境」で`モデル`が`user/tela-data/models/`を参照していることを確認し、`動画出力フォルダ`にWebUI配下の相対パス（例 `output`）または絶対パスを指定する。変更した場合は「実行環境」で保存する。
 3. 「プリセット」でCheckpoint、Text Encoder、Video VAE、Audio VAE、必要なLoRAを選択する。付属プリセットを所有モデルと搭載VRAMに合わせる。量子化は`auto`が初期値で、明示指定を優先する。変更した場合は「プリセット」で保存する。
-4. 初期選択の `Ref2VA - Pika H3 Flex` はPika LoRA 1.0、固定knotsの6ステップ、CFG 1.0、Sampler `lcm`。AnyFlow 2.0とBaseの構成は[README](../../README.md#付属のref2vaプリセット)を参照する。
+4. 初期選択の `Ref2VA - Pika H3 Flex` はPika LoRA 1.0、固定knotsの6ステップ、CFG 1.0、Sampler `lcm`。AnyFlow 2.0とBaseは下の「付属のRef2VAプリセット」を参照する。
 5. 生成画面で使用する`PRESET`を選択する。選択変更で各モデル・LoRA、STEP・CFG・Samplerを反映する。初回設定で最初から選択中のプリセットを編集した場合は、生成前に画面をリロードして反映を確認する。生成後に既存プリセットを更新した場合は、一度別のプリセットを選んでから選び直す。Seed・比率・解像度・時間・プロンプト・参照素材は変更されない。
-6. 生成設定のModeは常に4種類から選べる。使用モデルの対応方式に合わせて選択する。例えばFL2VAチェックポイントではT2VA（画像なし）、I2VA（開始画像）、FL2VA（開始・終了画像）から選ぶ。Ref2VAチェックポイントではRef2VAを使う。モデルのダウンロード先と入力方法は[README](../../README.md)を参照する。
+6. 生成設定のModeは常に4種類から選べる。使用モデルの対応方式に合わせて選択する。例えばFL2VAチェックポイントではT2VA（画像なし）、I2VA（開始画像）、FL2VA（開始・終了画像）から選ぶ。Ref2VAチェックポイントではRef2VAを使う。ダウンロード先は末尾の「入手先一覧」、入力方法は[READMEの生成方式](../../README.md#生成方式の選択)を参照する。
 7. 「Run」で生成を開始する。停止中ならtelaを起動し、起動構成が異なる場合は自動で再起動する。生成せず起動確認だけをする場合は、画面下部の「tela起動」で現在アクティブなプリセットを起動する。
 
 Video VAEの選択はエンコード・デコード共通で使用する。VAEを未指定にするとtela既定値を使用する。
 自動保存は初期状態でON。保存先が空欄の場合はブラウザのフォルダ選択を使用する。
 個人設定・プリセット・履歴は`user/`内に保存され、Git対象外となる。
+
+### 付属のRef2VAプリセット
+
+新規環境の初期選択は **Ref2VA - Pika H3 Flex** です。tela v0.5.19の[標準プリセット](https://github.com/sfumato-ai/tela/blob/v0.5.19/native/presets/default.txt)、[AnyFlow用プリセット](https://github.com/sfumato-ai/tela/blob/v0.5.19/native/presets/anyflow2-ref2va.txt)、[CLIの推奨設定](https://github.com/sfumato-ai/tela/blob/v0.5.19/docs/cli.md#official-turbo--distiller-knots)を基にしています。Baseは推奨CFG 4.5～5.0から5.0を採用したWebUI用の設定例です。3構成とも実モデルでの生成は未検証です。
+
+| PRESET | Checkpoint | LoRA | Sampler | CFG | Steps・スケジュール |
+|---|---|---|---|---|---|
+| Ref2VA - Pika H3 Flex | Singularity v1.3 INT8 | Pika H3 Flex · 1.0 | lcm | 1.0 | 6 · 固定knots `1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0` |
+| Ref2VA - AnyFlow 2.0 | Singularity v1.3 INT8 | AnyFlow 2.0 Ref2VA · 1.0 · fold | euler | 1.0 | 4 · shift `12/3` から自動計算 |
+| Ref2VA - Base | MiniMax-H3 Ref2VA INT8 ConvRot | なし | euler | 5.0 | 32 · shift `6/3` から自動計算 |
+
+PikaのknotsはプリセットのForm Defaultsにあります。AnyFlowとBaseのshiftはExtra Flagsで指定しています。推奨値を使う場合は生成画面のAdvanced Parametersの `knots` と `shift` を空欄にしてください。CFGが1以下の場合、ネガティブプロンプトは効きません。
+
+既存の `user/presets/` は更新時に上書きしません。追加する場合はWebUIを終了し、`defaults/presets/` から必要なJSONをコピーします。同名のファイルを残すには、コピーする側のファイル名とJSON内の `name` を同じ未使用の識別子に変更してください（例は `ref2va-pika.json` と `"name": "ref2va-pika"`）。Pikaの配布ファイル名は `ref2va-int8.json` です。
 
 ## 5. pi-H3アダプタ（任意）
 
@@ -153,6 +182,8 @@ Video VAEの選択はエンコード・デコード共通で使用する。VAE�
 
 ## 更新・接続先
 
+- `setup.cmd` で取得したモデルは `user/tela-data/models/` に置かれる。既存のモデルルートが外部の場合は、必要な参照先をWebUIで設定する。中断した取得は同じ項目を選び直せば `user/setup/` の部分ファイルから再開できる。ログも同じ場所に保存される。再実行時も依存関係を導入してビルドする。設定と既存ファイルは上書きしない。
+
 - 更新はリポジトリのルートで`git pull`後、手順3のビルドコマンドを実行する。`user/`内の個人設定は保持する。
 - ソース変更だけでは既存の`dist/`へ反映されないため、再ビルドする。ランチャーの変更はWebUIの再起動後に反映される。
 - 初期ポートはWebUIが5174、telaが8765。いずれも127.0.0.1に限定して待ち受ける。ポートを変更した環境では保存設定を確認する。
@@ -162,9 +193,20 @@ Video VAEの選択はエンコード・デコード共通で使用する。VAE�
 
 ### 標準モデル
 
-[Singularity v1.3 INT8](https://huggingface.co/WarmBloodAban/Minimax-h3_Singularity/blob/main/Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors)と、[Comfy-Org/MiniMax-H3](https://huggingface.co/Comfy-Org/MiniMax-H3)のPika H3 Flex Ref2VA LoRA・テキストエンコーダー・映像VAE・音声VAEを取得する。
+| 種類 | ダウンロード（Hugging Face） | 配置先 |
+|---|---|---|
+| T2VA・I2VA・FL2VA | [minimax_h3_fl2va_pruned_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors) | `user/tela-data/models/diffusion_models/` |
+| Ref2VA · Pika / AnyFlow 共通 | [Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors](https://huggingface.co/WarmBloodAban/Minimax-h3_Singularity/blob/main/Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors) | `user/tela-data/models/diffusion_models/` |
+| Pika H3 Flex LoRA | [pika_h3_flex_ref2va_v1_bf16.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/loras/pika_h3_flex_ref2va_v1_bf16.safetensors) | `user/tela-data/models/loras/` |
+| AnyFlow 2.0 LoRA | [anyflow2_h3_ref2va_33b_4step_bf16.safetensors](https://huggingface.co/sfumato-ai/AnyFlow2-H3-safetensors/blob/main/anyflow2_h3_ref2va_33b_4step_bf16.safetensors) | `user/tela-data/models/loras/` |
+| Ref2VA · Base | [minimax_h3_ref2va_pruned_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors) | `user/tela-data/models/diffusion_models/` |
+| テキストエンコーダー | [qwen3vl_32b_minimax_h3_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors) | `user/tela-data/models/text_encoders/` |
+| 映像VAE | [minimax_h3_video_vae_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_video_vae_int8_convrot.safetensors) | `user/tela-data/models/vae/` |
+| 音声VAE | [minimax_h3_audio_vae_fp32.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_audio_vae_fp32.safetensors) | `user/tela-data/models/vae/` |
+| 映像エンコード用（任意） | [minimax_h3_video_vae_fp16.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_video_vae_fp16.safetensors) | `user/tela-data/models/vae/` |
+| LoRA（任意） | [FL2V・Ref2V用LoRA一覧](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/loras) | `user/tela-data/models/loras/` |
 
-T2VA・I2VA・FL2VAには[FL2VAチェックポイント](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors)を使用する。この3方式だけを使う場合はRef2VAチェックポイントを省略できる。必要に応じて[モデルに対応するLoRA](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/loras)を選ぶ。
+Pikaで始める場合は、Singularity、Pika LoRA、テキストエンコーダー、映像VAE、音声VAEの5ファイルを用意する。AnyFlow 2.0とBaseの重みやFL2VAチェックポイントは利用する場合のみ取得する。
 
 ### 任意モデル
 

@@ -21,173 +21,25 @@ ComfyUIなどで既にモデルを持っている場合は既存のモデルフ�
 
 ### 手動セットアップ
 
-1. PowerShellで、書き込み可能なフォルダにリポジトリを取得します。更新時は先にWebUIを終了してください。
+1. 書き込み可能なフォルダでPowerShellを開き、次を実行します。
 
    ```powershell
    git clone https://github.com/palealloy2999-prog/telaWebUI.git
    cd telaWebUI
    ```
 
-2. **`setup.cmd`** をダブルクリックします。右上のボタンで日本語と英語を切り替えられます。Node.js、FFmpeg、tela は `runtime/` に配置されます。
-3. 新規環境では **Ref2VA · Pika H3 Flex** 用の5点（約53.5 GB）が選択されています。手持ちのモデルを使う場合は「既存フォルダ」でモデルルートを指定します。tela はここに書き込むこともあります。初回設定後に参照先を変える場合はWebUIの「設定」を使用してください。
-4. 必要に応じて翻訳用の [PLaMo 0.8B Q4_K_M](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF)、Gemma 4 E4B、Qwen3.5-9B、アップスケールモデルを選びます。LLMには llama.cpp、アップスケールには専用VAEまたはデコーダーが付属します。System Prompt の Auto を使う場合は、利用条件を確認して H3 公式ガイドも取得してください。
-5. [取得元とSHA-256](scripts/setup/manifest.json)、各配布元の利用条件、空き容量を確認して「インストール開始」を押します。ビルド完了後は「WebUIを起動」を押します。次回からは `start-ui.cmd` で起動できます。
+2. `setup.cmd` を開きます。右上で日本語と英語を切り替えられます。
+3. モデルの入れ方を選びます。
+   - **ダウンロード**：新規環境では、Ref2VA · Pika H3 Flex用の5ファイル（約53.5 GB）が選択されています。LLMやアップスケール用モデルも必要なものだけ追加できます。
+   - **既存フォルダ**：初回設定で手持ちのモデルを使います。telaが書き込めるフォルダを選んでください。
+   - **スキップ**：動画モデルをダウンロードせず、起動環境だけ準備できます。
+4. 空き容量と配布元の利用条件を確認し、**「インストール開始」→「WebUIを起動」**。次回は `start-ui.cmd` で起動します。
 
-モデルの追加にも `setup.cmd` を使用できます。取得先は常に `user/tela-data/models/` です。外部フォルダを使用中の場合は必要に応じてWebUIで参照先を調整してください。既存設定と既存ファイルは上書きしません。中断後は同じ項目を選ぶと `user/setup/` の部分ファイルから再開します。再実行時も `npm ci` とビルドを行います。ログは `user/setup/` にあります。
-
-動画モデルに外部フォルダを使い、セットアップで取得したGGUFが一覧に出ない場合は、LLM設定の検索先に `user/tela-data/models/llm` を追加します。Gemma 4 E4B と Qwen3.5-9B には **Chat Completion** を選びます。
+モデルを追加する場合はWebUIを終了してから `setup.cmd` をもう一度開きます。[ダウンロード元とSHA-256](scripts/setup/manifest.json)も確認できます。
 
 ### エージェントによるセットアップ
 
-エージェントにセットアップを依頼する場合は、[Agent用セットアップSKILL](skill/tela-webui-setup/SKILL.md)を参照させてください。実行ファイル・モデルの配置からビルド、初回設定、動作確認までの手順をまとめています。
-
-### 1. WebUIを取得
-
-```powershell
-git clone https://github.com/palealloy2999-prog/telaWebUI.git
-cd telaWebUI
-```
-
-### 2. 実行ファイルを配置
-
-次の構成になるように、各配布元から取得して展開します。
-
-```text
-telaWebUI/
-  runtime/
-    node/             # node.exe、npm.cmd、およびNode配布物一式
-    llama/            # LLMを使用する場合のみ
-      cpu/            # CPU版のllama-server.exeと付属DLL
-      cuda/           # CUDA版のllama-server.exeと対応DLL
-    tela/
-      bin/tela.exe    # telaアーカイブ内の構造を保持
-      assets/         # DLLや補助ファイルも含め配布物一式を保持
-      ...
-    tools/
-      ffmpeg.exe
-      ffprobe.exe
-```
-
-- [Node.js v24.16.0](https://nodejs.org/dist/v24.16.0/)のWindows x64 ZIPを展開し、中身を `runtime/node/` に配置します。
-- [tela v0.5.19のリリース](https://github.com/sfumato-ai/tela/releases/tag/v0.5.19)からGPU・ドライバーに合うWindows x64ビルドを取得し、配布物一式を `runtime/tela/` に配置します。配布元のチェックサムと照合してください。
-- [FFmpeg公式ダウンロード案内](https://ffmpeg.org/download.html)にあるWindows配布元から取得し、`ffmpeg.exe` と `ffprobe.exe` を `runtime/tools/` に配置します。
-
-既存の実行ファイルを使用する場合も、この配置にそろえます。
-
-### 3. 依存関係をインストールしてビルド
-
-リポジトリのルートで実行します。
-
-```powershell
-$env:Path = "$PWD\runtime\node;$env:Path"
-cd webui
-& ..\runtime\node\npm.cmd ci
-& ..\runtime\node\npm.cmd run build
-cd ..
-```
-
-
-### 4. モデルと起動設定
-
-新規環境では、モデルを次のフォルダに配置します。初回起動時に既定のフォルダが作成されます。
-
-```text
-telaWebUI/
-  user/tela-data/models/
-    diffusion_models/  # チェックポイント
-    text_encoders/     # テキストエンコーダー
-    vae/               # 動画・音声VAE
-    loras/             # LoRA
-    plato_keys/        # Plato Key（任意）
-    refmods/           # RefMod（任意）
-    llm/               # プロンプト用GGUF（任意）
-```
-
-#### モデルのダウンロード
-
-初めて **Ref2VA - Pika H3 Flex** を使う場合は、Singularity v1.3 INT8、Pika H3 Flex LoRA、テキストエンコーダー、映像VAE、音声VAEの5ファイルを用意します。ほかのプリセット用のモデルは必要になったときに追加できます。
-
-| 種類 | ダウンロード（Hugging Face） | 配置先 |
-|---|---|---|
-| T2VA・I2VA・FL2VA | [minimax_h3_fl2va_pruned_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors) | `user/tela-data/models/diffusion_models/` |
-| Ref2VA · Pika / AnyFlow 共通 | [Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors](https://huggingface.co/WarmBloodAban/Minimax-h3_Singularity/blob/main/Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors) | `user/tela-data/models/diffusion_models/` |
-| Pika H3 Flex LoRA | [pika_h3_flex_ref2va_v1_bf16.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/loras/pika_h3_flex_ref2va_v1_bf16.safetensors) | `user/tela-data/models/loras/` |
-| AnyFlow 2.0 LoRA | [anyflow2_h3_ref2va_33b_4step_bf16.safetensors](https://huggingface.co/sfumato-ai/AnyFlow2-H3-safetensors/blob/main/anyflow2_h3_ref2va_33b_4step_bf16.safetensors) | `user/tela-data/models/loras/` |
-| Ref2VA · Base | [minimax_h3_ref2va_pruned_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors) | `user/tela-data/models/diffusion_models/` |
-| テキストエンコーダー | [qwen3vl_32b_minimax_h3_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors) | `user/tela-data/models/text_encoders/` |
-| 映像VAE | [minimax_h3_video_vae_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_video_vae_int8_convrot.safetensors) | `user/tela-data/models/vae/` |
-| 音声VAE | [minimax_h3_audio_vae_fp32.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_audio_vae_fp32.safetensors) | `user/tela-data/models/vae/` |
-| 映像エンコード用（任意） | [minimax_h3_video_vae_fp16.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_video_vae_fp16.safetensors) | `user/tela-data/models/vae/` |
-| LoRA（任意） | [FL2V・Ref2V用LoRA一覧](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/loras) | `user/tela-data/models/loras/` |
-
-映像エンコード用のFP16版がない場合はINT8版に含まれるエンコーダーを使用します。
-
-Qwen3-VLの小型エンコーダー（2B・4B・8B）を使用する場合は、対応するPlato Keyの `.safetensors` を `user/tela-data/models/plato_keys/` に配置し、設定画面の `plato-key` で選択します。Qwen3-VL-32Bを使用する場合は通常不要です。
-
-#### 起動設定
-
-1. `start-ui.cmd` をダブルクリックします。
-2. ブラウザで **http://127.0.0.1:5174** を開き、「設定」を選択します。
-3. 「モデル」は初期状態で `user/tela-data/models/` を参照します。「動画出力フォルダ」「モデル」「tela実行ファイル」の相対パスはWebUIフォルダが基準です。動画をWebUI配下に保存する場合は `output` などの相対パス、外部に保存する場合は絶対パスを指定します。変更した場合は「実行環境」の「保存」を押します。
-4. プリセットでチェックポイント、テキストエンコーダー、映像VAE、音声VAE、必要なLoRAを選択します。映像VAEはエンコード・デコード共通で使用し、VAEを未指定にするとtela既定値を使います。付属プリセットは例なので、所有モデルに合わせて変更してください。
-5. プリセットを変更した場合は「プリセット」の「保存」を押します。生成画面でプリセットを選択します。Runを押すとtelaが自動で起動します。
-
-初回起動時に共有用テンプレートから `user/launcher.config.json` と `user/presets/` を作成します。量子化の初期値は `auto` で、手動指定を優先します。Steps・CFG・Samplerの既定値は設定画面で変更でき、Samplerの初期値は `lcm` です。
-
-#### 付属のRef2VAプリセット
-
-新規環境の初期選択は **Ref2VA - Pika H3 Flex** です。tela v0.5.19の[標準プリセット](https://github.com/sfumato-ai/tela/blob/v0.5.19/native/presets/default.txt)、[AnyFlow用プリセット](https://github.com/sfumato-ai/tela/blob/v0.5.19/native/presets/anyflow2-ref2va.txt)、[CLIの推奨設定](https://github.com/sfumato-ai/tela/blob/v0.5.19/docs/cli.md#official-turbo--distiller-knots)を基にしています。Baseは推奨CFG 4.5～5.0から5.0を採用したWebUI用の設定例です。3構成とも実モデルでの生成は未検証です。
-
-| PRESET | Checkpoint | LoRA | Sampler | CFG | Steps・スケジュール |
-|---|---|---|---|---|---|
-| Ref2VA - Pika H3 Flex | Singularity v1.3 INT8 | Pika H3 Flex · 1.0 | lcm | 1.0 | 6 · 固定knots `1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0` |
-| Ref2VA - AnyFlow 2.0 | Singularity v1.3 INT8 | AnyFlow 2.0 Ref2VA · 1.0 · fold | euler | 1.0 | 4 · shift `12/3` から自動計算 |
-| Ref2VA - Base | MiniMax-H3 Ref2VA INT8 ConvRot | なし | euler | 5.0 | 32 · shift `6/3` から自動計算 |
-
-PikaのknotsはプリセットのForm Defaultsにあります。AnyFlowとBaseのshiftはExtra Flagsで指定しています。推奨値を使う場合は生成画面のAdvanced Parametersの `knots` と `shift` を空欄にしてください。CFGが1以下の場合、ネガティブプロンプトは効きません。
-
-既存の `user/presets/` は更新時に上書きしません。追加する場合はWebUIを終了し、`defaults/presets/` から必要なJSONをコピーします。同名のファイルを残すには、コピーする側のファイル名とJSON内の `name` を同じ未使用の識別子に変更してください（例は `ref2va-pika.json` と `"name": "ref2va-pika"`）。Pikaの配布ファイル名は `ref2va-int8.json` です。
-
-「モデル」はtelaの読み込み先と書き込み先を兼ねます。WebUIフォルダを基準にした相対パス、または外部フォルダの絶対パスを指定できます。空欄で保存すると既定値に戻ります。外部フォルダを使う場合は、telaがRefModなどを書き込める場所を選んでください。
-
-旧版からの更新では、既存のモデルルートを引き継ぎます。旧「telaデータフォルダ」にだけあるモデルは自動移動されません。必要なファイルは選択したモデルルートにまとめてください。
-
-既定ではtela標準のフォルダ名をそのまま使用します。別の配置を使用する場合は「設定 → 実行環境 → モデルフォルダの対応」に、モデルルートからの相対フォルダを指定してください。
-
-`user/model-view/` には既存モデルへのディレクトリ参照リンクを作成します。同名モデルが複数見つかった場合は起動前に選択を拒否します。
-
-### 5. ローカルLLMの準備（任意）
-
-[llama.cpp公式リリース](https://github.com/ggml-org/llama.cpp/releases/tag/b13171)から、使用するデバイス向けのWindows x64版を取得します。アーカイブのSHA-256を配布元と照合し、各フォルダ直下に `llama-server.exe` が来るように展開します。
-
-- CPU版は `llama-b13171-bin-win-cpu-x64.zip` を `runtime/llama/cpu/` に展開します。
-- CUDA版は `llama-b13171-bin-win-cuda-13.5-x64.zip` と `cudart-llama-bin-win-cuda-13.5-x64.zip` を両方とも `runtime/llama/cuda/` に展開します。GPUとドライバーに対応するCUDA版を使用してください。
-
-例として [PLaMo 3 Translate 0.8B GGUF](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF) の `plamo-3-translate-0.8b-Q4_K_M.gguf` を `user/tela-data/models/llm/` に配置します。LLM設定を保存するまではモデルルートの `llm/` が検索先です。既存のGGUFは「設定 → LLM設定 → モデルルート」にフォルダを1行ずつ指定すれば、そのまま使えます。「モデル」でファイルを選択し、以下の設定を保存します。
-
-| 項目 | 設定 |
-|---|---|
-| 処理モード | PLaMo専用の翻訳は **PLaMo Translate**、Qwenなどのチャットモデルは **Chat Completion** |
-| 実行デバイス | CPU または CUDA。実行中にデバイスは自動変更されません。 |
-| モデル保持時間（秒） | 推論後にモデルを保持する秒数。既定は300秒、0は即時解放です。 |
-| コンテキスト長（トークン） | Chat Completionの入力と出力を合わせた上限です。既定は32,768です。モデルの対応長と空きメモリに合わせて16,384～131,072から選択できます。変更は次回のLLM実行時に反映されます。 |
-| システムプロンプト | Chat Completion用の指示文です。Autoは生成画面のModeに連動し、Customは全Modeで同じ入力欄を使います。 |
-
-**Auto** は [MiniMax H3 公式ガイド](https://github.com/MiniMax-AI/MiniMax-H3/tree/main/skills/h3-prompt-writing) を使ってMode別のシステムプロンプトを作成します。ガイド本文は同梱していません。導入スキルで準備済みの場合は以下の操作は不要です。
-
-手動で導入する場合は、[MiniMax H3 Community License Agreement](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE) の対象地域と利用条件を確認し、同意する場合のみWebUI直下で実行してください。
-
-```powershell
-.\runtime\node\node.exe .\scripts\setup-h3-prompts.mjs --accept-h3-license
-```
-
-公式GitHubから取得したデータを検証し、`LLM/system_prompt/` に `T2VA.txt`、`I2VA.txt`、`FL2VA.txt`、`Ref2VA.txt` の不足分を作成します。既存ファイルは上書きしません。編集内容は次のLLM実行時に反映されます。旧版から更新する際は、編集したファイルを事前に退避してください。
-
-**Custom** とPLaMo Translateにはこの手順は不要です。Customの入力内容はAutoに切り替えても保持されます。PLaMo Translateではシステムプロンプトを使用しません。
-
-各ファイルには公式ガイドの共通記述規則と該当Modeの詳細規則・完成例が含まれます。Ref2VAには専用ガイド全文も収録しています。
-
-どちらの指示文でも `{{mode}}`、`{{duration}}`（フレーム数÷24の秒数、小数2桁）、`{{frames}}`、`{{width}}`、`{{height}}`、`{{aspect_ratio}}`、`{{audio}}`、`{{references}}` が実行時に置き換わります。参照素材についてLLMに渡すのは有効なラベルと開始・終了の役割だけです。素材の特徴はユーザー入力に記述してください。
+エージェントに [セットアップSKILL](skill/tela-webui-setup/SKILL.md) を渡してください。配布物の選択、手動配置、初回起動と動作確認までの手順はそちらにあります。
 
 ## 起動・再起動・終了
 
@@ -305,6 +157,7 @@ PLaMo Translateでは地の文を英訳し、各節の見出し、ショット�
 
 ```text
 telaWebUI/
+  setup.cmd           # セットアップ
   start-ui.cmd        # 起動
   README.md           # 日本語
   README_en.md        # 英語
