@@ -1,4 +1,4 @@
-import { create } from 'zustand';
+import { create, createStore } from 'zustand';
 import type { GenerateParams, JobRecord, RefItem } from './types';
 import { resolutionFor, framesForSeconds, formDefaults } from './generation.mjs';
 import { defaultsFor } from '../../shared/workspace.mjs';
@@ -33,24 +33,23 @@ export const initialImageParams = (): GenerateParams => ({
   sampler: 'euler',
 });
 const refsStore = () =>
-  create<{ items: RefItem[]; set: (items: RefItem[]) => void }>((set) => ({
+  createStore<{ items: RefItem[]; set: (items: RefItem[]) => void }>((set) => ({
     items: [],
     set: (items) => set({ items }),
   }));
-export const useRefs = refsStore(),
-  useImageRefs = refsStore();
+
 const formStore = (params: GenerateParams) =>
-  create<{
+  createStore<{
     params: GenerateParams;
     setParams: (params: GenerateParams) => void;
   }>((set) => ({
     params,
     setParams: (params) => set({ params }),
   }));
-export const useForm = formStore(initialParams()),
-  useImageForm = formStore(initialImageParams());
+const video = { form: formStore(initialParams()), references: refsStore() };
+const imageStores = { form: formStore(initialImageParams()), references: refsStore() };
 export function workspaceStores(image: boolean) {
-  return image ? { useForm: useImageForm, useRefs: useImageRefs } : { useForm, useRefs };
+  return image ? imageStores : video;
 }
 export const useJobs = create<{
   items: JobRecord[];

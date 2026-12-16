@@ -214,6 +214,21 @@ async function exerciseWorkspace() {
     const seed = () => document.querySelector('.parameters input[max="4294967295"]').value;
     const originalPreset = document.querySelector('.preset-box select').value;
     if (seed() !== '42') throw Error('incorrect restored video seed');
+    await tab('画像生成');
+    const imageSeed = document.querySelector('.parameters input[max="4294967295"]');
+    const changeSeed = (value) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(
+        imageSeed,
+        value,
+      );
+      imageSeed.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    changeSeed('78');
+    await tab('動画生成');
+    if (seed() !== '42') throw Error('edited image seed leaked into video');
+    await tab('画像生成');
+    if (seed() !== '78') throw Error('image seed edit lost across tabs');
+    await tab('動画生成');
     const file = new File([await (await fetch('/sample.mp4')).blob()], 'sample.mp4', {
       type: 'video/mp4',
     });
@@ -241,10 +256,10 @@ async function exerciseWorkspace() {
     drop();
     await wait(() => has('restored case') && seed() === '999', 'explicit restore');
     await tab('画像生成');
-    if (!has('imagecase') || seed() !== '77') throw Error('image changed during MP4 restore');
+    if (!has('imagecase') || seed() !== '78') throw Error('image changed during MP4 restore');
     drop();
     await new Promise((resolve) => setTimeout(resolve, 200));
-    if (!has('imagecase') || seed() !== '77') throw Error('opposite META accepted');
+    if (!has('imagecase') || seed() !== '78') throw Error('opposite META accepted');
     await tab('設定');
     await wait(() => document.getElementById('history-image'), 'history settings');
     if (!document.getElementById('image-output') || !document.querySelector('.preset-settings'))

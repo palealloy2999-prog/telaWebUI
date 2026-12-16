@@ -1,7 +1,7 @@
 import { SectionTitle, FieldHeading } from './SettingsHeading';
 import { Help } from './Help';
 import { tr } from './i18n.mjs';
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { PresetPicker } from './PresetPicker';
 
 import { matchingPreset, newPreset, newPresetDraft, presetDisplayName } from './presets.mjs';
@@ -100,8 +100,10 @@ export function PresetSettings({
     const existing = matchingPreset(choices, value) as Preset | undefined;
     if (existing && existing.name !== preset.name) choose(existing);
   }
+  // Only an Edit request should trigger selection. Read the current dirty state at that time.
+  const selectImported = useEffectEvent(choose);
   useEffect(() => {
-    if (importedPreset) choose(importedPreset);
+    if (importedPreset) selectImported(importedPreset);
   }, [importedPreset]);
   function parsed() {
     const parsedDefaults = parseDefaults();

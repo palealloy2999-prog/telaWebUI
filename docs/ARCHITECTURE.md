@@ -19,7 +19,10 @@ start-ui.cmd → Node.js ランチャー（127.0.0.1）
 
 | 場所 | 担当 |
 | --- | --- |
-| `webui/src/App.tsx` | タブ、初期化、アプリ全体の監視と保存、画面間の連携 |
+| `webui/src/App.tsx` | タブ、通知、画面間の連携。エンジン操作とログの表示は `EngineBar.tsx` |
+| `useAppSession.ts` | 初期復元、設定・プリセット、稼働状態。動画と画像の両ワークスペースを常に同じ順序で初期化し、購読するストアを選んで固定の `useStore` に渡す |
+| `useGenerationActions.ts` | 入力編集、META・履歴復元、Run、LLM操作。非同期結果は開始時の対象へ返す |
+| `useJobLifecycle.ts` | ジョブ監視、履歴、保存。タブを移動しても監視と自動保存を重複させないためアプリ全体で一つだけ使う |
 | `useGenerationWorkspace.ts`、`store.ts` | 種類ごとのフォーム、参照、下書き、選択プリセット、保存ハンドル。初回表示時の既定プリセット適用も種類別 |
 | `GenerationSettings.tsx`、`References.tsx`、`PromptPanel.tsx` | 入力・編集とユーザー操作。参照ドロップとMETA復元の対象は異なる |
 | `JobCard.tsx`、`HistoryPanel.tsx`、`JobVideo.tsx` | 進捗、保存、復元、履歴。一時結果と保存済みファイルを区別 |

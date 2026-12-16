@@ -1,10 +1,10 @@
+import { errorMessage } from './ui-utils';
 import { tr } from './i18n.mjs';
 import { Help } from './Help';
 import { api } from './api';
 import type { JobRecord } from './types';
 import { chooseDirectory } from './storage';
 import type { SaveDirectory } from './storage';
-const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
 type Props = {
   image: boolean;
   historyJobs: JobRecord[];

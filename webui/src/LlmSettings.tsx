@@ -81,7 +81,7 @@ export function LlmSettings({
     return () => {
       live = false;
     };
-  }, [modelRoot]);
+  }, [modelRoot, dirty]);
   const [scan, setScan] = useState(0);
   useEffect(() => {
     let live = true;

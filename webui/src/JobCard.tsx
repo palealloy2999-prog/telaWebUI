@@ -1,3 +1,4 @@
+import { errorMessage } from './ui-utils';
 import { tr, locale } from './i18n.mjs';
 import { api } from './api';
 import type { JobRecord } from './types';
@@ -13,7 +14,6 @@ import {
   isUpscaling,
 } from './generation.mjs';
 import type { SaveDirectory } from './storage';
-const errorMessage = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const statusNames = () => ({
   submitting: tr('sending'),
   queued: tr('waiting'),

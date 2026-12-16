@@ -1,7 +1,8 @@
+import { useStore } from 'zustand';
 import { uiFetch } from './session';
 import { Help } from './Help';
 import { tr } from './i18n.mjs';
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 import { pastedMedia, referenceKind } from './clipboard';
 import { modeRefs, numbered } from './request.mjs';
 import { workspaceStores } from './store';
@@ -30,9 +31,9 @@ export function References({
   active?: boolean;
   image?: boolean;
 }) {
-  const { useRefs, useForm } = workspaceStores(image);
-  const { items, set } = useRefs(),
-    { params, setParams } = useForm();
+  const { references, form } = workspaceStores(image);
+  const { items, set } = useStore(references),
+    { params, setParams } = useStore(form);
   const dragging = useRef<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   function remove(id: string) {
@@ -65,10 +66,10 @@ export function References({
             : media instanceof HTMLVideoElement
               ? { width: media.videoWidth, height: media.videoHeight, durationS: media.duration }
               : { durationS: (media as HTMLAudioElement).duration };
-        useRefs
+        references
           .getState()
           .set(
-            useRefs.getState().items.map((r) => (r.id === ref.id ? { ...r, ...dimensions } : r)),
+            references.getState().items.map((r) => (r.id === ref.id ? { ...r, ...dimensions } : r)),
           );
         if (media instanceof HTMLMediaElement) {
           media.removeAttribute('src');
@@ -82,8 +83,9 @@ export function References({
       }
       media.src = ref.thumbUrl;
     }
-    set([...useRefs.getState().items, ...added]);
+    set([...references.getState().items, ...added]);
   }
+  const onFiles = useEffectEvent(add);
   useEffect(() => {
     if (!active) return;
     const over = (event: DragEvent) => {
@@ -92,7 +94,7 @@ export function References({
     const drop = (event: DragEvent) => {
       if (!event.dataTransfer?.files.length) return;
       event.preventDefault();
-      void add(event.dataTransfer.files);
+      void onFiles(event.dataTransfer.files);
     };
     window.addEventListener('dragover', over);
     window.addEventListener('drop', drop);
@@ -100,7 +102,7 @@ export function References({
       window.removeEventListener('dragover', over);
       window.removeEventListener('drop', drop);
     };
-  });
+  }, [active]);
   useEffect(() => {
     if (params.audio === 'none' || (params.mode ?? 'Ref2VA') !== 'Ref2VA') return;
     // Probe one file at a time even when a whole group is dropped or restored.
@@ -109,14 +111,14 @@ export function References({
     let live = true;
     void probe(item.file).then((hasAudio) => {
       if (!live) return;
-      const current = useRefs.getState();
+      const current = references.getState();
       if (current.items.some((r) => r.file === item.file && r.hasAudio === undefined))
         current.set(current.items.map((r) => (r.file === item.file ? { ...r, hasAudio } : r)));
     });
     return () => {
       live = false;
     };
-  }, [items, params.audio, params.mode]);
+  }, [items, params.audio, params.mode, references]);
   const selected = modeRefs(items, params.mode, params.audio, params.frames);
   return (
     <aside className="panel references">
