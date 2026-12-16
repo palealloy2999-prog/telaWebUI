@@ -3,6 +3,7 @@ import { uiSession } from './session.mjs';
 import http from 'node:http';
 import { createHistory } from './history.mjs';
 import { createQueue } from './queue.mjs';
+import { createEngineLock } from './engine-lock.mjs';
 import { createUpscale } from './upscale.mjs';
 import { userRoutes } from './user-routes.mjs';
 import { validateJob } from './jobs.mjs';
@@ -94,16 +95,16 @@ export async function createLauncher(
     applied = null,
     startedAt = null,
     external = false,
-    busy = false,
     lastError = null,
     generation = 0;
   let directVideos = 0;
   let closing = false;
+  const engine = createEngineLock();
   const llm = await createLlm(root, {
     log,
     modelRoot: () => storedConfig(config, root).comfyModels,
     async beforeRun(settings) {
-      if (closing || busy || directVideos || queue.active())
+      if (closing || engine.busy || directVideos || queue.active())
         throw new Error('動画処理中はLLMを実行できません');
       const health = await getHealth();
       if (health?.jobs_queued || health?.jobs_in_progress || ((child || health) && !health?.ready))
@@ -153,7 +154,7 @@ export async function createLauncher(
       return null;
     }
   }
-  async function stop(force = false) {
+  async function stopOwned(force = false) {
     if (external) throw new Error('外部起動プロセスは停止できません');
     if (!child) return;
     const proc = child;
@@ -199,17 +200,26 @@ export async function createLauncher(
     }
     applied = null;
   }
-  async function restart(raw, force = false, upscaleSpec) {
+  async function manual(operation) {
     if (closing) throw new Error('WebUIを終了中です');
     if (llm.status().busy) throw new Error('LLM処理中です');
-    if (busy) throw new Error('起動操作中です');
-    busy = true;
+    if (queue.active() || engine.busy) throw new Error('ジョブまたは起動操作中です');
+    return engine.run(operation);
+  }
+  function stop(force = false) {
+    return manual(() => stopOwned(force));
+  }
+  function restart(raw, force = false, upscaleSpec) {
+    return manual(() => restartLocked(raw, force, upscaleSpec));
+  }
+  async function restartLocked(raw, force, upscaleSpec, preparedCommand) {
+    if (closing) throw new Error('WebUIを終了中です');
     lastError = null;
     try {
       const p = validatePreset(raw);
-      const command = await commandFor(config, root, p, upscaleSpec, catalog);
+      const command = preparedCommand ?? (await commandFor(config, root, p, upscaleSpec, catalog));
       await fs.access(command.executable);
-      await llm.stop();
+      if (!preparedCommand) await llm.stop();
       if (!child || config.telaPort !== activeConfig.telaPort) {
         const occupied = await portOpen(config.telaPort);
         if (!child) external = occupied;
@@ -218,7 +228,7 @@ export async function createLauncher(
           throw new Error('telaポートは外部プロセスが使用中です');
         }
       }
-      await stop(force);
+      await stopOwned(force);
       await prepareModelView(config, root);
       if (closing) throw new Error('WebUIを終了中です');
       activeConfig = structuredClone(config);
@@ -294,14 +304,12 @@ export async function createLauncher(
         }
         await sleep(500);
       }
-      await stop(true);
+      await stopOwned(true);
       throw new Error('tela準備完了待ちがタイムアウトしました');
     } catch (e) {
       lastError = e.message;
       log(e.message);
       throw e;
-    } finally {
-      busy = false;
     }
   }
   function status() {
@@ -315,7 +323,7 @@ export async function createLauncher(
       argv: applied?.argv ?? [],
       startedAt,
       external,
-      busy,
+      busy: engine.busy,
       lastError,
       generation,
       activeConfig,
@@ -417,31 +425,32 @@ export async function createLauncher(
     onChange: () => {
       void history.write().catch((error) => log(error.message));
     },
-    async prepare(preset, upscaleSpec) {
-      while (busy) await sleep(100);
-      await llm.stop();
-      const command = await commandFor(config, root, preset, upscaleSpec, catalog);
-      const same =
-        child &&
-        JSON.stringify(command) ===
-          JSON.stringify({
-            executable: applied?.executable,
-            argv: applied?.argv,
-            env: applied?.env,
-          }) &&
-        config.comfyModels === activeConfig.comfyModels &&
-        JSON.stringify(config.folderSources) === JSON.stringify(activeConfig.folderSources);
-      if (!same) await restart(preset, false, upscaleSpec);
-      return {
-        serverGeneration: generation,
-        version: (await getHealth())?.version,
-      };
-    },
+    prepare: (preset, upscaleSpec) =>
+      engine.run(async () => {
+        if (closing) throw new Error('WebUIを終了中です');
+        await llm.stop();
+        const command = await commandFor(config, root, preset, upscaleSpec, catalog);
+        const same =
+          child &&
+          JSON.stringify(command) ===
+            JSON.stringify({
+              executable: applied?.executable,
+              argv: applied?.argv,
+              env: applied?.env,
+            }) &&
+          config.comfyModels === activeConfig.comfyModels &&
+          JSON.stringify(config.folderSources) === JSON.stringify(activeConfig.folderSources);
+        if (!same) await restartLocked(preset, false, upscaleSpec, command);
+        return {
+          serverGeneration: generation,
+          version: (await getHealth())?.version,
+        };
+      }),
     submit: (payload, signal, kind) =>
       submitNative({ nativeRequest, nativeFetch, userDir }, payload, signal, kind),
     video: (id) => nativeRequest(`/v1/videos/${encodeURIComponent(id)}`),
     cancel: (id) => nativeRequest(`/v1/videos/${encodeURIComponent(id)}`, 'DELETE'),
-    recover: () => stop(true),
+    recover: () => engine.run(() => stopOwned(true)),
     async finish(job, options, publish) {
       if (!options.autoSave) return;
       if (options.saveDirectory) {
@@ -513,21 +522,18 @@ export async function createLauncher(
         const { scope } = await body(req, 1024);
         if (!['tmp', 'prompts', 'weights', 'all'].includes(scope))
           return json(res, 400, { error: 'Invalid cache scope' });
-        if (closing || child || busy || directVideos || queue.active())
+        if (closing || child || engine.busy || directVideos || queue.active())
           return json(res, 409, {
             error: 'Stop tela and finish queued jobs first.',
           });
-        busy = true;
-        try {
+        return await engine.run(async () => {
           if (
             (await portOpen(activeConfig.telaPort)) ||
             (config.telaPort !== activeConfig.telaPort && (await portOpen(config.telaPort)))
           )
             return json(res, 409, { error: 'Stop tela first.' });
           return json(res, 200, await manageCache(userDir, scope));
-        } finally {
-          busy = false;
-        }
+        });
       }
       if (route === '/launcher/llm' && method === 'GET') return json(res, 200, llm.config());
       if (route === '/launcher/llm' && method === 'PUT')
@@ -545,9 +551,10 @@ export async function createLauncher(
         return json(res, 200, llm.status());
       }
       if (route.startsWith('/tela/')) {
-        if (!child && !busy) return json(res, 503, { error: '管理下のtelaが起動していません' });
+        if (!child && !engine.busy)
+          return json(res, 503, { error: '管理下のtelaが起動していません' });
         if (method === 'POST' && llm.status().busy) throw new Error('LLM処理中です');
-        if (busy && method === 'POST' && route === '/tela/v1/videos')
+        if (engine.busy && method === 'POST' && route === '/tela/v1/videos')
           return json(res, 409, {
             error: {
               message: 'tela起動操作中です。準備完了後に送信してください',
@@ -611,7 +618,10 @@ export async function createLauncher(
         return json(res, 200, { ok: true });
       }
       if (route === '/launcher/status' && method === 'GET') {
-        if (!child && !busy) external = await portOpen(activeConfig.telaPort);
+        if (!child && !engine.busy) {
+          const occupied = await portOpen(activeConfig.telaPort);
+          if (!child && !engine.busy) external = occupied;
+        }
         const snapshot = status();
         snapshot.memory.gpu = await readGpuMemory();
         return json(res, 200, snapshot);
@@ -653,19 +663,21 @@ export async function createLauncher(
       if (route === '/launcher/config') {
         if (method === 'GET') return json(res, 200, storedConfig(config, root));
         if (method === 'PUT') {
-          if (busy) throw new Error('起動操作中');
           const incoming = await body(req);
-          if (Object.hasOwn(incoming, 'telaPath') && incoming.telaPath !== config.telaPath)
-            throw new Error('telaPath は user/launcher.config.json でのみ変更できます');
-          const next = validateConfig({ ...incoming, telaPath: config.telaPath }, root);
-          if (next.comfyModels === path.resolve(root, defaultModelRoot))
-            await prepareDefaultModels(root);
-          if (!(await fs.stat(next.comfyModels)).isDirectory())
-            throw new Error('モデルルートにフォルダを指定してください');
-          const stored = storedConfig(next, root);
-          await atomicJson(configFile, stored);
-          config = next;
-          return json(res, 200, stored);
+          if (closing || engine.busy) throw new Error('起動操作中');
+          return await engine.run(async () => {
+            if (Object.hasOwn(incoming, 'telaPath') && incoming.telaPath !== config.telaPath)
+              throw new Error('telaPath は user/launcher.config.json でのみ変更できます');
+            const next = validateConfig({ ...incoming, telaPath: config.telaPath }, root);
+            if (next.comfyModels === path.resolve(root, defaultModelRoot))
+              await prepareDefaultModels(root);
+            if (!(await fs.stat(next.comfyModels)).isDirectory())
+              throw new Error('モデルルートにフォルダを指定してください');
+            const stored = storedConfig(next, root);
+            await atomicJson(configFile, stored);
+            config = next;
+            return json(res, 200, stored);
+          });
         }
       }
       if (route === '/launcher/preview' && method === 'POST')
@@ -673,24 +685,18 @@ export async function createLauncher(
       if ((await handleUserRoute(req, res, url, generation)) !== false) return;
       if (route === '/launcher/restart' && method === 'POST') {
         const b = await body(req);
-        if (queue.active()) throw new Error('ジョブを実行中です');
         return json(
           res,
           200,
-          await restart(b.preset, b.force === true, await upscale.resolve(b.upscale)),
+          await manual(async () =>
+            restartLocked(b.preset, b.force === true, await upscale.resolve(b.upscale)),
+          ),
         );
       }
       if (route === '/launcher/stop' && method === 'POST') {
         const b = await body(req);
-        if (busy || queue.active() || llm.status().busy)
-          throw new Error('ジョブまたは起動操作中です');
-        busy = true;
-        try {
-          await stop(b.force === true);
-          return json(res, 200, status());
-        } finally {
-          busy = false;
-        }
+        await stop(b.force === true);
+        return json(res, 200, status());
       }
       if (route === '/launcher/files' && method === 'GET')
         return json(res, 200, await listFiles(config, root, url.searchParams.get('dir')));
@@ -772,7 +778,7 @@ export async function createLauncher(
     closing = true;
     const results = await Promise.allSettled([
       llm.stop(),
-      child ? stop(true) : Promise.resolve(),
+      child ? stopOwned(true) : Promise.resolve(),
       new Promise((resolve) => {
         server.close(resolve);
         server.closeAllConnections();

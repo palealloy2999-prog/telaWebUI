@@ -12,11 +12,39 @@ import { once } from 'node:events';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createLauncher } from '../launcher/server.mjs';
+import { createEngineLock } from '../launcher/engine-lock.mjs';
 import { metadataJob } from './fixtures/mp4.mjs';
 import { readMetadata } from '../shared/mp4-metadata.mjs';
 import { buildRequest } from '../webui/src/request.mjs';
 import { upscaleDefaults, upscaleSize } from '../shared/upscale.mjs';
 import { createUpscale } from '../launcher/upscale.mjs';
+
+test('engine lock reserves immediately, hands off in order and releases after errors', async () => {
+  const lock = createEngineLock();
+  const events = [];
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  const first = lock.run(async () => {
+    events.push('start');
+    await gate;
+    throw Error('startup failed');
+  });
+  assert.equal(lock.busy, true);
+  const second = lock.run(async () => {
+    assert.equal(lock.busy, true);
+    events.push('prepare');
+    await Promise.resolve();
+    events.push('ready');
+  });
+  const third = lock.run(() => events.push('stop'));
+  assert.deepEqual(events, ['start']);
+  release();
+  await Promise.all([assert.rejects(first, /startup failed/), second, third]);
+  assert.deepEqual(events, ['start', 'prepare', 'ready', 'stop']);
+  assert.equal(lock.busy, false);
+});
 
 test('upscale catalog uses local defaults, checks decoder scale and refuses ambiguous or injected names', async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tela-upscale-'));
@@ -181,7 +209,31 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
       embedMetadata: true,
     });
   }
-  await enqueue('one');
+  // Hold the model lookup in queue.prepare, after admission but before spawn.
+  const realpath = fs.realpath;
+  const gate = Promise.withResolvers();
+  const preparing = Promise.withResolvers();
+  const lookup = t.mock.method(fs, 'realpath', async (file, ...args) => {
+    if (file === config.comfyModels && app.status().busy) {
+      preparing.resolve();
+      await gate.promise;
+    }
+    return realpath(file, ...args);
+  });
+  try {
+    await enqueue('one');
+    await Promise.race([
+      preparing.promise,
+      new Promise((_, reject) => setTimeout(() => reject(Error('prepare timeout')), 3000).unref()),
+    ]);
+    assert.equal(app.status().busy, true);
+    assert.equal(spawned.length, 0);
+    await assert.rejects(app.restart(preset), /操作中/);
+    await assert.rejects(app.stop(true), /操作中/);
+  } finally {
+    lookup.mock.restore();
+    gate.resolve();
+  }
   assert.ok(!JSON.stringify(await request('/launcher/jobs')).includes(storageKey));
   await enqueue('two', { ...preset, defaults: { advanced: { knots: '1,0.65,0' } } }, '', 'T2VA');
   const changed = { ...preset, loras: [{ file: 'adapter.safetensors', strength: 0.4 }] };
