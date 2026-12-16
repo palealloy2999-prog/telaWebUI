@@ -477,3 +477,70 @@ test('explicit cleanup protects both inputs, backups, retained history, recent f
   await assert.rejects(clearUnusedReferences(root, []));
   await referenceFile(root, keys[3]);
 });
+
+test('completed migration ignores recreated legacy files and deleted presets but still repairs config', async (t) => {
+  const root = await temporary(t);
+  await fs.cp(new URL('../defaults/', import.meta.url), path.join(root, 'defaults'), {
+    recursive: true,
+  });
+  const { userDir, presetsDir, configFile } = await initializeUserData(root);
+  const marker = path.join(userDir, '.schema');
+  assert.deepEqual(JSON.parse(await fs.readFile(marker, 'utf8')), { version: 1 });
+  const image = path.join(presetsDir, 'minimax-h3-image-int8.json');
+  await fs.unlink(image);
+  await fs.mkdir(path.join(root, 'runtime', 'tmp'), { recursive: true });
+  await fs.mkdir(path.join(root, 'presets'));
+  await fs.writeFile(path.join(root, 'presets', 'old.json'), '{}');
+  await fs.writeFile(path.join(root, 'launcher.config.json'), 'old');
+  await fs.writeFile(configFile, 'broken');
+  const logs = [];
+  await initializeUserData(root, { log: (line) => logs.push(line) });
+  assert.ok(logs.length);
+  assert.equal(
+    JSON.parse(await fs.readFile(configFile, 'utf8')).comfyModels,
+    'user/tela-data/models',
+  );
+  await initializeUserData(root);
+  assert.equal(await fs.readFile(path.join(root, 'launcher.config.json'), 'utf8'), 'old');
+  await fs.access(path.join(root, 'runtime', 'tmp'));
+  await fs.access(path.join(root, 'presets', 'old.json'));
+  for (const target of [image, path.join(presetsDir, 'old.json'), path.join(userDir, 'legacy')])
+    await assert.rejects(fs.access(target), { code: 'ENOENT' });
+});
+
+test('interrupted migration resumes the same displaced model directory without a second backup', async (t) => {
+  const root = await temporary(t);
+  const user = path.join(root, 'user');
+  const id = '12345678-1234-4321-8765-123456789abc';
+  const archive = path.join(user, 'legacy', 'tela-data-' + id);
+  await fs.mkdir(path.join(archive, 'models'), { recursive: true });
+  await fs.mkdir(path.join(user, 'tela-data'), { recursive: true });
+  await fs.writeFile(
+    path.join(user, 'launcher.config.json'),
+    JSON.stringify({ comfyModels: 'runtime/tela-data/models' }),
+  );
+  const marker = path.join(user, '.schema');
+  const pending = { version: 0, id, seedDefaults: false, runtime: ['tela-data', 'tmp'] };
+  await fs.writeFile(marker, JSON.stringify(pending));
+  await assert.rejects(initializeUserData(root), /tmp/);
+  assert.deepEqual(JSON.parse(await fs.readFile(marker, 'utf8')), pending);
+  await fs.mkdir(path.join(root, 'runtime', 'tmp'), { recursive: true });
+  const { config } = await initializeUserData(root);
+  assert.equal(path.resolve(root, config.comfyModels), path.join(archive, 'models'));
+  assert.deepEqual(await fs.readdir(path.join(user, 'legacy')), ['tela-data-' + id]);
+  assert.deepEqual(JSON.parse(await fs.readFile(marker, 'utf8')), { version: 1 });
+});
+
+test('unknown or invalid schema never triggers a legacy move', async (t) => {
+  const root = await temporary(t);
+  await fs.mkdir(path.join(root, 'user'));
+  const marker = path.join(root, 'user', '.schema');
+  const legacy = path.join(root, 'launcher.config.json');
+  await fs.writeFile(legacy, '{}');
+  for (const value of ['broken', '{"version":2}', '{"version":0}']) {
+    await fs.writeFile(marker, value);
+    await assert.rejects(initializeUserData(root), /schema/);
+    assert.equal(await fs.readFile(marker, 'utf8'), value);
+    await fs.access(legacy);
+  }
+});

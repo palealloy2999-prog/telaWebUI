@@ -48,67 +48,57 @@ export function readPresetFile(root, presetsDir, name, log = console.warn) {
     },
   });
 }
-export async function initializeUserData(root, { log, checkConfig } = {}) {
-  const userDir = path.join(root, 'user');
-  const presetsDir = path.join(userDir, 'presets');
-  const configFile = path.join(userDir, 'launcher.config.json');
-  await fs.mkdir(presetsDir, { recursive: true });
-  await fs.mkdir(path.join(userDir, 'references'), { recursive: true });
-  await copyIfMissing(path.join(root, 'launcher.config.json'), configFile);
-  await copyIfMissing(path.join(root, 'defaults', 'launcher.config.example.json'), configFile);
-  for (const directory of [path.join(root, 'presets'), path.join(root, 'defaults', 'presets')]) {
-    if (
-      directory === path.join(root, 'defaults', 'presets') &&
-      (await fs.readdir(presetsDir)).length
-    )
-      continue;
-    let files;
-    try {
-      files = await fs.readdir(directory);
-    } catch (e) {
-      if (e.code === 'ENOENT') continue;
-      throw e;
-    }
-    for (const name of files.filter((name) => /^[\w-]+\.json$/.test(name)))
-      await copyIfMissing(path.join(directory, name), path.join(presetsDir, name));
+const schemaVersion = 1;
+const legacyRuntime = [
+  'cache',
+  'tmp',
+  'model-view',
+  'tela-data',
+  'npm-cache',
+  'doctor.json',
+  'installation.json',
+  'launcher.stdout.log',
+  'launcher.stderr.log',
+];
+
+async function exists(file) {
+  try {
+    await fs.lstat(file);
+    return true;
+  } catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw error;
   }
-  // Upgrade an existing video-only installation without replacing local edits.
-  const imagePreset = 'minimax-h3-image-int8.json';
-  await copyIfMissing(
-    path.join(root, 'defaults', 'presets', imagePreset),
-    path.join(presetsDir, imagePreset),
-  );
-  const moved = [];
-  for (const name of [
-    'cache',
-    'tmp',
-    'model-view',
-    'tela-data',
-    'npm-cache',
-    'doctor.json',
-    'installation.json',
-    'launcher.stdout.log',
-    'launcher.stderr.log',
-  ]) {
-    const from = path.resolve(root, 'runtime', name),
-      to = path.resolve(userDir, name);
-    if (!inside(root, from) || !inside(userDir, to)) throw new Error('移行先が作業フォルダ外です');
-    try {
-      await fs.lstat(from);
-      let target = to;
-      try {
-        await fs.lstat(to);
-        target = path.join(userDir, 'legacy', `${name}-${randomUUID()}`);
-        await fs.mkdir(path.dirname(target), { recursive: true });
-      } catch (e) {
-        if (e.code !== 'ENOENT') throw e;
-      }
-      await fs.rename(from, target);
-      moved.push({ from, to: target });
-    } catch (e) {
-      if (e.code !== 'ENOENT') throw e;
-    }
+}
+
+async function readSchema(file) {
+  let text;
+  try {
+    text = await fs.readFile(file, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return { version: 0 };
+    throw error;
   }
+  // Never replay moves on a damaged marker or a newer installation.
+  let state;
+  try {
+    state = JSON.parse(text);
+  } catch {
+    throw Error('user/.schema を読み取れません。移行を中止しました');
+  }
+  if (state?.version === schemaVersion) return state;
+  if (
+    state?.version === 0 &&
+    /^[a-f0-9-]{36}$/.test(state.id) &&
+    typeof state.seedDefaults === 'boolean' &&
+    Array.isArray(state.runtime) &&
+    state.runtime.every((name) => legacyRuntime.includes(name))
+  )
+    return state;
+  throw Error('未対応の user/.schema です。移行を中止しました');
+}
+
+async function loadConfig({ root, configFile }, { log, checkConfig }) {
   const validate = (value) => {
     objectValue(value);
     const modelRoot = value.comfyModels || value.telaModels || defaultModelRoot;
@@ -121,6 +111,59 @@ export async function initializeUserData(root, { log, checkConfig } = {}) {
     const template = path.join(root, 'defaults', 'launcher.config.example.json');
     config = validate(JSON.parse((await fs.readFile(template, 'utf8')).replace(/^\uFEFF/, '')));
     await atomicJson(configFile, config);
+  }
+  return config;
+}
+
+async function importPresets(directory, presetsDir) {
+  if (!(await exists(directory))) return;
+  for (const name of await fs.readdir(directory))
+    if (/^[\w-]+\.json$/.test(name))
+      await copyIfMissing(path.join(directory, name), path.join(presetsDir, name));
+}
+
+async function migrateV1(paths, options, state) {
+  const { root, userDir, presetsDir, configFile, schemaFile } = paths;
+  await copyIfMissing(path.join(root, 'launcher.config.json'), configFile);
+  await importPresets(path.join(root, 'presets'), presetsDir);
+  // Persist the backup suffix and initial preset decision before moving any files.
+  if (!state.id) {
+    const runtime = [];
+    for (const name of legacyRuntime) {
+      if (await exists(path.join(root, 'runtime', name))) runtime.push(name);
+    }
+    state = {
+      version: 0,
+      runtime,
+      id: randomUUID(),
+      seedDefaults: !(await fs.readdir(presetsDir)).length,
+    };
+    await atomicJson(schemaFile, state);
+  }
+  const defaults = path.join(root, 'defaults', 'presets');
+  if (state.seedDefaults) await importPresets(defaults, presetsDir);
+  else {
+    const image = 'minimax-h3-image-int8.json';
+    await copyIfMissing(path.join(defaults, image), path.join(presetsDir, image));
+  }
+  const config = await loadConfig(paths, options);
+  const backup = (name) => path.join(userDir, 'legacy', name + '-' + state.id);
+  const moved = [];
+  for (const name of state.runtime) {
+    const from = path.join(root, 'runtime', name);
+    const to = path.join(userDir, name);
+    const archived = backup(name);
+    // A retry must resolve the same library even if its move preceded the config write.
+    if (await exists(archived)) {
+      if (await exists(from)) throw Error('移行先が既に存在します: ' + name);
+      moved.push({ from, to: archived });
+    } else if (await exists(from)) {
+      const target = (await exists(to)) ? archived : to;
+      if (target === archived) await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.rename(from, target);
+      moved.push({ from, to: target });
+    } else if (await exists(to)) moved.push({ from, to });
+    else throw Error('移行元と移行先が見つかりません: ' + name);
   }
   // Keep an existing library in place. Only fall back to the former write
   // directory when there was no configured model library.
@@ -140,22 +183,38 @@ export async function initializeUserData(root, { log, checkConfig } = {}) {
     ? path.join(migration.to, path.relative(migration.from, selected))
     : selected;
   delete config.telaModels;
-  if (config.comfyModels === path.resolve(root, defaultModelRoot)) await prepareDefaultModels(root);
   const stored = storedConfig(config, root);
   if (JSON.stringify(stored) !== previous) await atomicJson(configFile, stored);
   for (const name of ['launcher.config.json', 'presets']) {
-    const from = path.resolve(root, name),
-      to = path.resolve(userDir, 'legacy', `${name}-${randomUUID()}`);
-    if (!inside(root, from) || !inside(userDir, to)) throw new Error('移行先が作業フォルダ外です');
-    try {
-      await fs.lstat(from);
-      await fs.mkdir(path.dirname(to), { recursive: true });
-      await fs.rename(from, to);
-    } catch (e) {
-      if (e.code !== 'ENOENT') throw e;
-    }
+    const from = path.join(root, name);
+    if (!(await exists(from))) continue;
+    const to = backup(name);
+    if (await exists(to)) throw Error('移行先が既に存在します: ' + name);
+    await fs.mkdir(path.dirname(to), { recursive: true });
+    await fs.rename(from, to);
   }
-  return { userDir, presetsDir, configFile, config: stored };
+  await atomicJson(schemaFile, { version: 1 });
+  return stored;
+}
+
+export async function initializeUserData(root, options = {}) {
+  root = path.resolve(root);
+  const userDir = path.join(root, 'user');
+  const presetsDir = path.join(userDir, 'presets');
+  const configFile = path.join(userDir, 'launcher.config.json');
+  const schemaFile = path.join(userDir, '.schema');
+  const paths = { root, userDir, presetsDir, configFile, schemaFile };
+  const state = await readSchema(schemaFile);
+  await fs.mkdir(presetsDir, { recursive: true });
+  await fs.mkdir(path.join(userDir, 'references'), { recursive: true });
+  const config =
+    state.version === 0 ? await migrateV1(paths, options, state) : await loadConfig(paths, options);
+  if (
+    path.resolve(root, config.comfyModels || defaultModelRoot) ===
+    path.resolve(root, defaultModelRoot)
+  )
+    await prepareDefaultModels(root);
+  return { userDir, presetsDir, configFile, config };
 }
 export function readUserJson(userDir, name, options = {}) {
   const validate = (value) => {
