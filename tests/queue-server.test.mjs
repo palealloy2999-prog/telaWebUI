@@ -1,4 +1,7 @@
 import { uiFetch } from './fixtures/session.mjs';
+import { referenceBody } from '../launcher/reference-body.mjs';
+import { storeReference } from '../launcher/user-data.mjs';
+import { Readable } from 'node:stream';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -144,6 +147,14 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
   const folders = { models: 'models/upscale', vaes: path.join(config.comfyModels, 'decoders') };
   const settings = await request('/launcher/upscale', 'PUT', folders);
   assert.deepEqual(settings.choices, [{ name: upscale.model, fixed: 0, decoders: [upscale.vae] }]);
+  const upload = await uiFetch(base + '/launcher/references', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: Buffer.alloc(3 * 1024 * 1024 + 1, 7),
+  });
+  assert.equal(upload.status, 200);
+  const { storageKey } = await upload.json();
+  const stored = { storageKey, type: 'image/png' };
   async function enqueue(id, p = preset, model = '', mode = 'I2VA', selection = undefined) {
     const params = { ...metadataJob.params, model, mode, steps: 4, upscale: selection };
     const refs = mode === 'T2VA' ? [] : metadataJob.refs;
@@ -159,7 +170,7 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
       payload: buildRequest(
         id,
         params,
-        refs.map(() => 'data:image/png;base64,AA=='),
+        refs.map(() => stored),
         refs,
       ),
       autoSave: true,
@@ -167,6 +178,7 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
     });
   }
   await enqueue('one');
+  assert.ok(!JSON.stringify(await request('/launcher/jobs')).includes(storageKey));
   await enqueue('two', { ...preset, defaults: { advanced: { knots: '1,0.65,0' } } }, '', 'T2VA');
   const changed = { ...preset, loras: [{ file: 'adapter.safetensors', strength: 0.4 }] };
   await enqueue('three', changed, 'second.safetensors', 'I2VA', upscale);
@@ -325,7 +337,7 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
       payload: buildRequest(
         id,
         params,
-        refs.map(() => 'data:image/png;base64,AA=='),
+        refs.map(() => stored),
         refs,
       ),
       autoSave: true,
@@ -376,4 +388,44 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
   assert.equal(after.history.length, 2);
   assert.ok(after.history.every((j) => j.preset.type !== 'image' && j.status === 'completed'));
   assert.ok((await fs.stat(oldFile)).isFile());
+});
+test('stored references stream exact native JSON in order and refuse missing or changed files', async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'tela-ref-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const refs = [];
+  const expected = [];
+  for (const [i, type] of ['image/png', 'video/mp4', 'audio/wav'].entries()) {
+    const bytes = Buffer.alloc(300000 + i, 201 + i);
+    const { storageKey } = await storeReference(dir, Readable.from([bytes]));
+    refs.push({ storageKey, type });
+    expected.push('data:' + type + ';base64,' + bytes.toString('base64'));
+  }
+  const prompt = '日本語 "test"';
+  for (const kind of ['image', 'video']) {
+    const count = kind === 'image' ? 1 : 3;
+    const payload = { prompt, refs: refs.slice(0, count) };
+    assert.ok(JSON.stringify(payload).length < 512);
+    const body = await referenceBody(dir, payload, kind);
+    const chunks = [];
+    for await (const chunk of body.stream()) {
+      assert.ok(chunk.length <= 128 * 1024);
+      chunks.push(chunk);
+    }
+    const data = Buffer.concat(chunks);
+    assert.equal(data.length, body.length);
+    assert.deepEqual(JSON.parse(data), {
+      prompt,
+      [kind === 'image' ? 'image' : 'refs']: expected.slice(0, count),
+    });
+  }
+  const payload = { prompt, refs };
+  const file = path.join(dir, 'references', refs[0].storageKey + '.bin');
+  await fs.writeFile(file, Buffer.alloc(300000));
+  const body = await referenceBody(dir, payload, 'video');
+  await assert.rejects(async () => {
+    for await (const chunk of body.stream()) assert.ok(chunk.length);
+  }, /変更/);
+  await fs.unlink(file);
+  await assert.rejects(referenceBody(dir, payload, 'video'), { code: 'ENOENT' });
+  await assert.rejects(referenceBody(dir, { prompt, refs: [{ storageKey: '../other' }] }, 'video'));
 });

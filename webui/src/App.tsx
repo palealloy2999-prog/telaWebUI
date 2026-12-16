@@ -14,7 +14,7 @@ import { version as webuiVersion } from '../package.json';
 import { Help } from './Help';
 import { tr, setLocale, locale, subscribeLocale, registerCatalogs } from './i18n.mjs';
 import { useSyncExternalStore, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, request, toDataUri } from './api';
+import { api, request } from './api';
 import { upscaleEndpoint, upscaleProblem } from './Upscale';
 import type { UpscaleCatalog } from './types';
 import { References } from './References';
@@ -533,7 +533,7 @@ export default function App() {
         inputPrompt.length * 4;
       if (estimated > 256 * 1024 * 1024) throw new Error(tr('largeRefs'));
       if (estimated > 220 * 1024 * 1024 && !confirm(tr('largeConfirm'))) return;
-      await api.saveGeneration(
+      const saved = await api.saveGeneration(
         {
           ...captureGeneration(inputPrompt, formParams, inputRefs),
           draft: inputDraft,
@@ -541,10 +541,12 @@ export default function App() {
         },
         kind,
       );
-      const dataRefs = await Promise.all(enabled.map((r) => toDataUri(r.file)));
-      const payload = { ...prepared, refs: dataRefs };
-      if (new Blob([JSON.stringify(payload)]).size > 256 * 1024 * 1024)
-        throw new Error(tr('largeBody'));
+      const payload = {
+        ...prepared,
+        refs: saved.refs.flatMap(({ storageKey, type }, i) =>
+          selected[i].enabled ? [{ storageKey, type }] : [],
+        ),
+      };
       record = makeRecord(
         inputPrompt,
         inputParams,

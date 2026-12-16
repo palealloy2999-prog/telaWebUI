@@ -171,10 +171,3 @@ export const api = {
     return () => stream.close();
   },
 };
-export const toDataUri = (file: File) =>
-  new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error(tr('readFailed', file.name)));
-    reader.readAsDataURL(file);
-  });

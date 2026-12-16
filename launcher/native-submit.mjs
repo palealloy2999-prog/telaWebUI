@@ -1,18 +1,25 @@
-export async function submitNative({ nativeRequest, nativeFetch }, payload, signal, kind) {
-  if (kind === 'video') return nativeRequest('/v1/videos', 'POST', payload);
+import { referenceBody } from './reference-body.mjs';
+
+export async function submitNative({ nativeRequest, nativeFetch, userDir }, payload, signal, kind) {
+  const video = kind === 'video';
+  const edit = payload.refs.length > 0;
+  if (video && !edit) return nativeRequest('/v1/videos', 'POST', payload);
   const start = Date.now();
-  const { refs = [], ...data } = payload;
-  const edit = refs.length > 0;
-  if (edit) data.image = refs;
-  const response = await nativeFetch('/v1/images/' + (edit ? 'edits' : 'generations'), {
+  const route = video ? '/v1/videos' : '/v1/images/' + (edit ? 'edits' : 'generations');
+  const request = edit ? await referenceBody(userDir, payload, kind) : null;
+  const response = await nativeFetch(route, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-    signal,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(request && { 'Content-Length': String(request.length) }),
+    },
+    body: request ? request.stream() : JSON.stringify({ ...payload, refs: undefined }),
+    duplex: 'half',
+    signal: video ? AbortSignal.timeout(30000) : signal,
   });
   const value = await response.json();
-  if (!response.ok)
-    throw new Error(value.error?.message || value.error || 'Image generation failed');
+  if (!response.ok) throw new Error(value.error?.message || value.error || 'Generation failed');
+  if (video) return value;
   // Never fetch an absolute URL supplied by a renderer.
   const id = /^\/v1\/images\/(img_[\w-]+)\/content$/.exec(
     new URL(value.data[0].url, 'http://localhost').pathname,

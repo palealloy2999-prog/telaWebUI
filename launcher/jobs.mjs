@@ -31,10 +31,7 @@ export function validateJob(b) {
       b.payload?.response_format !== 'url' ||
       b.payload?.image !== undefined ||
       b.record.params.frames !== 1 ||
-      !Array.isArray(b.payload?.refs) ||
-      b.payload.refs.some(
-        (v) => typeof v !== 'string' || !/^data:image\/(png|jpeg|webp|bmp);base64,/i.test(v),
-      )
+      !Array.isArray(b.payload?.refs)
     )
       throw new Error('Invalid image request');
     b.record.params = workspaceParams(b.record.params, true);
@@ -108,14 +105,18 @@ export function validateJob(b) {
   const active = refs.filter((r) => r.enabled);
   if (!Array.isArray(b.payload.refs) || active.length !== b.payload.refs.length)
     throw Error('Reference count mismatch');
-  for (const [i, data] of b.payload.refs.entries()) {
+  for (const [i, ref] of b.payload.refs.entries()) {
     const media = active[i].kind === 'picture' ? 'image' : active[i].kind;
+    const inline = typeof ref === 'string';
+    const type = inline ? /^data:([\w.+/-]+);base64,/i.exec(ref)?.[1] : ref?.type;
     if (
-      typeof data !== 'string' ||
-      !data.startsWith('data:' + media + '/') ||
-      !/^data:(image|audio|video)\/[\w.+-]+;base64,/i.test(data)
+      typeof type !== 'string' ||
+      !type.startsWith(media + '/') ||
+      !/^(image|audio|video)\/[\w.+-]+$/.test(type) ||
+      (kind === 'image' && !/^image\/(png|jpeg|webp|bmp)$/i.test(type))
     )
       throw Error('Invalid media type');
+    if (!inline) b.payload.refs[i] = { storageKey: ref.storageKey, type };
   }
   if (kind === 'video') {
     if (

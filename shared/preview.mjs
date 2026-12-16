@@ -3,6 +3,7 @@ export function requestPreview(payload, omitted = '…') {
     JSON.stringify({
       ...payload,
       refs: payload.refs.map((ref) => {
+        if (ref?.storageKey) return 'data:' + ref.type + ';base64,' + omitted;
         if (typeof ref !== 'string' || !ref.startsWith('data:')) return ref;
         const comma = ref.indexOf(',');
         return comma < 0 ? omitted : ref.slice(0, comma + 1) + omitted;

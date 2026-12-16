@@ -146,7 +146,7 @@ export function createQueue({
       if (entries.has(record.localId)) return snapshot(entries.get(record.localId));
       if (heldJobs >= maxJobs)
         throw new Error('キューの件数上限（実行中を含む' + maxJobs + '件）に達しました');
-      const bytes = Buffer.byteLength(JSON.stringify(payload));
+      const bytes = options?.nativeBytes ?? Buffer.byteLength(JSON.stringify(payload));
       if (heldBytes + bytes > maxBytes)
         throw new Error(
           'キューの合計容量上限（' +

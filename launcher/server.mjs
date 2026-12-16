@@ -8,6 +8,7 @@ import { userRoutes } from './user-routes.mjs';
 import { validateJob } from './jobs.mjs';
 import { recordKind } from '../shared/workspace.mjs';
 import { submitNative } from './native-submit.mjs';
+import { referenceBody } from './reference-body.mjs';
 import { createLlm } from './llm.mjs';
 import { installShutdown } from './shutdown.mjs';
 import { openBrowser } from './browser.mjs';
@@ -435,7 +436,7 @@ export async function createLauncher(
       };
     },
     submit: (payload, signal, kind) =>
-      submitNative({ nativeRequest, nativeFetch }, payload, signal, kind),
+      submitNative({ nativeRequest, nativeFetch, userDir }, payload, signal, kind),
     video: (id) => nativeRequest(`/v1/videos/${encodeURIComponent(id)}`),
     cancel: (id) => nativeRequest(`/v1/videos/${encodeURIComponent(id)}`, 'DELETE'),
     recover: () => stop(true),
@@ -568,8 +569,9 @@ export async function createLauncher(
           })),
         );
       if (route === '/launcher/jobs' && method === 'POST') {
-        const b = await body(req, 256 * 1024 * 1024);
+        const b = await body(req);
         const { record, preset, params, options } = validateJob(b);
+        const { length } = await referenceBody(userDir, b.payload, preset.type);
         const upscaleSpec = await upscale.resolve(params.upscale);
         if (upscaleSpec && options.some((v) => /^(-+)?upscaler=/i.test(v)))
           throw new Error('Duplicate upscaler settings');
@@ -579,6 +581,7 @@ export async function createLauncher(
           res,
           200,
           queue.add(record, preset, b.payload, {
+            nativeBytes: length,
             upscaleSpec,
             autoSave: b.autoSave === true,
             embedMetadata: b.embedMetadata === true,
