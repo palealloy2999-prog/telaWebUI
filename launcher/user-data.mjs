@@ -71,22 +71,23 @@ async function exists(file) {
   }
 }
 
-async function readSchema(file) {
-  let text;
+async function schemaRecord(file) {
   try {
-    text = await fs.readFile(file, 'utf8');
+    return JSON.parse(await fs.readFile(file, 'utf8')) ?? {};
   } catch (error) {
-    if (error.code === 'ENOENT') return { version: 0 };
+    if (error.code === 'ENOENT') return null;
+    if (error instanceof SyntaxError) return {};
     throw error;
   }
-  // Never replay moves on a damaged marker or a newer installation.
-  let state;
-  try {
-    state = JSON.parse(text);
-  } catch {
-    throw Error('user/.schema を読み取れません。移行を中止しました');
+}
+
+async function readSchema(file, log = console.warn) {
+  const backup = file + '.bak';
+  const state = await schemaRecord(file);
+  if (state?.version === schemaVersion) {
+    if (!(await exists(backup))) await atomicJson(backup, state);
+    return state;
   }
-  if (state?.version === schemaVersion) return state;
   if (
     state?.version === 0 &&
     /^[a-f0-9-]{36}$/.test(state.id) &&
@@ -95,7 +96,18 @@ async function readSchema(file) {
     state.runtime.every((name) => legacyRuntime.includes(name))
   )
     return state;
-  throw Error('未対応の user/.schema です。移行を中止しました');
+  // A known unfinished migration or a future schema must never be downgraded.
+  if (state && Object.hasOwn(state, 'version'))
+    throw Error('未対応の user/.schema です。移行を中止しました');
+  const saved = await schemaRecord(backup);
+  if (!state && !saved) return { version: 0 };
+  if (saved?.version !== schemaVersion)
+    throw Error('user/.schema の移行状態を確認できません。移行を中止しました');
+  if (state !== null)
+    await fs.copyFile(file, file + '.corrupt-' + randomUUID(), fs.constants.COPYFILE_EXCL);
+  await atomicJson(file, saved);
+  log('user/.schema を完了済みバックアップから復元しました');
+  return saved;
 }
 
 async function loadConfig({ root, configFile }, { log, checkConfig }) {
@@ -122,6 +134,10 @@ async function importPresets(directory, presetsDir) {
       await copyIfMissing(path.join(directory, name), path.join(presetsDir, name));
 }
 
+export function restoreBundledPresets(root, presetsDir) {
+  return importPresets(path.join(root, 'defaults', 'presets'), presetsDir);
+}
+
 async function migrateV1(paths, options, state) {
   const { root, userDir, presetsDir, configFile, schemaFile } = paths;
   await copyIfMissing(path.join(root, 'launcher.config.json'), configFile);
@@ -141,7 +157,7 @@ async function migrateV1(paths, options, state) {
     await atomicJson(schemaFile, state);
   }
   const defaults = path.join(root, 'defaults', 'presets');
-  if (state.seedDefaults) await importPresets(defaults, presetsDir);
+  if (state.seedDefaults) await restoreBundledPresets(root, presetsDir);
   else {
     const image = 'minimax-h3-image-int8.json';
     await copyIfMissing(path.join(defaults, image), path.join(presetsDir, image));
@@ -193,6 +209,7 @@ async function migrateV1(paths, options, state) {
     await fs.mkdir(path.dirname(to), { recursive: true });
     await fs.rename(from, to);
   }
+  await atomicJson(schemaFile + '.bak', { version: 1 });
   await atomicJson(schemaFile, { version: 1 });
   return stored;
 }
@@ -204,7 +221,7 @@ export async function initializeUserData(root, options = {}) {
   const configFile = path.join(userDir, 'launcher.config.json');
   const schemaFile = path.join(userDir, '.schema');
   const paths = { root, userDir, presetsDir, configFile, schemaFile };
-  const state = await readSchema(schemaFile);
+  const state = await readSchema(schemaFile, options.log);
   await fs.mkdir(presetsDir, { recursive: true });
   await fs.mkdir(path.join(userDir, 'references'), { recursive: true });
   const config =

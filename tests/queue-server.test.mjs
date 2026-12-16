@@ -353,6 +353,17 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   assert.equal(jobs.find((j) => j.localId === 'slow').status, 'in_progress');
+  const currentConfig = await request('/launcher/config');
+  for (const patch of [{ comfyModels: root }, { folderSources: { vae: 'other' } }]) {
+    const blocked = await uiFetch(base + '/launcher/config', {
+      method: 'PUT',
+      body: JSON.stringify({ ...currentConfig, ...patch }),
+    });
+    assert.equal(blocked.status, 400);
+    assert.match((await blocked.json()).error, /モデル/);
+  }
+  assert.deepEqual(await request('/launcher/config'), currentConfig);
+  await request('/launcher/config', 'PUT', currentConfig);
   const llmConfig = await request('/launcher/llm');
   await fs.writeFile(path.join(config.comfyModels, 'example.gguf'), '');
   const roots = [config.comfyModels];

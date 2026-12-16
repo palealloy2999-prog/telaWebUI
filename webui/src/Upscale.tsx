@@ -59,7 +59,7 @@ export function UpscaleSettings({
         );
       })}
       <div className="toolbar actions">
-        <button className="primary" disabled={saving} onClick={() => void save()}>
+        <button className="primary" disabled={saving || !dirty} onClick={() => void save()}>
           {tr('save')}
         </button>
       </div>

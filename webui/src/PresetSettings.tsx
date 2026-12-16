@@ -1,3 +1,5 @@
+import videoTemplate from '../../defaults/presets/ref2va-int8.json';
+import imageTemplate from '../../defaults/presets/minimax-h3-image-int8.json';
 import { SectionTitle, FieldHeading } from './SettingsHeading';
 import { Help } from './Help';
 import { tr } from './i18n.mjs';
@@ -11,6 +13,13 @@ import { formDefaults, schedule } from './generation.mjs';
 import samplers from './generated/samplers.json';
 import type { Config, LauncherStatus, ModelFile, Preset } from './types';
 const json = (v: unknown) => JSON.stringify(v, null, 2);
+function emptyPreset(image: boolean): Preset {
+  return {
+    ...structuredClone(image ? imageTemplate : videoTemplate),
+    name: '',
+    label: '',
+  } as Preset;
+}
 export function PresetSettings({
   config,
   presets,
@@ -35,7 +44,7 @@ export function PresetSettings({
   importedPreset?: Preset;
 }) {
   const [preset, setPreset] = useState<Preset>(
-    presets.find((p) => p.name === config.defaultPreset) || presets[0],
+    presets.find((p) => p.name === config.defaultPreset) || presets[0] || emptyPreset(false),
   );
   const [extra, setExtra] = useState(json(preset.extraFlags)),
     [defaults, setDefaults] = useState(json(preset.defaults));
@@ -46,7 +55,7 @@ export function PresetSettings({
   const [editRequest, setEditRequest] = useState(0);
   const image = preset.type === 'image';
   const choices = presets.filter((p) => (p.type === 'image') === image);
-  const base = presets.find((p) => p.name === preset.name);
+  const base = preset.name ? presets.find((p) => p.name === preset.name) : emptyPreset(image);
   const matched = matchingPreset(choices, presetQuery) as Preset | undefined;
   const selected = matched?.name === preset.name ? matched : undefined;
   const canCreate = !!presetQuery.trim() && !matched && !working;
@@ -85,10 +94,12 @@ export function PresetSettings({
       extra,
       defaults,
     });
-    return !(changed || duplicating) || confirm(tr('discardPreset'));
+    return (
+      !(changed || duplicating || (!preset.name && presetDirty)) || confirm(tr('discardPreset'))
+    );
   }
   function choose(next: Preset) {
-    if (next.name === preset.name && presetDirty) return;
+    if (next.name === preset.name && next.type === preset.type && presetDirty) return;
     if (!canDiscard()) {
       setPresetQuery(presetDisplayName(preset));
       return;
@@ -200,6 +211,26 @@ export function PresetSettings({
           <Help topic="presets" />
         </span>
       </SectionTitle>
+      {!choices.length && (
+        <div className="toolbar">
+          <span>{tr('noPresetHint')}</span>
+          <button
+            disabled={working}
+            onClick={() =>
+              run(async () => {
+                if (!canDiscard()) return;
+                const restored = await api.restorePresets();
+                onPresetsChange(restored);
+                const first = restored.find((p) => (p.type === 'image') === image);
+                if (first) select(first);
+                else throw Error(tr('presetRequired'));
+              })
+            }
+          >
+            {tr('restoreBundled')}
+          </button>
+        </div>
+      )}
       <nav className="prompt-tabs">
         {[false, true].map((isImage) => {
           const first = presets.find((p) => (p.type === 'image') === isImage);
@@ -207,9 +238,9 @@ export function PresetSettings({
             <button
               key={String(isImage)}
               className={isImage === image ? 'selected' : ''}
-              disabled={!first || working}
+              disabled={working}
               onClick={() => {
-                if (first && image !== isImage) choose(first);
+                if (image !== isImage) choose(first ?? emptyPreset(isImage));
               }}
             >
               {tr(isImage ? 'imageTab' : 'generate')}

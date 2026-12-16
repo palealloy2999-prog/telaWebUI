@@ -93,6 +93,30 @@ await fs.writeFile(
     refs: [],
   }),
 );
+// A migrated workspace with no remaining presets and more than five legacy jobs.
+await fs.rename(
+  path.join(root, 'launcher.config.json'),
+  path.join(root, 'user', 'launcher.config.json'),
+);
+await fs.writeFile(path.join(root, 'user', '.schema'), JSON.stringify({ version: 1 }));
+await fs.writeFile(
+  path.join(root, 'user', 'history-limits.json'),
+  JSON.stringify({ video: 10, image: 5 }),
+);
+await fs.writeFile(
+  path.join(root, 'user', 'history.json'),
+  JSON.stringify(
+    Array.from({ length: 10 }, (_, index) => ({
+      ...metadataJob,
+      localId: 'legacy-' + index,
+      createdAt: 100 - index,
+      status: 'completed',
+      managed: false,
+      refs: [],
+      preset: video,
+    })),
+  ),
+);
 const dist = path.join(root, 'dist');
 await fs.appendFile(path.join(dist, 'index.html'), '<script src="/smoke.js"></script>');
 // Injected into the isolated build only, using normal UI controls and same-origin requests.
@@ -138,7 +162,38 @@ async function exerciseWorkspace() {
         return response;
       };
       const jobs = async () => await (await real('/launcher/jobs')).json();
+      await wait(
+        () => document.querySelector('.history h2 .counter')?.textContent === '10',
+        'retained history',
+      );
       await tab('設定');
+      const restoreDefaults = await wait(
+        () =>
+          [...document.querySelectorAll('.preset-settings button')].find(
+            (b) => b.textContent === '付属プリセットを復元',
+          ),
+        'empty preset recovery',
+      );
+      restoreDefaults.click();
+      await wait(() => !restoreDefaults.isConnected, 'bundled presets restored');
+      const folder = await wait(
+        () => document.querySelector('input[aria-labelledby="upModels"]'),
+        'upscale folder',
+      );
+      const saveFolders = folder.closest('section').querySelector('button.primary');
+      const initialFolder = folder.value;
+      if (!saveFolders.disabled) throw Error('unchanged upscale save enabled');
+      const editFolder = (value) => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(
+          folder,
+          value,
+        );
+        folder.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      editFolder(initialFolder + '-edited');
+      await wait(() => !saveFolders.disabled, 'upscale changed');
+      editFolder(initialFolder);
+      await wait(() => saveFolders.disabled, 'upscale reverted');
       const cleanup = await wait(
         () =>
           [...document.querySelectorAll('button')].find(

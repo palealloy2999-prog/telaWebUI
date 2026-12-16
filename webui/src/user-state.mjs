@@ -40,29 +40,39 @@ function snapshot(value, image, records) {
 
 export async function initializeUserState(service, readLegacy) {
   const state = await service.userState();
-  const [oldHistory, oldAutoSave, oldGeneration, directory] = await Promise.all([
-    state.history === null ? readLegacy('jobs') : undefined,
-    state.preferences === null ? readLegacy('autoSave') : undefined,
-    state.generation === null ? readLegacy('generation-input') : undefined,
-    readLegacy('directory'),
-  ]);
   const errors = [];
   const attempt = async (fn) => {
     try {
       return await fn();
     } catch (e) {
-      errors.push(e.message);
+      errors.push(e instanceof Error ? e.message : String(e));
       return undefined;
     }
   };
+  const failedReads = new Set();
+  const optional = (key) =>
+    attempt(async () => {
+      try {
+        return await readLegacy(key);
+      } catch (error) {
+        failedReads.add(key);
+        throw error;
+      }
+    });
+  const [oldHistory, oldAutoSave, oldGeneration, directory] = await Promise.all([
+    state.history === null ? optional('jobs') : undefined,
+    state.preferences === null ? optional('autoSave') : undefined,
+    state.generation === null ? optional('generation-input') : undefined,
+    optional('directory'),
+  ]);
   const records = (state.history ?? oldHistory ?? [])
     .filter((j) => recordKind(j))
     .map((j) => (j.managed || !j.preset ? j : { ...j, preset: { ...j.preset, extraFlags: [] } }));
   const auto = state.preferences?.autoSave ?? oldAutoSave ?? true;
   const embed = state.preferences?.embedMetadata ?? true;
-  if (state.history === null)
+  if (state.history === null && !failedReads.has('jobs'))
     await attempt(() => service.saveHistory(records.filter((j) => !j.managed)));
-  if (state.preferences === null)
+  if (state.preferences === null && !failedReads.has('autoSave'))
     await attempt(() => service.savePreferences({ autoSave: auto, embedMetadata: embed }));
   let saved;
   let imageGeneration = state.imageGeneration;

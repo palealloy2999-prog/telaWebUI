@@ -2,6 +2,9 @@
   "locale": "zh-CN",
   "name": "简体中文",
   "text": {
+    "modelLocked": "任务排队、运行或保存时无法更改模型文件夹和映射。",
+    "noPresetHint": "输入名称创建预设，或恢复内置预设。",
+    "restoreBundled": "恢复内置预设",
     "upTitle": "超分辨率设置",
     "upModels": "模型文件夹",
     "upVaes": "VAE / 解码器文件夹",

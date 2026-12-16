@@ -39,7 +39,7 @@ export function useAppSession(image: boolean, notify: (s: string) => void) {
 
   const lifecycle = useJobLifecycle(
     { videoState, imageState, config, embedMetadata },
-    limits,
+    inputLoaded ? limits : undefined,
     notify,
   );
   const { loadHistory } = lifecycle;
@@ -73,10 +73,16 @@ export function useAppSession(image: boolean, notify: (s: string) => void) {
           dir = value.dir as SaveDirectory | undefined,
           auto = value.auto as boolean,
           saved = value.saved as SavedGeneration | undefined;
-        loadHistory(records);
+        setLimits(value.limits ?? defaultHistoryLimits);
+        setAutoSave(auto);
+        setEmbedMetadata(value.embed);
         setVideoDirectory(dir);
         try {
           setImageDirectory((await readState('image-directory')) as SaveDirectory | undefined);
+        } catch (e) {
+          notify(tr('inputRestore', errorMessage(e)));
+        }
+        try {
           if (value.imageGeneration) {
             const savedImage = await api.loadGeneration(value.imageGeneration);
             restoreImage(savedImage);
@@ -84,9 +90,7 @@ export function useAppSession(image: boolean, notify: (s: string) => void) {
         } catch (e) {
           notify(tr('inputRestore', errorMessage(e)));
         }
-        setLimits(value.limits ?? defaultHistoryLimits);
-        setAutoSave(auto ?? true);
-        setEmbedMetadata(value.embed);
+        loadHistory(records);
         if (saved)
           try {
             restoreVideo(saved);
@@ -98,6 +102,8 @@ export function useAppSession(image: boolean, notify: (s: string) => void) {
       })
       .catch((e) => {
         notify(tr('historyLoad', errorMessage(e)));
+        setAutoSave(false);
+        setEmbedMetadata(false);
         loadHistory([]);
         setInputLoaded(true);
       });

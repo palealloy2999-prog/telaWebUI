@@ -116,3 +116,52 @@ test('relative output checks real ancestors before mkdir while explicit external
   const external = await saveOutput(outside, job, download, false, root);
   assert.equal(path.dirname(external.savedPath), outside);
 });
+
+test('publish exposes only complete files and concurrent saves never replace one another', async (t) => {
+  const root = await temporary(t);
+  let source;
+  const pending = saveOutput(
+    root,
+    job,
+    async () =>
+      new Response(
+        new ReadableStream({
+          start(c) {
+            source = c;
+            c.enqueue(new Uint8Array([1]));
+          },
+        }),
+        { headers: { 'Content-Type': 'video/mp4' } },
+      ),
+  );
+  for (let i = 0; i < 100 && !(await fs.readdir(root)).length; i++)
+    await new Promise((r) => setTimeout(r, 10));
+  const midway = await fs.readdir(root);
+  source.close();
+  const outputs = await Promise.all([
+    pending,
+    saveOutput(root, job, download),
+    saveOutput(root, job, download),
+  ]);
+  assert.equal(midway.length, 1);
+  assert.ok(midway[0].endsWith('.part'));
+  assert.equal(new Set(outputs.map((o) => o.savedPath)).size, 3);
+  assert.equal((await fs.readdir(root)).length, 3);
+  assert.equal((await fs.stat(outputs[0].savedPath)).size, 1);
+});
+
+test(
+  'Windows publishes without hard links and preserves existing exports',
+  { skip: process.platform !== 'win32' },
+  async (t) => {
+    const root = path.join(await temporary(t), '日本語 テスト');
+    t.mock.method(fs, 'link', async () => {
+      throw Object.assign(new Error('unsupported'), { code: 'ENOTSUP' });
+    });
+    const first = await saveOutput(root, job, download);
+    const second = await saveOutput(root, job, download);
+    assert.notEqual(first.savedPath, second.savedPath);
+    assert.equal(await fs.readFile(first.savedPath, 'utf8'), 'mp4 bytes');
+    assert.equal((await fs.readdir(root)).length, 2);
+  },
+);

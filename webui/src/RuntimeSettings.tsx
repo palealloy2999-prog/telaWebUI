@@ -13,6 +13,7 @@ const pathExamples = {
 
 const json = (v: unknown) => JSON.stringify(v, null, 2);
 export function RuntimeSettings({
+  modelLocked,
   config,
   presets,
   status,
@@ -26,6 +27,7 @@ export function RuntimeSettings({
   working: boolean;
   run: (task: () => Promise<void>) => Promise<void>;
   notify: (s: string) => void;
+  modelLocked: boolean;
   config: Config;
   presets: Preset[];
   status?: LauncherStatus;
@@ -86,6 +88,7 @@ export function RuntimeSettings({
               aria-labelledby={key + '-heading'}
               placeholder={pathExamples[key]}
               value={draft[key]}
+              disabled={key === 'comfyModels' && modelLocked}
               readOnly={key === 'telaPath'}
               onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}
             />
@@ -103,6 +106,7 @@ export function RuntimeSettings({
           </div>
         </div>
       ))}
+      {modelLocked && <p className="hint">{tr('modelLocked')}</p>}
       {validation && <pre>{validation}</pre>}
       <details>
         <FieldHeading as="summary" id="mapping-heading" topic="mapping">
@@ -110,6 +114,7 @@ export function RuntimeSettings({
         </FieldHeading>
         <p className="hint">{tr('mapHint')}</p>
         <textarea
+          disabled={modelLocked}
           aria-labelledby="mapping-heading"
           rows={10}
           value={mapping}

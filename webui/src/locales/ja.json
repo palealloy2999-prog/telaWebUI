@@ -2,6 +2,9 @@
   "locale": "ja",
   "name": "日本語",
   "text": {
+    "modelLocked": "ジョブの待機・実行・保存中はモデルとフォルダの対応を変更できません。",
+    "noPresetHint": "名前を入力して新規作成するか、付属プリセットを復元してください。",
+    "restoreBundled": "付属プリセットを復元",
     "upTitle": "アップスケール設定",
     "upModels": "モデルフォルダ",
     "upVaes": "VAE・デコーダーフォルダ",

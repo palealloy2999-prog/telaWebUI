@@ -151,6 +151,7 @@ export const api = {
   config: () => request<Config>('/launcher/config'),
   saveConfig: (config: Config) => request<Config>('/launcher/config', 'PUT', config),
   presets: () => request<Preset[]>('/launcher/presets'),
+  restorePresets: () => request<Preset[]>('/launcher/presets', 'POST', {}),
   savePreset: (p: Preset) =>
     request<Preset>(`/launcher/presets/${encodeURIComponent(p.name)}`, 'PUT', p),
   deletePreset: (name: string) =>

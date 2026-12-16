@@ -6,6 +6,7 @@ import os from 'node:os';
 import { Readable } from 'node:stream';
 import {
   initializeUserData,
+  restoreBundledPresets,
   storeReference,
   referenceFile,
   saveGeneration,
@@ -543,4 +544,64 @@ test('unknown or invalid schema never triggers a legacy move', async (t) => {
     assert.equal(await fs.readFile(marker, 'utf8'), value);
     await fs.access(legacy);
   }
+});
+
+test('directory failure is isolated from server history, preferences and other legacy reads', async () => {
+  const history = Array.from({ length: 10 }, (_, i) => ({
+    localId: String(i),
+    status: 'completed',
+    params: { mode: 'T2VA' },
+  }));
+  const state = {
+    history,
+    historyLimits: { video: 10, image: 5 },
+    preferences: { autoSave: false, embedMetadata: false },
+  };
+  const result = await initializeUserState({ userState: async () => state }, async () => {
+    throw Error('directory unavailable');
+  });
+  assert.equal(result.records.length, 10);
+  assert.equal(result.limits.video, 10);
+  assert.equal(result.embed, false);
+  assert.equal(result.auto, false);
+  assert.deepEqual(result.errors, ['directory unavailable']);
+  const unavailable = await initializeUserState(
+    {
+      userState: async () => ({ history: null, preferences: null }),
+      saveHistory: assert.fail,
+      savePreferences: assert.fail,
+    },
+    async () => {
+      throw Error('offline');
+    },
+  );
+  assert.deepEqual(unavailable.errors, ['offline', 'offline', 'offline']);
+});
+test('schema recovers from a completed backup only and never replays moves', async (t) => {
+  const root = await temporary(t);
+  await fs.cp(new URL('../defaults/', import.meta.url), path.join(root, 'defaults'), {
+    recursive: true,
+  });
+  const { userDir, presetsDir } = await initializeUserData(root);
+  const marker = path.join(userDir, '.schema');
+  await fs.writeFile(path.join(root, 'launcher.config.json'), 'old');
+  await fs.writeFile(marker, 'invalid');
+  await initializeUserData(root, { log: () => {} });
+  assert.equal(
+    (await fs.readdir(userDir)).filter((n) => n.startsWith('.schema.corrupt-')).length,
+    1,
+  );
+  assert.equal(JSON.parse(await fs.readFile(marker, 'utf8')).version, 1);
+  await fs.unlink(marker);
+  await initializeUserData(root, { log: () => {} });
+  assert.equal(await fs.readFile(path.join(root, 'launcher.config.json'), 'utf8'), 'old');
+  await fs.writeFile(marker, '{"version":2}');
+  await assert.rejects(initializeUserData(root), /schema/);
+  const file = path.join(presetsDir, 'ref2va-int8.json');
+  await fs.writeFile(file, 'private');
+  const missing = path.join(presetsDir, 'minimax-h3-image-int8.json');
+  await fs.unlink(missing);
+  await restoreBundledPresets(root, presetsDir);
+  assert.equal(await fs.readFile(file, 'utf8'), 'private');
+  await fs.access(missing);
 });

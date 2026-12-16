@@ -2,6 +2,9 @@
   "locale": "en",
   "name": "English",
   "text": {
+    "modelLocked": "Model folders and mappings are locked while jobs are queued, running or saving.",
+    "noPresetHint": "Enter a name to create a preset or restore the bundled presets.",
+    "restoreBundled": "Restore bundled presets",
     "upTitle": "Upscale settings",
     "upModels": "Model folder",
     "upVaes": "VAE / decoder folder",

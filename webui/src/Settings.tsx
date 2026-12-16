@@ -12,6 +12,7 @@ import { RuntimeSettings } from './RuntimeSettings';
 import { PresetSettings } from './PresetSettings';
 import { HistorySettings } from './HistorySettings';
 export function Settings({
+  modelLocked,
   upscaleCatalog,
   onUpscaleSaved,
   active,
@@ -29,6 +30,7 @@ export function Settings({
   dirtyChange,
   importedPreset,
 }: {
+  modelLocked: boolean;
   llmContext?: ReturnType<typeof promptContext>;
   active: boolean;
   upscaleCatalog?: UpscaleCatalog;
@@ -71,6 +73,7 @@ export function Settings({
     <div className="settings-grid">
       <div className="runtime-settings">
         <RuntimeSettings
+          modelLocked={modelLocked}
           {...common}
           config={config}
           presets={presets}

@@ -331,9 +331,10 @@ export default function App() {
             metadataCheckbox={metadataCheckbox}
           />
         </div>
-        {config && allPresets.length > 0 && (
+        {config && (
           <div hidden={tab !== 'settings'}>
             <Settings
+              modelLocked={jobs.some(pendingJob) || sending}
               upscaleCatalog={upscaleCatalog}
               onUpscaleSaved={setUpscaleCatalog}
               active={tab === 'settings'}

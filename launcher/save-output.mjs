@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { recordKind } from '../shared/workspace.mjs';
 import { inside } from './core.mjs';
 import fs from 'node:fs/promises';
@@ -53,15 +56,44 @@ export async function outputPath(base, directory, create = false) {
   return current;
 }
 
-async function reserveOutput(root, stem, image) {
+// Publish a complete file without replacing another writer's output.
+async function publishOutput(root, temp, stem, image) {
   for (let i = 0; i < 1000; i++) {
     const base = `${stem}${i ? '_' + i : ''}`;
-    const videoPath = path.join(root, base + (image ? '.png' : '.mp4'));
+    const destination = path.join(root, base + (image ? '.png' : '.mp4'));
     try {
-      const video = await fs.open(videoPath, 'wx');
-      return { video, videoPath };
+      await fs.link(temp, destination);
+      return destination;
     } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
+      if (error.code === 'EEXIST') continue;
+      if (
+        process.platform !== 'win32' ||
+        !['ENOTSUP', 'ENOSYS', 'EINVAL', 'EPERM', 'UNKNOWN'].includes(error.code)
+      )
+        throw error;
+      // Volumes without hard links (e.g. exFAT). File.Move fails if the target exists.
+      const shell = path.join(
+        process.env.SystemRoot,
+        'System32',
+        'WindowsPowerShell',
+        'v1.0',
+        'powershell.exe',
+      );
+      try {
+        await promisify(execFile)(
+          shell,
+          [
+            '-NoProfile',
+            '-NonInteractive',
+            '-Command',
+            '$ErrorActionPreference="Stop"; [IO.File]::Move($env:TELA_PART, $env:TELA_DEST)',
+          ],
+          { windowsHide: true, env: { ...process.env, TELA_PART: temp, TELA_DEST: destination } },
+        );
+        return destination;
+      } catch (moveError) {
+        if (!(await fs.lstat(destination).catch(() => null))) throw moveError;
+      }
     }
   }
   throw new Error('保存ファイル名の空きを確保できませんでした');
@@ -75,7 +107,7 @@ export async function saveOutput(directory, job, download, embed = false, base) 
   const image = recordKind(job) === 'image';
   const stem = artifactStem(job);
   const response = await download(job.telaJobId);
-  let files;
+  let temp;
   try {
     if (!response.ok || !response.body)
       throw new Error('成果物を取得できません（再起動・期限切れの可能性）');
@@ -87,29 +119,34 @@ export async function saveOutput(directory, job, download, embed = false, base) 
     const root = await outputPath(base, directory, true);
     if (root !== (await outputPath(base, directory))) throw new Error('出力先が変更されました');
     const png = image && embed ? await embedPng(await response.blob(), job) : null;
-    files = await reserveOutput(root, stem, image);
+    const staging = path.join(root, '.' + randomUUID() + '.part');
+    const output = await fs.open(staging, 'wx');
+    temp = staging;
     await pipeline(
       Readable.fromWeb(png ? png.stream() : response.body),
-      files.video.createWriteStream(),
+      output.createWriteStream({ flush: true }),
     );
     if (embed && !image) {
-      const { box, patch, offset } = await metadataPlan(await openAsBlob(files.videoPath), job);
-      const file = await fs.open(files.videoPath, 'r+');
+      const { box, patch, offset } = await metadataPlan(await openAsBlob(temp), job);
+      const file = await fs.open(temp, 'r+');
       try {
         if (patch) await writeAll(file, patch.bytes, patch.offset);
         await writeAll(file, box, offset);
         await file.truncate(offset + box.length);
+        await file.sync();
       } finally {
         await file.close();
       }
     }
-    return { savedPath: files.videoPath };
+    if (root !== (await outputPath(base, directory))) throw new Error('出力先が変更されました');
+    return { savedPath: await publishOutput(root, temp, stem, image) };
   } catch (error) {
     await response.body?.cancel().catch(() => {});
-    if (files) {
-      await files.video.close().catch(() => {});
-      await fs.unlink(files.videoPath).catch(() => {});
-    }
     throw error;
+  } finally {
+    if (temp)
+      await fs.unlink(temp).catch((error) => {
+        if (error.code !== 'ENOENT') console.warn('一時出力の削除失敗', error.code);
+      });
   }
 }

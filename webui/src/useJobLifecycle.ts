@@ -20,7 +20,7 @@ type SaveContext = {
 // Keep one queue observer and one browser-save owner across tab changes.
 export function useJobLifecycle(
   currentSave: SaveContext,
-  limits: HistoryLimits,
+  limits: HistoryLimits | undefined,
   notify: (s: string) => void,
 ) {
   const [saving, setSaving] = useState<string>();
@@ -43,15 +43,16 @@ export function useJobLifecycle(
     historyRestored.current = history.filter((j) => !j.managed);
   }, []);
   useEffect(() => {
-    if (!loaded || historyRestored.current === undefined) return;
+    if (!limits || !loaded || historyRestored.current === undefined) return;
     const legacy = jobs.filter((job) => !job.managed);
     const previous = historyRestored.current;
     if (previous.length === legacy.length && previous.every((j, i) => j === legacy[i])) return;
     historyRestored.current = legacy;
     api.saveHistory(legacy).catch((e) => notify(tr('historySave', errorMessage(e))));
-  }, [jobs, loaded, notify]);
+  }, [jobs, loaded, limits, notify]);
   const browserSaving = useRef(new Set<string>());
   useEffect(() => {
+    if (!limits || !loaded) return;
     const current = useJobs.getState().items;
     const retained: JobRecord[] = retainJobs(current, limits, true);
     const kept = retained.map((j) =>
@@ -64,7 +65,7 @@ export function useJobLifecycle(
     const ids = new Set(kept.map((j) => j.localId));
     for (const set of [browserSaving.current, restoredCompleted.current])
       for (const id of set) if (!ids.has(id)) set.delete(id);
-  }, [jobs, limits]);
+  }, [jobs, limits, loaded]);
   const saveContext = useRef(currentSave);
   saveContext.current = currentSave;
   const save = useCallback(
@@ -110,6 +111,6 @@ export function useJobLifecycle(
     },
     [notify],
   );
-  useJobPolling(loaded, save, submitting, restoredCompleted, browserSaving);
+  useJobPolling(loaded && !!limits, save, submitting, restoredCompleted, browserSaving);
   return { jobs, loaded, clock, saving, save, submitting, loadHistory };
 }

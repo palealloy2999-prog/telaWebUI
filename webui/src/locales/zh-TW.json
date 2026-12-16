@@ -2,6 +2,9 @@
   "locale": "zh-TW",
   "name": "繁體中文",
   "text": {
+    "modelLocked": "工作排隊、執行或儲存時無法變更模型資料夾和對應設定。",
+    "noPresetHint": "輸入名稱建立預設集，或還原內建預設集。",
+    "restoreBundled": "還原內建預設集",
     "upTitle": "超解析度設定",
     "upModels": "模型資料夾",
     "upVaes": "VAE / 解碼器資料夾",

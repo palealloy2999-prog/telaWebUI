@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { randomBytes } from 'node:crypto';
 import { uiSession } from './session.mjs';
 import http from 'node:http';
@@ -30,7 +31,7 @@ import { createCpuUsageReader, createGpuMemoryReader } from './memory.mjs';
 import { generationDefaults } from './generation-defaults.mjs';
 import { saveOutput } from './save-output.mjs';
 import { createSavedVideos } from './saved-videos.mjs';
-import { initializeUserData, readPresetFile } from './user-data.mjs';
+import { initializeUserData, readPresetFile, restoreBundledPresets } from './user-data.mjs';
 import {
   atomicJson,
   commandFor,
@@ -100,6 +101,9 @@ export async function createLauncher(
     external = false,
     lastError = null,
     generation = 0;
+  let updatingModels = false;
+  const sameLibrary = (a, b) =>
+    a.comfyModels === b.comfyModels && isDeepStrictEqual(a.folderSources, b.folderSources);
   let directVideos = 0;
   let closing = false;
   const engine = createEngineLock();
@@ -460,8 +464,7 @@ export async function createLauncher(
               argv: applied?.argv,
               env: applied?.env,
             }) &&
-          config.comfyModels === activeConfig.comfyModels &&
-          JSON.stringify(config.folderSources) === JSON.stringify(activeConfig.folderSources);
+          sameLibrary(config, activeConfig);
         if (!same) await restartLocked(preset, false, upscaleSpec, command);
         return {
           serverGeneration: generation,
@@ -641,7 +644,10 @@ export async function createLauncher(
         const upscaleSpec = await upscale.resolve(params.upscale);
         if (upscaleSpec && options.some((v) => /^(-+)?upscaler=/i.test(v)))
           throw new InputError('Duplicate upscaler settings');
-        await commandFor(config, root, preset, upscaleSpec, catalog);
+        const checkedConfig = config;
+        await commandFor(checkedConfig, root, preset, upscaleSpec, catalog);
+        if (updatingModels || !sameLibrary(checkedConfig, config))
+          throw new InputError('モデル設定が変更されました。再度実行してください');
         if (llm.status().busy) throw new InputError('LLM処理中です');
         return json(
           res,
@@ -694,6 +700,10 @@ export async function createLauncher(
             url.searchParams.get('model') || '',
           ),
         );
+      if (route === '/launcher/presets' && method === 'POST') {
+        await restoreBundledPresets(root, presetsDir);
+        return json(res, 200, await listPresets());
+      }
       if (route === '/launcher/presets' && method === 'GET') return json(res, 200, await presets());
       if (/^\/launcher\/presets\//.test(route)) {
         const name = presetName(decodeURIComponent(route.slice('/launcher/presets/'.length)));
@@ -720,14 +730,24 @@ export async function createLauncher(
             if (Object.hasOwn(incoming, 'telaPath') && incoming.telaPath !== config.telaPath)
               throw new InputError('telaPath は user/launcher.config.json でのみ変更できます');
             const next = validateConfig({ ...incoming, telaPath: config.telaPath }, root);
-            if (next.comfyModels === path.resolve(root, defaultModelRoot))
-              await prepareDefaultModels(root);
-            if (!(await fs.stat(next.comfyModels)).isDirectory())
-              throw new InputError('モデルルートにフォルダを指定してください');
-            const stored = storedConfig(next, root);
-            await atomicJson(configFile, stored);
-            config = next;
-            return json(res, 200, stored);
+            const changesLibrary = !sameLibrary(config, next);
+            if (changesLibrary && (queue.active() || directVideos))
+              throw new InputError(
+                'ジョブの待機・実行・保存中はモデルとフォルダの対応を変更できません',
+              );
+            updatingModels = changesLibrary;
+            try {
+              if (next.comfyModels === path.resolve(root, defaultModelRoot))
+                await prepareDefaultModels(root);
+              if (!(await fs.stat(next.comfyModels)).isDirectory())
+                throw new InputError('モデルルートにフォルダを指定してください');
+              const stored = storedConfig(next, root);
+              await atomicJson(configFile, stored);
+              config = next;
+              return json(res, 200, stored);
+            } finally {
+              updatingModels = false;
+            }
           });
         }
       }
