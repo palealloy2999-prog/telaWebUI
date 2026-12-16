@@ -1,3 +1,4 @@
+import { InputError } from '../shared/input-error.mjs';
 import { validatePreset } from './core.mjs';
 import { scheduledParams, validSeed } from '../shared/generation.mjs';
 import { validWorkspaceResolution } from '../shared/dimensions.mjs';
@@ -18,7 +19,7 @@ export function validateJob(b) {
     typeof b.record.localId !== 'string' ||
     !/^[a-zA-Z0-9-]{1,80}$/.test(b.record.localId)
   )
-    throw new Error('ジョブIDが不正です');
+    throw new InputError('ジョブIDが不正です');
   const preset = validatePreset(b.preset);
   if (preset.type === 'image') {
     if (
@@ -33,30 +34,30 @@ export function validateJob(b) {
       b.record.params.frames !== 1 ||
       !Array.isArray(b.payload?.refs)
     )
-      throw new Error('Invalid image request');
+      throw new InputError('Invalid image request');
     b.record.params = workspaceParams(b.record.params, true);
     b.payload.response_format = 'url';
     b.payload.output_format = 'png';
     delete b.payload.audio;
     delete b.payload.frames;
-  } else if (b.record.params?.mode === 'Image') throw new Error('Image preset required');
+  } else if (b.record.params?.mode === 'Image') throw new InputError('Image preset required');
   if (!b.payload || typeof b.payload.prompt !== 'string')
-    throw new Error('生成リクエストが不正です');
+    throw new InputError('生成リクエストが不正です');
   validSeed(b.payload.seed);
   if (b.payload.seed !== b.record.params?.seed)
-    throw new Error('送信Seedと履歴のSeedが一致しません');
+    throw new InputError('送信Seedと履歴のSeedが一致しません');
   if (
     !b.record.params ||
     !validWorkspaceResolution(b.record.params, preset.type === 'image') ||
     b.payload.size !== b.record.params.size
   )
-    throw new Error('生成設定と送信する解像度が一致しません');
+    throw new InputError('生成設定と送信する解像度が一致しません');
   const options = b.payload.options ?? [];
   if (
     !Array.isArray(options) ||
     options.some((v) => typeof v !== 'string' || /^(?:--)?(?:seed|steps)=/i.test(v))
   )
-    throw new Error('Seedとstepsは生成設定で指定してください');
+    throw new InputError('Seedとstepsは生成設定で指定してください');
   if (
     options.some(
       (value) =>
@@ -64,7 +65,7 @@ export function validateJob(b) {
         !(preset.type === 'image' ? imageOptions : jobOptions).has(value.split('=', 1)[0]),
     )
   )
-    throw new Error('生成リクエストに未対応のオプションが含まれています');
+    throw new InputError('生成リクエストに未対応のオプションが含まれています');
   const explicit = options.findLast((v) => v.startsWith('knots='));
   const params = scheduledParams(
     {
@@ -89,7 +90,7 @@ export function validateJob(b) {
   params.model = b.payload.model || '';
   const kind = assertKind(params, preset, b.kind);
   if (b.record.preset && recordKind({ params, preset: b.record.preset }) !== kind)
-    throw Error('Invalid record preset');
+    throw new InputError('Invalid record preset');
   const refs = b.record.refs ?? [];
   if (
     !Array.isArray(refs) ||
@@ -101,10 +102,10 @@ export function validateJob(b) {
         (kind === 'image' && r.kind !== 'picture'),
     )
   )
-    throw Error('Invalid references');
+    throw new InputError('Invalid references');
   const active = refs.filter((r) => r.enabled);
   if (!Array.isArray(b.payload.refs) || active.length !== b.payload.refs.length)
-    throw Error('Reference count mismatch');
+    throw new InputError('Reference count mismatch');
   for (const [i, ref] of b.payload.refs.entries()) {
     const media = active[i].kind === 'picture' ? 'image' : active[i].kind;
     const inline = typeof ref === 'string';
@@ -115,7 +116,7 @@ export function validateJob(b) {
       !/^(image|audio|video)\/[\w.+-]+$/.test(type) ||
       (kind === 'image' && !/^image\/(png|jpeg|webp|bmp)$/i.test(type))
     )
-      throw Error('Invalid media type');
+      throw new InputError('Invalid media type');
     if (!inline) b.payload.refs[i] = { storageKey: ref.storageKey, type };
   }
   if (kind === 'video') {
@@ -128,11 +129,11 @@ export function validateJob(b) {
       b.payload.response_format !== undefined ||
       b.payload.image !== undefined
     )
-      throw Error('Invalid video request');
+      throw new InputError('Invalid video request');
     const pictures = active.filter((r) => r.kind === 'picture').length;
     const needed = { T2VA: 0, I2VA: 1, FL2VA: 2 }[params.mode];
     if (needed !== undefined && (pictures !== needed || active.some((r) => r.kind === 'video')))
-      throw Error('Invalid mode references');
+      throw new InputError('Invalid mode references');
   }
 
   const record = {
@@ -170,6 +171,6 @@ export function resolveOutput(queue, request, generation) {
     job.telaJobId !== request.telaJobId ||
     recordKind(request) !== recordKind(job)
   )
-    throw Error('Unknown or expired output');
+    throw new InputError('Unknown or expired output');
   return job;
 }

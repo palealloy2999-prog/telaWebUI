@@ -1,3 +1,4 @@
+import { InputError } from './input-error.mjs';
 export const upscaleScales = [1.5, 2, 2.5, 3, 4];
 export const upscaleDefaults = {
   models: 'user/tela-data/models/upscale_models',
@@ -16,6 +17,6 @@ export function upscaleSelection(value) {
   const file = (name) =>
     typeof name === 'string' && /^[^\\/:=\p{Cc}]+\.safetensors$/iu.test(name);
   if (!file(value?.model) || !file(value?.vae) || !upscaleScales.includes(value.scale))
-    throw new Error('Invalid upscale model, decoder or scale');
+    throw new InputError('Invalid upscale model, decoder or scale');
   return { model: value.model, vae: value.vae, scale: value.scale };
 }

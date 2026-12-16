@@ -16,6 +16,9 @@
     "cacheTmp": "临时文件",
     "cachePrompts": "提示词缓存",
     "cacheWeights": "文本编码器缓存",
+    "cacheUnusedRefs": "删除未使用的参考文件",
+    "cacheConfirmRefs": "删除未使用的参考文件副本？将保留图像和视频的已保存输入、历史记录及最近10分钟内的文件。原始素材不会被删除。",
+    "cacheRemovedRefs": "已删除 {0} 个参考文件。",
     "cacheAll": "全部清除",
     "cacheConfirm": "清除选中的文件（{0}）？",
     "cacheConfirmAll": "删除临时文件并清除两项缓存？重建文本编码器缓存需要额外时间。",
@@ -265,8 +268,8 @@
     "reloadPicture": "重新加载图片"
   },
   "help": {
-    "cacheTmp": "tela 生成的临时视频和未完成的文件。启动时会清理已退出进程留下的文件。",
-    "cachePrompts": "已编码的视频提示词和参考输入。tela 将此缓存的目标大小设为 1 GB。",
+    "cacheTmp": "临时视频和磁盘暂存文件（spill）。启动、手动停止和退出时清理已结束进程留下的文件。",
+    "cachePrompts": "提示词和参考素材的编码结果。手动停止 tela 或退出启动器时删除，切换模型时保留。",
     "cacheWeights": "转换后的 Qwen3-VL NVFP4 权重会一直保留，直到手动清除。重建可能需要一些时间。",
     "generation": "选择预设并调整生成设置。将带有元数据的 MP4 拖到这里即可恢复设置。",
     "jobs": "查看当前生成阶段和已用时间。",

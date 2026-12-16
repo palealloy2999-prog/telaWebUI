@@ -46,6 +46,7 @@ start-ui.cmd → Node.js ランチャー（127.0.0.1）
 | データ | 置き場所と復元 |
 | --- | --- |
 | 最後の入力 | `user/generation.json` と `user/image-generation.json`。参照本体は `user/references/`。ブラウザのフォルダハンドルは別管理 |
+| 参照の整理 | `launcher/reference-cleanup.mjs`。手動操作のみ。履歴には有効な参照の保存キーを記録し、旧記録はサイズが一致する候補を残す。生成入力・旧画像バックアップも照合し、キーを共有用METAに含めない |
 | キュー | 実行中を含め16件。WebUIからのジョブJSONは2 MiBまで。telaへの送信サイズで1件256 MiB、合計512 MiBまで。これらはプロセスのRAM上限ではない |
 | 履歴 | `user/history.json` と `user/image-history.json`。成功分を各既定5件。`history-limits.json` で変更。0件でも直近の結果はジョブ欄から保存可能 |
 | 保存結果 | MP4・PNGは指定先に残る。履歴や `saved-videos.json` の索引から外れても本体は消さない。履歴はバックアップではない |

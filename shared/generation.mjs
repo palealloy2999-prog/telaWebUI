@@ -1,3 +1,4 @@
+import { InputError } from './input-error.mjs';
 import { recordKind, defaultsFor } from './workspace.mjs';
 import { validWorkspaceResolution, aspectRatios, resolutionFor } from './dimensions.mjs';
 /** @param {Array<{status:string, preset?:{type?:string}, createdAt:number, params:any}>} history */
@@ -34,8 +35,8 @@ export function formDefaults(defaults = {}, fallback = {}) {
   };
 }
 export function validSeed(seed, zero = 'Seed 0 は乱数になります', invalid = 'Invalid seed') {
-  if (seed === 0) throw new Error(zero);
-  if (!Number.isSafeInteger(seed) || seed < 1) throw new Error(invalid);
+  if (seed === 0) throw new InputError(zero);
+  if (!Number.isSafeInteger(seed) || seed < 1) throw new InputError(invalid);
   return seed;
 }
 export function schedule(params, preset = {}, invalid = 'Invalid knots') {
@@ -74,6 +75,6 @@ export function schedule(params, preset = {}, invalid = 'Invalid knots') {
 }
 export function scheduledParams(params, preset = {}, invalid) {
   const { steps, knots, error } = schedule(params, preset, invalid);
-  if (error) throw new Error(error);
+  if (error) throw new InputError(error);
   return knots ? { ...params, steps, advanced: { ...params.advanced, knots } } : params;
 }

@@ -138,6 +138,24 @@ async function exerciseWorkspace() {
         return response;
       };
       const jobs = async () => await (await real('/launcher/jobs')).json();
+      await tab('設定');
+      const cleanup = await wait(
+        () =>
+          [...document.querySelectorAll('button')].find(
+            (b) => b.textContent.trim() === '未使用の参照を削除' && !b.disabled,
+          ),
+        'reference cleanup',
+      );
+      const confirm = window.confirm;
+      let question = '';
+      window.confirm = (text) => {
+        question = text;
+        return false;
+      };
+      cleanup.click();
+      window.confirm = confirm;
+      if (!question.includes('10分')) throw Error('reference cleanup confirmation');
+      await tab('動画生成');
       await tab('Run');
       await wait(() => received, 'job response');
       if (find('画像生成')) throw Error('tab lock lost during submit');

@@ -63,7 +63,7 @@ test('upscale catalog uses local defaults, checks decoder scale and refuses ambi
   assert.deepEqual((await catalog.settings()).choices, [
     { name: model, fixed: 4, decoders: [vae] },
   ]);
-  const scans = t.mock.method(fs, 'readdir');
+  const scans = t.mock.method(fs, 'opendir');
   assert.match(await catalog.resolve(selected), /:x4:vae=/);
   await catalog.resolve(selected);
   assert.equal(scans.mock.callCount(), 2);
@@ -321,6 +321,13 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
   await listen();
   const state = await request('/launcher/user-state');
   assert.equal(state.history.length, 3);
+  assert.equal(state.history.find((job) => job.localId === 'one').refs[0].storageKey, storageKey);
+  const retained = path.join(root, 'user', 'references', storageKey + '.bin');
+  await fs.utimes(retained, 100, 100);
+  assert.deepEqual(await request('/launcher/cache', 'DELETE', { scope: 'references' }), {
+    removed: 0,
+  });
+  await fs.access(retained);
   assert.ok(state.history.every((j) => j.status === 'completed'));
   const historyFile = path.join(root, 'user', 'history.json');
   const before = await fs.stat(historyFile, { bigint: true });

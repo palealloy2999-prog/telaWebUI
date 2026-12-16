@@ -4,6 +4,9 @@ import http from 'node:http';
 import { createHistory } from './history.mjs';
 import { createQueue } from './queue.mjs';
 import { createEngineLock } from './engine-lock.mjs';
+import { directoryEntries } from './scan.mjs';
+import { clearUnusedReferences } from './reference-cleanup.mjs';
+import { InputError } from '../shared/input-error.mjs';
 import { createUpscale } from './upscale.mjs';
 import { userRoutes } from './user-routes.mjs';
 import { validateJob } from './jobs.mjs';
@@ -80,7 +83,7 @@ export async function createLauncher(
   const authorize = uiSession(webPort, development);
   let nativeKey;
   function managedHeaders() {
-    if (!child || !nativeKey) throw new Error('管理下のtelaが起動していません');
+    if (!child || !nativeKey) throw new InputError('管理下のtelaが起動していません');
     return { 'X-API-Key': nativeKey };
   }
   function nativeFetch(route, options = {}) {
@@ -105,10 +108,10 @@ export async function createLauncher(
     modelRoot: () => storedConfig(config, root).comfyModels,
     async beforeRun(settings) {
       if (closing || engine.busy || directVideos || queue.active())
-        throw new Error('動画処理中はLLMを実行できません');
+        throw new InputError('動画処理中はLLMを実行できません');
       const health = await getHealth();
       if (health?.jobs_queued || health?.jobs_in_progress || ((child || health) && !health?.ready))
-        throw new Error('telaの起動・動画処理が終わるまでお待ちください');
+        throw new InputError('telaの起動・動画処理が終わるまでお待ちください');
       if (settings.device === 'CUDA' && health) await nativeRequest('/free', 'POST', {});
     },
   });
@@ -125,10 +128,17 @@ export async function createLauncher(
     let bytes = 0;
     for await (const chunk of req) {
       bytes += chunk.length;
-      if (bytes > limit) throw new Error('保存するデータが本文の上限を超えています');
+      if (bytes > limit) throw new InputError('保存するデータが本文の上限を超えています');
       chunks.push(chunk);
     }
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    let value;
+    try {
+      value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    } catch {
+      throw new InputError('JSONの形式が不正です');
+    }
+    if (!value || typeof value !== 'object') throw new InputError('JSONの形式が不正です');
+    return value;
   }
   function portOpen(port) {
     return new Promise((resolve) => {
@@ -155,13 +165,13 @@ export async function createLauncher(
     }
   }
   async function stopOwned(force = false) {
-    if (external) throw new Error('外部起動プロセスは停止できません');
+    if (external) throw new InputError('外部起動プロセスは停止できません');
     if (!child) return;
     const proc = child;
     const health = force ? null : await getHealth();
     if (child !== proc) return;
     if (!force && health && (health.jobs_queued || health.jobs_in_progress))
-      throw new Error('キュー / 実行中ジョブがあります。確認して停止してください');
+      throw new InputError('キュー / 実行中ジョブがあります。確認して停止してください');
     if (closing) {
       // Use the owned handle immediately, even if taskkill cannot be started.
       proc.kill('SIGKILL');
@@ -201,19 +211,31 @@ export async function createLauncher(
     applied = null;
   }
   async function manual(operation) {
-    if (closing) throw new Error('WebUIを終了中です');
-    if (llm.status().busy) throw new Error('LLM処理中です');
-    if (queue.active() || engine.busy) throw new Error('ジョブまたは起動操作中です');
+    if (closing) throw new InputError('WebUIを終了中です');
+    if (llm.status().busy) throw new InputError('LLM処理中です');
+    if (queue.active() || engine.busy) throw new InputError('ジョブまたは起動操作中です');
     return engine.run(operation);
   }
+  async function cleanupAfterStop() {
+    if (
+      child ||
+      (await portOpen(activeConfig.telaPort)) ||
+      (config.telaPort !== activeConfig.telaPort && (await portOpen(config.telaPort)))
+    )
+      return;
+    await manageCache(userDir, 'shutdown').catch((error) => log(error.message));
+  }
   function stop(force = false) {
-    return manual(() => stopOwned(force));
+    return manual(async () => {
+      await stopOwned(force);
+      await cleanupAfterStop();
+    });
   }
   function restart(raw, force = false, upscaleSpec) {
     return manual(() => restartLocked(raw, force, upscaleSpec));
   }
   async function restartLocked(raw, force, upscaleSpec, preparedCommand) {
-    if (closing) throw new Error('WebUIを終了中です');
+    if (closing) throw new InputError('WebUIを終了中です');
     lastError = null;
     try {
       const p = validatePreset(raw);
@@ -225,12 +247,12 @@ export async function createLauncher(
         if (!child) external = occupied;
         if (occupied) {
           if (!child) activeConfig = structuredClone(config);
-          throw new Error('telaポートは外部プロセスが使用中です');
+          throw new InputError('telaポートは外部プロセスが使用中です');
         }
       }
       await stopOwned(force);
       await prepareModelView(config, root);
-      if (closing) throw new Error('WebUIを終了中です');
+      if (closing) throw new InputError('WebUIを終了中です');
       activeConfig = structuredClone(config);
       const key = randomBytes(32).toString('hex');
       const proc = spawnEngine(command.executable, command.argv, {
@@ -427,7 +449,7 @@ export async function createLauncher(
     },
     prepare: (preset, upscaleSpec) =>
       engine.run(async () => {
-        if (closing) throw new Error('WebUIを終了中です');
+        if (closing) throw new InputError('WebUIを終了中です');
         await llm.stop();
         const command = await commandFor(config, root, preset, upscaleSpec, catalog);
         const same =
@@ -504,7 +526,10 @@ export async function createLauncher(
     body,
     json,
   });
+  let referenceUsers = 0;
+  let cleaning = false;
   const server = http.createServer(async (req, res) => {
+    let usingReferences = false;
     try {
       const url = new URL(req.url, `http://127.0.0.1:${webPort}`),
         route = url.pathname,
@@ -512,6 +537,21 @@ export async function createLauncher(
       const access = authorize(req, route);
       if (!access) return json(res, 403, { error: 'WebUI session or origin rejected' });
       if (access !== true) return json(res, 200, access);
+      if (
+        route === '/launcher/references' ||
+        route.startsWith('/launcher/references/') ||
+        (method !== 'GET' &&
+          [
+            '/launcher/jobs',
+            '/launcher/generation',
+            '/launcher/history',
+            '/launcher/history-limits',
+          ].includes(route))
+      ) {
+        if (cleaning) return json(res, 409, { error: '参照ファイルを整理中です' });
+        referenceUsers++;
+        usingReferences = true;
+      }
       if (route === '/launcher/upscale' && method === 'GET')
         return json(res, 200, await upscale.settings());
       if (route === '/launcher/upscale' && method === 'PUT')
@@ -520,19 +560,30 @@ export async function createLauncher(
         return json(res, 200, await manageCache(userDir));
       if (route === '/launcher/cache' && method === 'DELETE') {
         const { scope } = await body(req, 1024);
-        if (!['tmp', 'prompts', 'weights', 'all'].includes(scope))
+        if (!['tmp', 'prompts', 'weights', 'all', 'references'].includes(scope))
           return json(res, 400, { error: 'Invalid cache scope' });
         if (closing || child || engine.busy || directVideos || queue.active())
           return json(res, 409, {
             error: 'Stop tela and finish queued jobs first.',
           });
+        if (scope === 'references' && referenceUsers)
+          return json(res, 409, { error: '参照ファイルを使用中です' });
         return await engine.run(async () => {
-          if (
-            (await portOpen(activeConfig.telaPort)) ||
-            (config.telaPort !== activeConfig.telaPort && (await portOpen(config.telaPort)))
-          )
-            return json(res, 409, { error: 'Stop tela first.' });
-          return json(res, 200, await manageCache(userDir, scope));
+          cleaning = scope === 'references';
+          try {
+            if (
+              (await portOpen(activeConfig.telaPort)) ||
+              (config.telaPort !== activeConfig.telaPort && (await portOpen(config.telaPort)))
+            )
+              return json(res, 409, { error: 'Stop tela first.' });
+            if (cleaning) {
+              await history.flush();
+              return json(res, 200, await clearUnusedReferences(userDir, history.list() ?? []));
+            }
+            return json(res, 200, await manageCache(userDir, scope));
+          } finally {
+            cleaning = false;
+          }
         });
       }
       if (route === '/launcher/llm' && method === 'GET') return json(res, 200, llm.config());
@@ -553,7 +604,7 @@ export async function createLauncher(
       if (route.startsWith('/tela/')) {
         if (!child && !engine.busy)
           return json(res, 503, { error: '管理下のtelaが起動していません' });
-        if (method === 'POST' && llm.status().busy) throw new Error('LLM処理中です');
+        if (method === 'POST' && llm.status().busy) throw new InputError('LLM処理中です');
         if (engine.busy && method === 'POST' && route === '/tela/v1/videos')
           return json(res, 409, {
             error: {
@@ -589,9 +640,9 @@ export async function createLauncher(
         const { length } = await referenceBody(userDir, b.payload, preset.type);
         const upscaleSpec = await upscale.resolve(params.upscale);
         if (upscaleSpec && options.some((v) => /^(-+)?upscaler=/i.test(v)))
-          throw new Error('Duplicate upscaler settings');
+          throw new InputError('Duplicate upscaler settings');
         await commandFor(config, root, preset, upscaleSpec, catalog);
-        if (llm.status().busy) throw new Error('LLM処理中です');
+        if (llm.status().busy) throw new InputError('LLM処理中です');
         return json(
           res,
           200,
@@ -649,13 +700,13 @@ export async function createLauncher(
         const file = path.join(presetsDir, `${name}.json`);
         if (method === 'PUT') {
           const p = validatePreset(await body(req));
-          if (p.name !== name) throw new Error('プリセット名が一致しません');
+          if (p.name !== name) throw new InputError('プリセット名が一致しません');
           await atomicJson(file, p);
           return json(res, 200, p);
         }
         if (method === 'DELETE') {
           if (name === config.defaultPreset || name === applied?.preset.name)
-            throw new Error('既定 / 適用中のプリセットは削除できません');
+            throw new InputError('既定 / 適用中のプリセットは削除できません');
           await fs.unlink(file);
           return json(res, 200, { ok: true });
         }
@@ -664,15 +715,15 @@ export async function createLauncher(
         if (method === 'GET') return json(res, 200, storedConfig(config, root));
         if (method === 'PUT') {
           const incoming = await body(req);
-          if (closing || engine.busy) throw new Error('起動操作中');
+          if (closing || engine.busy) throw new InputError('起動操作中');
           return await engine.run(async () => {
             if (Object.hasOwn(incoming, 'telaPath') && incoming.telaPath !== config.telaPath)
-              throw new Error('telaPath は user/launcher.config.json でのみ変更できます');
+              throw new InputError('telaPath は user/launcher.config.json でのみ変更できます');
             const next = validateConfig({ ...incoming, telaPath: config.telaPath }, root);
             if (next.comfyModels === path.resolve(root, defaultModelRoot))
               await prepareDefaultModels(root);
             if (!(await fs.stat(next.comfyModels)).isDirectory())
-              throw new Error('モデルルートにフォルダを指定してください');
+              throw new InputError('モデルルートにフォルダを指定してください');
             const stored = storedConfig(next, root);
             await atomicJson(configFile, stored);
             config = next;
@@ -701,11 +752,16 @@ export async function createLauncher(
       if (route === '/launcher/files' && method === 'GET')
         return json(res, 200, await listFiles(config, root, url.searchParams.get('dir')));
       if (route === '/launcher/validate-path' && method === 'POST') {
-        const b = await body(req),
-          target = path.resolve(root, b.path);
+        const b = await body(req);
+        if (typeof b.path !== 'string' || b.path.includes('\0'))
+          throw new InputError('パスが不正です');
+        const target = path.resolve(root, b.path);
         try {
           const st = await fs.stat(target);
-          const children = st.isDirectory() ? await fs.readdir(target) : [];
+          const children = [];
+          if (st.isDirectory())
+            for await (const entry of directoryEntries(target))
+              if (entry.isDirectory()) children.push(entry.name);
           return json(res, 200, {
             exists: true,
             type: st.isDirectory() ? 'directory' : 'file',
@@ -716,17 +772,17 @@ export async function createLauncher(
                 Object.values(config.folderSources).some((v) => v.split(/[\\/]/)[0] === s),
             ),
           });
-        } catch {
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
           return json(res, 200, { exists: false, path: target });
         }
       }
       if (route === '/launcher/browse' && method === 'GET') {
         const target = path.resolve(root, url.searchParams.get('path') || config.comfyModels);
-        const entries = await fs.readdir(target, { withFileTypes: true });
-        const dirs = entries
-          .filter((e) => e.isDirectory())
-          .map((e) => e.name)
-          .sort();
+        const dirs = [];
+        for await (const entry of directoryEntries(target))
+          if (entry.isDirectory()) dirs.push(entry.name);
+        dirs.sort();
         return json(res, 200, {
           path: target,
           parent: path.dirname(target),
@@ -768,8 +824,17 @@ export async function createLauncher(
           .on('error', () => res.destroy())
           .pipe(res);
     } catch (e) {
-      if (!res.headersSent) json(res, 400, { error: e.message, logs: logs.slice(-20) });
-      else res.destroy();
+      if (res.headersSent) return res.destroy();
+      if (e instanceof InputError || e instanceof URIError)
+        return json(res, 400, { error: e.message });
+      if (e?.code === 'ENOENT')
+        return json(res, 404, { error: '指定されたファイルまたはフォルダがありません' });
+      if (['EACCES', 'EPERM'].includes(e?.code))
+        return json(res, 403, { error: 'ファイルまたはフォルダへのアクセスが拒否されました' });
+      log('Launcher error: ' + (e?.code ?? e?.name ?? 'Unknown'));
+      json(res, 500, { error: 'ランチャーの内部処理に失敗しました' });
+    } finally {
+      if (usingReferences) referenceUsers--;
     }
   });
   server.requestTimeout = 0;
@@ -793,6 +858,7 @@ export async function createLauncher(
       })(),
     ]);
     const errors = results.filter((r) => r.status === 'rejected').map((r) => r.reason);
+    if (!errors.length) await cleanupAfterStop();
     if (errors.length) throw new AggregateError(errors, 'WebUI終了処理に失敗しました');
   }
   return {

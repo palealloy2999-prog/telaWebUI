@@ -1,3 +1,4 @@
+import { InputError } from '../shared/input-error.mjs';
 import fs from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { referenceFile } from './user-data.mjs';
@@ -25,7 +26,7 @@ export async function referenceBody(userDir, payload, kind) {
       length += prefix.length + 4 * Math.ceil(size / 3) + 1;
       parts.push({ prefix, size, key: ref.storageKey });
     }
-    if (length > limit) throw Error('参照を含む送信データが256 MiBを超えています');
+    if (length > limit) throw new InputError('参照を含む送信データが256 MiBを超えています');
   }
   async function* stream() {
     yield header;
@@ -46,7 +47,7 @@ export async function referenceBody(userDir, payload, kind) {
           let offset = 0;
           while (offset < count) {
             const { bytesRead } = await handle.read(block, offset, count - offset);
-            if (!bytesRead) throw Error('参照ファイルが途中で切れています');
+            if (!bytesRead) throw new InputError('参照ファイルが途中で切れています');
             offset += bytesRead;
           }
           hash.update(block.subarray(0, count));
@@ -54,7 +55,7 @@ export async function referenceBody(userDir, payload, kind) {
           left -= count;
         }
         if (hash.digest('hex') !== part.key || (await handle.stat()).size !== part.size)
-          throw Error('参照ファイルが変更されました');
+          throw new InputError('参照ファイルが変更されました');
       } finally {
         await handle.close();
       }

@@ -12,6 +12,7 @@ import {
   readUserJson,
 } from '../launcher/user-data.mjs';
 import { createHistory } from '../launcher/history.mjs';
+import { clearUnusedReferences } from '../launcher/reference-cleanup.mjs';
 import { retainJobs, historyLimits } from '../shared/history.mjs';
 import { initializeUserState } from '../webui/src/user-state.mjs';
 import {
@@ -445,4 +446,34 @@ test('references reject a substituted directory junction for reading and writing
   await fs.symlink(base, path.join(user, 'references'), 'junction');
   await assert.rejects(referenceFile(user, key), /拒否/);
   await assert.rejects(storeReference(user, Readable.from(['new'])), /拒否/);
+});
+test('explicit cleanup protects both inputs, backups, retained history, recent files and unrelated paths', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tela-refs-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const dir = path.join(root, 'references');
+  const keys = [];
+  for (let i = 1; i <= 7; i++) {
+    const { storageKey } = await storeReference(root, Readable.from([Buffer.alloc(i)]));
+    keys.push(storageKey);
+    if (i < 7) await fs.utimes(await referenceFile(root, storageKey), 100, 100);
+  }
+  for (const [i, name] of [
+    'generation',
+    'image-generation',
+    'legacy-image-' + 'a'.repeat(64),
+  ].entries())
+    await fs.writeFile(
+      path.join(root, name + '.json'),
+      JSON.stringify({ refs: [{ storageKey: keys[i] }] }),
+    );
+  await fs.writeFile(path.join(dir, 'keep.bin'), 'unrelated');
+  const records = [{ refs: [{ storageKey: keys[3] }, { bytes: 5 }] }];
+  assert.deepEqual(await clearUnusedReferences(root, records), { removed: 1 });
+  assert.deepEqual(
+    (await fs.readdir(dir)).sort(),
+    [...keys.filter((_, i) => i !== 5).map((k) => k + '.bin'), 'keep.bin'].sort(),
+  );
+  await fs.writeFile(path.join(root, 'generation.json'), '{');
+  await assert.rejects(clearUnusedReferences(root, []));
+  await referenceFile(root, keys[3]);
 });

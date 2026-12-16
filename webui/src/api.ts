@@ -1,5 +1,6 @@
 import { recordKind } from '../../shared/workspace.mjs';
 import { uiFetch } from './session';
+import { readResponse, ResponseError } from './response.mjs';
 import { tr } from './i18n.mjs';
 import type {
   Config,
@@ -22,12 +23,7 @@ export async function request<T>(url: string, method = 'GET', data?: unknown): P
     headers: data === undefined ? {} : { 'Content-Type': 'application/json' },
     body: data === undefined ? undefined : JSON.stringify(data),
   });
-  const json = await response.json();
-  if (!response.ok)
-    throw new Error(
-      typeof json.error === 'string' ? json.error : json.error?.message || response.statusText,
-    );
-  return json as T;
+  return readResponse(response);
 }
 const referenceUploads = new WeakMap<Blob, Promise<string>>();
 let historyWrites: Promise<unknown> = Promise.resolve();
@@ -42,8 +38,7 @@ async function uploadReference(file: Blob) {
         headers: { 'Content-Type': 'application/octet-stream' },
         body: file,
       });
-      const value = await response.json();
-      if (!response.ok) throw new Error(value.error || tr('refSave'));
+      const value = await readResponse(response);
       return value.storageKey as string;
     })().catch((error) => {
       referenceUploads.delete(file);
@@ -98,17 +93,28 @@ export const api = {
     return preferenceWrites;
   },
   saveGeneration: async (snapshot: SavedGeneration, kind = recordKind(snapshot)) => {
-    const refs = await Promise.all(
-      snapshot.refs.map(async ({ file, ...meta }) => ({
-        ...meta,
-        storageKey: meta.storageKey || (await uploadReference(file)),
-      })),
-    );
-    return request<StoredGeneration>('/launcher/generation', 'PUT', {
-      ...snapshot,
-      kind,
-      refs,
-    });
+    const persist = async (retry: boolean) => {
+      const refs = await Promise.all(
+        snapshot.refs.map(async ({ file, ...meta }) => ({
+          ...meta,
+          storageKey: (!retry && meta.storageKey) || (await uploadReference(file)),
+        })),
+      );
+      return request<StoredGeneration>('/launcher/generation', 'PUT', {
+        ...snapshot,
+        kind,
+        refs,
+      });
+    };
+    try {
+      return await persist(false);
+    } catch (error) {
+      // A cleanup in another tab can invalidate a cached upload.
+      if (!(error instanceof ResponseError) || error.status !== 404 || !snapshot.refs.length)
+        throw error;
+      for (const ref of snapshot.refs) referenceUploads.delete(ref.file);
+      return persist(true);
+    }
   },
   loadGeneration: async (snapshot: StoredGeneration): Promise<SavedGeneration> => {
     const refs = await Promise.all(

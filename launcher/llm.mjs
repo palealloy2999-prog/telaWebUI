@@ -1,4 +1,6 @@
+import { InputError } from '../shared/input-error.mjs';
 import { readJson } from './json-store.mjs';
+import { scanBudget, walkModels } from './scan.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import net from 'node:net';
@@ -24,7 +26,7 @@ const defaults = {
 function validate(c) {
   const contextSize = c?.contextSize ?? defaults.contextSize;
   if (![16384, 32768, 65536, 131072].includes(contextSize))
-    throw new Error('Context Size の設定を確認してください');
+    throw new InputError('Context Size の設定を確認してください');
   const promptSource =
     c?.promptSource === undefined
       ? c?.mode === 'plamo' && c.systemPrompt === defaults.systemPrompt
@@ -46,7 +48,7 @@ function validate(c) {
     c.timeout < 0 ||
     c.timeout > 86400
   )
-    throw new Error('LLM設定を確認してください（Timeout は0～86400秒）');
+    throw new InputError('LLM設定を確認してください（Timeout は0～86400秒）');
   return {
     ...Object.fromEntries(Object.keys(defaults).map((k) => [k, c[k]])),
     promptSource,
@@ -71,7 +73,7 @@ function expandPrompt(template, context = {}) {
 export async function autoPrompt(root, context) {
   const mode = context?.mode;
   if (!['T2VA', 'I2VA', 'FL2VA', 'Ref2VA', 'Image'].includes(mode))
-    throw new Error('生成設定のModeを確認してください');
+    throw new InputError('生成設定のModeを確認してください');
   const relative = `LLM/system_prompt/${mode}.txt`;
   const file = path.join(root, relative);
   let template;
@@ -80,29 +82,33 @@ export async function autoPrompt(root, context) {
     if (!inside(path.dirname(file), real)) throw new Error();
     template = (await fs.readFile(real, 'utf8')).trim();
   } catch {
-    throw new Error(
+    throw new InputError(
       relative + ' を読み込めません。READMEの手順5でAutoを準備するか、Customを選択してください',
     );
   }
-  if (!template) throw new Error(relative + ' が空です');
+  if (!template) throw new InputError(relative + ' が空です');
   return expandPrompt(template, context);
 }
 async function models(root, roots) {
   const files = new Set();
-  async function scan(base, dir) {
-    for (const e of await fs.readdir(dir, { withFileTypes: true })) {
-      const file = path.join(dir, e.name);
-      if (e.isSymbolicLink()) continue;
-      if (e.isDirectory()) await scan(base, file);
-      else if (e.isFile() && /\.gguf$/i.test(e.name) && !/^mmproj/i.test(e.name)) {
+  const budget = scanBudget();
+  for (const r of new Set(roots)) {
+    let base;
+    try {
+      base = await fs.realpath(path.resolve(root, r));
+    } catch (error) {
+      if (['EACCES', 'EPERM'].includes(error.code)) continue;
+      throw error;
+    }
+    await walkModels(
+      base,
+      async (file, name) => {
+        if (!/\.gguf$/i.test(name) || /^mmproj/i.test(name)) return;
         const real = await fs.realpath(file);
         if (inside(base, real)) files.add(real);
-      }
-    }
-  }
-  for (const r of new Set(roots)) {
-    const base = await fs.realpath(path.resolve(root, r));
-    await scan(base, base);
+      },
+      { budget, skipDenied: true },
+    );
   }
   return [...files].sort();
 }
@@ -115,7 +121,7 @@ const languages = new Set(
 const headings =
   /^(\s*(?:integrated_multimodal_description|subject_definitions|summary|retention_analysis|detailed_description|overall_soundscape|non_diegetic_music):)/i;
 export async function translateScene(source, translate) {
-  if (source.includes('<|plamo:')) throw new Error('PLaMoの制御トークンは入力できません');
+  if (source.includes('<|plamo:')) throw new InputError('PLaMoの制御トークンは入力できません');
   async function part(text, target) {
     const core = text.trim();
     if (
@@ -239,7 +245,9 @@ export async function createLlm(
     const exe = path.join(root, 'runtime', 'llama', c.device.toLowerCase(), 'llama-server.exe');
     if (launch === spawn)
       await fs.access(exe).catch(() => {
-        throw new Error('llama-server.exe がありません。runtime/llama の配置を確認してください');
+        throw new InputError(
+          'llama-server.exe がありません。runtime/llama の配置を確認してください',
+        );
       });
     signal.throwIfAborted();
     const key = randomUUID();
@@ -305,10 +313,10 @@ export async function createLlm(
     throw new Error('llamaの起動がタイムアウトしました');
   }
   async function run(input, context) {
-    if (controller || stopping) throw new Error('LLMは処理中です');
-    if (typeof input !== 'string' || !input.trim()) throw new Error('ユーザー入力が空です');
+    if (controller || stopping) throw new InputError('LLMは処理中です');
+    if (typeof input !== 'string' || !input.trim()) throw new InputError('ユーザー入力が空です');
     const c = { ...config };
-    if (!c.model) throw new Error('設定画面でLLMモデルを選択してください');
+    if (!c.model) throw new InputError('設定画面でLLMモデルを選択してください');
     clearTimeout(timer);
     controller = new AbortController();
     const { signal } = controller;
@@ -338,7 +346,7 @@ export async function createLlm(
           !bases.some((base) => inside(base, selected)) ||
           !(await fs.stat(selected)).isFile()
         )
-          throw new Error('指定したモデルフォルダ内のGGUFを選択してください');
+          throw new InputError('指定したモデルフォルダ内のGGUFを選択してください');
       }
       signal.throwIfAborted();
       await beforeRun(c);
@@ -364,7 +372,7 @@ export async function createLlm(
       return { output };
     } catch (e) {
       await unload();
-      if (signal.aborted) throw new Error('LLM実行を中止しました');
+      if (signal.aborted) throw new InputError('LLM実行を中止しました');
       throw e;
     } finally {
       controller = undefined;
@@ -398,7 +406,7 @@ export async function createLlm(
     async save(value) {
       const next = validate(value);
       if (next.model && !(await models(root, next.roots)).includes(next.model))
-        throw new Error('指定フォルダのGGUFを選択してください');
+        throw new InputError('指定フォルダのGGUFを選択してください');
       await atomicJson(file, next);
       config = next;
       return config;

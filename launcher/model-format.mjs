@@ -1,3 +1,4 @@
+import { InputError } from '../shared/input-error.mjs';
 import fs from 'node:fs/promises';
 
 export function detectQuant(header, part) {
@@ -25,21 +26,21 @@ export async function readModelHeader(file) {
   try {
     const prefix = Buffer.alloc(8);
     if ((await handle.read(prefix, 0, 8, 0)).bytesRead !== 8)
-      throw new Error('safetensorsヘッダーがありません');
+      throw new InputError('safetensorsヘッダーがありません');
     const size = prefix.readBigUInt64LE();
     const stat = await handle.stat();
     if (size < 2n || size > 16n * 1024n * 1024n || size + 8n > BigInt(stat.size))
-      throw new Error('safetensorsヘッダー長が不正');
+      throw new InputError('safetensorsヘッダー長が不正');
     const data = Buffer.alloc(Number(size));
     let offset = 0;
     while (offset < data.length) {
       const { bytesRead } = await handle.read(data, offset, data.length - offset, 8 + offset);
-      if (!bytesRead) throw new Error('safetensorsヘッダーが途中で終わっています');
+      if (!bytesRead) throw new InputError('safetensorsヘッダーが途中で終わっています');
       offset += bytesRead;
     }
     const header = JSON.parse(data.toString('utf8'));
     if (!header || typeof header !== 'object' || Array.isArray(header))
-      throw new Error('safetensorsヘッダー形式が不正');
+      throw new InputError('safetensorsヘッダー形式が不正');
     return header;
   } finally {
     await handle.close();

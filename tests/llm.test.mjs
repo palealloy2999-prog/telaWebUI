@@ -7,6 +7,8 @@ import { EventEmitter } from 'node:events';
 import http from 'node:http';
 import { setTimeout as wait } from 'node:timers/promises';
 import { autoPrompt, createLlm, translateScene } from '../launcher/llm.mjs';
+import { scanBudget, directoryEntries } from '../launcher/scan.mjs';
+import { scanSafetensors } from '../launcher/core.mjs';
 import {
   generationModes,
   promptContext,
@@ -259,4 +261,28 @@ test('local llama lifecycle, device selection, language prompts, interruption an
   await cancelled;
   assert(!llm.status().running);
   assert(!llm.status().busy);
+});
+test('bounded scans share depth, skip denied GGUF subtrees and reject recursive drive roots', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tela-scan-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const llm = await createLlm(root, {});
+  await assert.rejects(llm.list([path.parse(root).root]), /ドライブ/);
+  const nested = path.join(root, ...Array(12).fill('d'));
+  await fs.mkdir(path.join(nested, 'too-deep'), { recursive: true });
+  await fs.mkdir(path.join(root, 'denied'));
+  for (const dir of [nested, path.join(nested, 'too-deep')]) {
+    await fs.writeFile(path.join(dir, 'model.gguf'), '');
+    await fs.writeFile(path.join(dir, 'model.safetensors'), '');
+  }
+  assert.equal((await scanSafetensors(root)).length, 1);
+  const opendir = fs.opendir;
+  t.mock.method(fs, 'opendir', async (dir) => {
+    if (path.basename(dir) === 'denied') throw Object.assign(Error('test'), { code: 'EACCES' });
+    return opendir(dir);
+  });
+  assert.deepEqual(await llm.list([root]), [await fs.realpath(path.join(nested, 'model.gguf'))]);
+  assert.equal(scanBudget().remaining, 20000);
+  await assert.rejects(async () => {
+    for await (const entry of directoryEntries(root, { remaining: 1 })) assert.ok(entry.name);
+  }, /2万/);
 });

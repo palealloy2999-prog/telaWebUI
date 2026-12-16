@@ -1,4 +1,5 @@
 import { uiSession } from '../launcher/session.mjs';
+import { readResponse } from '../webui/src/response.mjs';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { sessionHeaders } from './fixtures/session.mjs';
@@ -40,12 +41,25 @@ test('cache cleanup respects live owners, unrelated files, links and explicit we
     'junction',
   );
   assert.deepEqual(await manageCache(user), { tmp: 16, prompts: 4, weights: 4 });
+  const staleSpill = await write('cache/spill/run_2147483646_1_2/shard_0.spill');
+  const liveSpill = await write('cache/spill/run_' + process.pid + '_1_2/shard_1.spill');
+  const keep = await write('cache/spill/run_2147483646_1_2/keep.txt');
+  await fs.symlink(
+    path.dirname(outside),
+    path.join(user, 'cache/spill/run_2147483646_2_3'),
+    'junction',
+  );
   await manageCache(user, 'startup');
-  assert.deepEqual(await manageCache(user), { tmp: 4, prompts: 4, weights: 4 });
+  await assert.rejects(fs.access(staleSpill), { code: 'ENOENT' });
+  assert.deepEqual(await manageCache(user), { tmp: 8, prompts: 4, weights: 4 });
   await assert.rejects(manageCache(user, '../references'));
-  assert.deepEqual(await manageCache(user, 'prompts'), { tmp: 4, prompts: 0, weights: 4 });
-  assert.deepEqual(await manageCache(user, 'all'), { tmp: 4, prompts: 0, weights: 0 });
-  for (const file of [other, live, unknown, outside])
+  await write('tmp/tela_serve_2147483646_15/job.mp4');
+  await write('cache/spill/run_2147483646_1_2/shard_2.spill');
+  assert.deepEqual(await manageCache(user, 'shutdown'), { tmp: 8, prompts: 0, weights: 4 });
+  await write(prompt);
+  assert.deepEqual(await manageCache(user, 'prompts'), { tmp: 8, prompts: 0, weights: 4 });
+  assert.deepEqual(await manageCache(user, 'all'), { tmp: 8, prompts: 0, weights: 0 });
+  for (const file of [other, live, unknown, outside, keep, liveSpill])
     assert.equal(await fs.readFile(file, 'utf8'), '1234');
 });
 
@@ -106,6 +120,29 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
   const clear = (scope) => uiFetch(cache, { method: 'DELETE', body: JSON.stringify({ scope }) });
   assert.equal((await clear('../references')).status, 400);
   assert.equal((await clear('all')).status, 409);
+  assert.equal((await clear('references')).status, 409);
+  const invalid = await uiFetch(base + '/launcher/validate-path', { method: 'POST', body: '{' });
+  assert.equal(invalid.status, 400);
+  assert.deepEqual(Object.keys(await invalid.json()), ['error']);
+  const broken = t.mock.method(fs, 'opendir', async () => {
+    throw Error('private diagnostic');
+  });
+  const failure = await uiFetch(base + '/launcher/browse', { headers: await sessionHeaders(base) });
+  broken.mock.restore();
+  assert.equal(failure.status, 500);
+  const message = await failure.json();
+  assert.deepEqual(Object.keys(message), ['error']);
+  assert.ok(!message.error.includes('private diagnostic'));
+  const denied = t.mock.method(fs, 'opendir', async () => {
+    throw Object.assign(Error('private path'), { code: 'EACCES' });
+  });
+  const forbidden = await uiFetch(base + '/launcher/validate-path', {
+    method: 'POST',
+    body: JSON.stringify({ path: root }),
+  });
+  denied.mock.restore();
+  assert.equal(forbidden.status, 403);
+  assert.ok(!(await forbidden.text()).includes('private path'));
   const llmConfig = await (await uiFetch(base + '/launcher/llm')).json();
   assert.equal(llmConfig.promptSource, 'auto');
   assert.equal(llmConfig.contextSize, 32768);
@@ -314,6 +351,17 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
   );
   assert.equal((await (await fetch(base + '/launcher/config')).json()).telaPath, process.execPath);
   await new Promise((resolve) => mock.close(resolve));
+  const orphan = await (
+    await uiFetch(base + '/launcher/references', { method: 'POST', body: 'orphan' })
+  ).json();
+  const refFile = (key) => path.join(root, 'user', 'references', key + '.bin');
+  await fs.utimes(refFile(orphan.storageKey), 100, 100);
+  await fs.utimes(refFile(reference.storageKey), 100, 100);
+  assert.equal((await clear('all')).status, 200);
+  await fs.access(refFile(orphan.storageKey));
+  assert.deepEqual(await (await clear('references')).json(), { removed: 1 });
+  await fs.access(refFile(reference.storageKey));
+  await assert.rejects(fs.access(refFile(orphan.storageKey)), { code: 'ENOENT' });
   await fs.mkdir(path.join(root, 'diffusion_models'));
   await fs.writeFile(path.join(root, 'diffusion_models', '日本語 model.safetensors'), 'dummy');
   await app.restart({
@@ -420,4 +468,14 @@ test('origin and browser metadata restrict token issuance and sessions rotate', 
     assert.equal(prod(req, '/launcher/session'), false);
     assert.equal(prod(req, '/launcher/jobs'), false);
   }
+});
+test('HTTP response reader handles plain text, HTML, empty errors and both JSON formats', async () => {
+  for (const text of ['<html>failure</html>', 'failure', ''])
+    await assert.rejects(readResponse(new Response(text, { status: 502 })), /HTTP 502/);
+  for (const error of ['bad input', { message: 'bad input' }])
+    await assert.rejects(
+      readResponse(new Response(JSON.stringify({ error }), { status: 400 })),
+      /bad input/,
+    );
+  await assert.rejects(readResponse(new Response('html')), /invalid JSON/);
 });

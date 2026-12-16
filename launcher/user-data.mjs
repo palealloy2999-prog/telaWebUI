@@ -1,3 +1,4 @@
+import { InputError } from '../shared/input-error.mjs';
 import { readJson, objectValue } from './json-store.mjs';
 import fs from 'node:fs/promises';
 import { workspaceParams, assertKind } from '../shared/workspace.mjs';
@@ -180,22 +181,22 @@ export function readUserJson(userDir, name, options = {}) {
   return readJson(path.join(userDir, name), { validate, ...options });
 }
 const validKey = (key) => typeof key === 'string' && /^[a-f0-9]{64}$/.test(key);
-async function referenceRoot(userDir) {
+export async function referenceRoot(userDir) {
   if ((await fs.lstat(userDir)).isSymbolicLink())
-    throw new Error('参照フォルダのパスを拒否しました');
+    throw new InputError('参照フォルダのパスを拒否しました');
   const dir = path.join(userDir, 'references');
   const info = await fs.lstat(dir);
   const real = await fs.realpath(dir);
   if (!info.isDirectory() || info.isSymbolicLink() || !inside(await fs.realpath(userDir), real))
-    throw new Error('参照フォルダのパスを拒否しました');
+    throw new InputError('参照フォルダのパスを拒否しました');
   return real;
 }
 export async function referenceFile(userDir, key) {
-  if (!validKey(key)) throw new Error('参照ファイルIDが不正です');
+  if (!validKey(key)) throw new InputError('参照ファイルIDが不正です');
   const root = await referenceRoot(userDir);
   const file = await fs.realpath(path.join(root, key + '.bin'));
   if (!inside(root, file) || !(await fs.stat(file)).isFile())
-    throw new Error('参照ファイルのパスを拒否しました');
+    throw new InputError('参照ファイルのパスを拒否しました');
   return file;
 }
 export async function storeReference(userDir, input, limit = 256 * 1024 * 1024) {
@@ -207,7 +208,7 @@ export async function storeReference(userDir, input, limit = 256 * 1024 * 1024) 
   const count = new Transform({
     transform(chunk, encoding, done) {
       bytes += chunk.length;
-      if (bytes > limit) return done(new Error('参照ファイルは256MiB以内で指定してください'));
+      if (bytes > limit) return done(new InputError('参照ファイルは256MiB以内で指定してください'));
       hash.update(chunk);
       done(null, chunk);
     },
@@ -237,12 +238,12 @@ export async function saveGeneration(userDir, value, log) {
     typeof value.params !== 'object' ||
     !Array.isArray(value.refs)
   )
-    throw new Error('生成入力の形式が不正です');
+    throw new InputError('生成入力の形式が不正です');
   const kind = assertKind(value.params, value.preset ?? {}, value.kind);
   if (kind === 'image' && value.refs.some((r) => r.kind !== 'picture'))
-    throw Error('Invalid image reference');
+    throw new InputError('Invalid image reference');
   if (!validWorkspaceResolution(value.params, kind === 'image'))
-    throw new Error('生成モードに対応していない解像度です');
+    throw new InputError('生成モードに対応していない解像度です');
   const refs = await Promise.all(
     value.refs.map(async (ref) => {
       if (
@@ -250,7 +251,7 @@ export async function saveGeneration(userDir, value, log) {
         typeof ref.name !== 'string' ||
         !['picture', 'video', 'audio'].includes(ref.kind)
       )
-        throw new Error('参照メタ情報が不正です');
+        throw new InputError('参照メタ情報が不正です');
       await referenceFile(userDir, ref.storageKey);
       return { ...ref, storedPath: `references/${ref.storageKey}.bin` };
     }),

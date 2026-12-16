@@ -1,3 +1,4 @@
+import { InputError } from './input-error.mjs';
 export const aspectRatios = [
   ['1:1', 'square'],
   ['3:4', 'portrait'],
@@ -27,13 +28,13 @@ export function validWorkspaceResolution(params, image) {
 
 export function resolutionFor(ratio, megapixels, invalid = 'invalidSize') {
   const [a, b] = ratio.split(':').map(Number);
-  if (!(a > 0 && b > 0 && Number.isFinite(megapixels) && megapixels > 0)) throw new Error(invalid);
+  if (!(a > 0 && b > 0 && Number.isFinite(megapixels) && megapixels > 0)) throw new InputError(invalid);
   const width = Math.max(32, Math.round(Math.sqrt((megapixels * 1e6 * a) / b) / 32) * 32);
   const height = Math.max(32, Math.round(Math.sqrt((megapixels * 1e6 * b) / a) / 32) * 32);
   return `${width}x${height}`;
 }
 export function framesForSeconds(seconds, invalid = 'invalidSeconds') {
-  if (!Number.isFinite(seconds) || seconds < 0) throw new Error(invalid);
+  if (!Number.isFinite(seconds) || seconds < 0) throw new InputError(invalid);
   const frames = Math.max(5, Math.round(seconds * 24));
   return frames + ((5 - (frames % 17) + 17) % 17);
 }

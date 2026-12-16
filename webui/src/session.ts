@@ -1,3 +1,4 @@
+import { readResponse } from './response.mjs';
 let pending: Promise<string> | undefined;
 async function loadToken() {
   const response = await fetch('/launcher/session', {
@@ -7,8 +8,7 @@ async function loadToken() {
     redirect: 'error',
     cache: 'no-store',
   });
-  if (!response.ok) throw new Error('WebUI session: ' + response.status);
-  const { token } = await response.json();
+  const token = (await readResponse(response))?.token;
   if (!token) throw new Error('Invalid WebUI session');
   return token as string;
 }

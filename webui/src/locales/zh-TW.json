@@ -16,6 +16,9 @@
     "cacheTmp": "暫存檔案",
     "cachePrompts": "提示詞快取",
     "cacheWeights": "文字編碼器快取",
+    "cacheUnusedRefs": "刪除未使用的參考檔案",
+    "cacheConfirmRefs": "刪除未使用的參考檔案副本？將保留圖片和影片的已儲存輸入、歷史記錄及最近10分鐘內的檔案。原始素材不會被刪除。",
+    "cacheRemovedRefs": "已刪除 {0} 個參考檔案。",
     "cacheAll": "全部清除",
     "cacheConfirm": "清除選取的檔案（{0}）？",
     "cacheConfirmAll": "刪除暫存檔案並清除兩項快取？重建文字編碼器快取需要額外時間。",
@@ -265,8 +268,8 @@
     "reloadPicture": "重新載入圖片"
   },
   "help": {
-    "cacheTmp": "tela 生成的暫存影片和未完成的檔案。啟動時會清理已結束處理程序留下的檔案。",
-    "cachePrompts": "已編碼的影片提示詞和參考輸入。tela 將此快取的目標大小設為 1 GB。",
+    "cacheTmp": "暫存影片和磁碟暫存檔（spill）。啟動、手動停止和結束時清理已結束處理程序留下的檔案。",
+    "cachePrompts": "提示詞和參考素材的編碼結果。手動停止 tela 或結束啟動器時刪除，切換模型時保留。",
     "cacheWeights": "轉換後的 Qwen3-VL NVFP4 權重會一直保留，直到手動清除。重建可能需要一些時間。",
     "generation": "選擇預設並調整生成設定。將帶有中繼資料的 MP4 拖到這裡即可還原設定。",
     "jobs": "檢視目前生成階段和已用時間。",

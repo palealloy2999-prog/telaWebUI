@@ -1,3 +1,4 @@
+import { InputError } from '../shared/input-error.mjs';
 import { readJson, objectValue } from './json-store.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -15,7 +16,7 @@ function factor(name) {
 async function scan(root, folder, lookup) {
   const dir = path.resolve(root, folder);
   try {
-    if (!(await fs.stat(dir)).isDirectory()) throw new Error('Not a folder: ' + folder);
+    if (!(await fs.stat(dir)).isDirectory()) throw new InputError('Not a folder: ' + folder);
   } catch (error) {
     if (error.code === 'ENOENT' && Object.values(upscaleDefaults).includes(folder)) return [];
     throw error;
@@ -24,7 +25,7 @@ async function scan(root, folder, lookup) {
 }
 function unique(files, name) {
   const matches = files.filter((f) => f.name === name);
-  if (matches.length !== 1) throw new Error('Missing or ambiguous upscale file: ' + name);
+  if (matches.length !== 1) throw new InputError('Missing or ambiguous upscale file: ' + name);
   return checkedAsset(matches[0]);
 }
 export function createUpscale(root, log, lookup = createModelCatalog()) {
@@ -39,7 +40,7 @@ export function createUpscale(root, log, lookup = createModelCatalog()) {
             objectValue(value);
             for (const key of Object.keys(upscaleDefaults)) {
               if (typeof value[key] !== 'string' || /[\r\n]/.test(value[key]))
-                throw Error('Invalid upscale folder');
+                throw new InputError('Invalid upscale folder');
             }
             return value;
           },
@@ -48,7 +49,7 @@ export function createUpscale(root, log, lookup = createModelCatalog()) {
     const folders = {};
     for (const [key, fallback] of Object.entries(upscaleDefaults)) {
       const v = stored?.[key];
-      if (typeof v !== 'string' || /[\r\n]/.test(v)) throw new Error('Invalid upscale folder');
+      if (typeof v !== 'string' || /[\r\n]/.test(v)) throw new InputError('Invalid upscale folder');
       folders[key] = v.trim() || fallback;
     }
     // Show the saved paths even when an external drive is disconnected.
@@ -92,7 +93,7 @@ export function createUpscale(root, log, lookup = createModelCatalog()) {
       const { choices, models, vaes } = await catalog(undefined, lookup);
       const choice = choices.find((c) => c.name === model);
       if (!choice || !choice.decoders.includes(vae) || (choice.fixed && scale !== choice.fixed))
-        throw new Error('Upscale model, scale or decoder unavailable. Check Settings.');
+        throw new InputError('Upscale model, scale or decoder unavailable. Check Settings.');
       return (await unique(models, model)) + ':x' + scale + ':vae=' + (await unique(vaes, vae));
     },
   };

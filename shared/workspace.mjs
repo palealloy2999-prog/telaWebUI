@@ -1,3 +1,4 @@
+import { InputError } from './input-error.mjs';
 import { framesForSeconds } from './dimensions.mjs';
 export const advancedKeys = [
   'spark-warmup',
@@ -57,7 +58,7 @@ export const defaultsFor = (image) =>
   image ? { aspectRatio: '1:1', megapixels: 4 } : { aspectRatio: '16:9', megapixels: 0.6 };
 export function assertMode(mode) {
   if (mode !== undefined && mode !== 'Image' && !generationModes.includes(mode))
-    throw Error('Invalid generation mode');
+    throw new InputError('Invalid generation mode');
 }
 // Historical records may lack either discriminator. Never guess from pixel size or checkpoint.
 export function recordKind(record) {
@@ -72,7 +73,7 @@ export function recordKind(record) {
 }
 export function assertKind(params, preset, expected) {
   if (!params || !preset || typeof params !== 'object' || Array.isArray(params))
-    throw Error('Missing generation settings');
+    throw new InputError('Missing generation settings');
   const kind = recordKind({ params, preset });
   if (
     !kind ||
@@ -84,6 +85,6 @@ export function assertKind(params, preset, expected) {
         params.upscale ||
         (params.audio !== undefined && params.audio !== 'none')))
   )
-    throw Error('生成モードとプリセットの種類が一致しません');
+    throw new InputError('生成モードとプリセットの種類が一致しません');
   return kind;
 }

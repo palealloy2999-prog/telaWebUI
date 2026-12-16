@@ -4,6 +4,7 @@ import path from 'node:path';
 const prompts = /^[a-f0-9]{64}\.blob(?:\.tmp\.(\d+)\.\d+)?$/i;
 const weights = /_nvfp4_v1_\d+_-?\d+_(?:vis|txt)_(?:pre|nopre)\.bin(?:\.tmp\.(\d+))?$/;
 const work = /^tela_serve_(\d+)_\d+$/;
+const spill = /^run_(\d+)_\d+_\d+$/;
 
 function gone(pid) {
   const id = Number(pid);
@@ -33,39 +34,60 @@ async function entries(dir) {
 
 export async function manageCache(user, action = 'inspect') {
   const sizes = { tmp: 0, prompts: 0, weights: 0 };
-  if (!['inspect', 'startup', 'all', ...Object.keys(sizes)].includes(action))
+  if (!['inspect', 'startup', 'shutdown', 'all', ...Object.keys(sizes)].includes(action))
     throw new Error('Invalid cache action');
   const root = await fs.lstat(user);
   if (!root.isDirectory() || root.isSymbolicLink()) return sizes;
   const clearing = (key) =>
-    action === key || action === 'all' || (action === 'startup' && key === 'tmp');
+    action === key ||
+    action === 'all' ||
+    (action === 'startup' && key === 'tmp') ||
+    (action === 'shutdown' && key !== 'weights');
   async function visit(dir, entry, key, inactive) {
     if (!entry.isFile()) return;
     const file = path.join(dir, entry.name);
     const stat = await statIfPresent(file);
     if (!stat?.isFile()) return;
-    if (inactive && clearing(key)) await fs.unlink(file);
-    else sizes[key] += stat.size;
+    if (inactive && clearing(key)) {
+      try {
+        await fs.unlink(file);
+        return;
+      } catch (error) {
+        if (error.code === 'ENOENT') return;
+        if (!['EBUSY', 'EPERM', 'EACCES'].includes(error.code)) throw error;
+      }
+    }
+    sizes[key] += stat.size;
   }
 
-  const tmp = path.join(user, 'tmp');
-  for (const item of await entries(tmp)) {
-    const match = work.exec(item.name);
-    if (!match || !item.isDirectory()) continue;
-    const dir = path.join(tmp, item.name);
-    const inactive = gone(match[1]);
-    for (const file of await entries(dir)) await visit(dir, file, 'tmp', inactive);
-    if (inactive && clearing('tmp')) {
-      try {
-        await fs.rmdir(dir);
-      } catch (error) {
-        if (!['ENOENT', 'ENOTEMPTY'].includes(error.code)) throw error;
+  async function cleanRuns(parent, pattern) {
+    for (const item of await entries(parent)) {
+      const match = pattern.exec(item.name);
+      if (!match || !item.isDirectory()) continue;
+      const dir = path.join(parent, item.name);
+      const inactive = gone(match[1]);
+      for (const file of await entries(dir)) {
+        if (pattern === spill && !/^shard_\d+\.spill$/.test(file.name)) continue;
+        await visit(dir, file, 'tmp', inactive);
+      }
+      if (inactive && clearing('tmp')) {
+        try {
+          await fs.rmdir(dir);
+        } catch (error) {
+          if (!['ENOENT', 'ENOTEMPTY', 'EBUSY', 'EPERM', 'EACCES'].includes(error.code))
+            throw error;
+        }
       }
     }
   }
+  await cleanRuns(path.join(user, 'tmp'), work);
   const cache = path.join(user, 'cache');
   for (const item of await entries(cache)) {
     if (!item.isDirectory()) continue;
+    if (item.name === 'spill') {
+      await cleanRuns(path.join(cache, item.name), spill);
+      continue;
+    }
     const key =
       item.name === 'prompts' ? 'prompts' : item.name === 'text-nvfp4-comfy' ? 'weights' : null;
     if (!key) continue;

@@ -1,6 +1,8 @@
+import { InputError } from '../shared/input-error.mjs';
 import { probeAudio } from './reference-audio.mjs';
 import { readCatalogs } from './locales.mjs';
 import { createReadStream } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { atomicJson } from './core.mjs';
@@ -54,7 +56,7 @@ export function userRoutes({
     if (route === '/launcher/probe-audio' && method === 'POST') {
       const bytes = Number(req.headers['content-length']);
       if (!(bytes > 0 && bytes <= 256 * 1024 * 1024))
-        throw new Error('音声判定は256MiB以内の動画に対応しています');
+        throw new InputError('音声判定は256MiB以内の動画に対応しています');
       return json(res, 200, { hasAudio: await probeAudio(root, req) });
     }
     if (route === '/launcher/references' && method === 'POST')
@@ -68,16 +70,14 @@ export function userRoutes({
         'Content-Security-Policy': "sandbox; default-src 'none'",
         'Content-Length': (await fs.stat(file)).size,
       });
-      createReadStream(file)
-        .on('error', () => res.destroy())
-        .pipe(res);
+      await pipeline(createReadStream(file), res);
       return;
     }
     if (route === '/launcher/generation' && method === 'PUT')
       return json(res, 200, await saveGeneration(userDir, await body(req), log));
     if (route === '/launcher/history-limits' && method === 'PUT') {
       const limits = await body(req);
-      if (!limits) throw new Error('履歴設定が不正です');
+      if (!limits) throw new InputError('履歴設定が不正です');
       await history.write(undefined, limits);
       return json(res, 200, history.limits());
     }
@@ -92,15 +92,15 @@ export function userRoutes({
         typeof value?.autoSave !== 'boolean' &&
         !(value?.language && value.autoSave === undefined)
       )
-        throw new Error('設定の形式が不正です');
+        throw new InputError('設定の形式が不正です');
       if (
         value.language !== undefined &&
         value.language !== 'ja' &&
         !(await readCatalogs(root)).some(({ locale }) => locale === value.language)
       )
-        throw new Error('Invalid display language');
+        throw new InputError('Invalid display language');
       if (value.embedMetadata !== undefined && typeof value.embedMetadata !== 'boolean')
-        throw new Error('META設定の形式が不正です');
+        throw new InputError('META設定の形式が不正です');
       const previous = await readUserJson(userDir, 'preferences.json', { log });
       await atomicJson(path.join(userDir, 'preferences.json'), {
         autoSave: value.autoSave ?? previous?.autoSave ?? true,

@@ -186,7 +186,7 @@ Regular schedules use **BasicScheduler** with `simple` and the selected step cou
 Open **Settings → Cache management** to see how much space tela uses for temporary files, prompt encodings and converted text encoder weights. Before clearing files manually, save any videos you need, let jobs finish and stop tela.
 
 - On startup, the launcher removes work files and incomplete cache writes left by exited tela processes. It skips cleanup if the tela port is in use.
-- The prompt cache stores encoded inputs from video prompts and reference media. tela v0.5.19 manages it with a target size of 1 GiB.
+- Stopping tela manually or closing the launcher normally clears the prompt cache and removes temporary videos and spill files from exited processes. Automatic model switches keep the prompt cache. Closing the browser alone leaves the launcher running.
 - Converted Qwen3-VL NVFP4 weights stay on disk until you clear them. Rebuilding them takes extra time on the next use.
 
 **Clear all** covers only recognized files in these categories under `user/tmp/` and `user/cache/`. Saved videos, reference media, original models and `user/npm-cache/` are excluded.

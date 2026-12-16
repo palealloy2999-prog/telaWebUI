@@ -1,3 +1,4 @@
+import { InputError } from '../shared/input-error.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { jobUpdates } from './job-updates.mjs';
 
@@ -39,7 +40,7 @@ export function createQueue({
           touch(entry);
           onChange();
           const prepared = await prepare(entry.preset, entry.options?.upscaleSpec);
-          if (entry.cancelled || closed) throw new Error('キャンセルしました');
+          if (entry.cancelled || closed) throw new InputError('キャンセルしました');
           Object.assign(entry.record, prepared);
           touch(entry);
           entry.submissionStarted = true;
@@ -139,7 +140,19 @@ export function createQueue({
   }
   return {
     changes,
-    list: () => [...entries.values()].map(snapshot),
+    list: ({ includeKeys = false } = {}) =>
+      [...entries.values()].map((entry) => {
+        const job = snapshot(entry);
+        if (includeKeys && entry.referenceKeys) {
+          let index = 0;
+          for (const ref of job.refs) {
+            if (!ref.enabled) continue;
+            const key = entry.referenceKeys[index++];
+            if (key) ref.storageKey = key;
+          }
+        }
+        return job;
+      }),
     retain(ids, excluded) {
       for (const [id, entry] of entries) {
         if (entry.payload !== null) continue;
@@ -158,13 +171,13 @@ export function createQueue({
         ['queued', 'submitting', 'in_progress'].includes(e.record.status),
       ),
     add(record, preset, payload, options) {
-      if (closed) throw new Error('WebUIを終了中です');
+      if (closed) throw new InputError('WebUIを終了中です');
       if (entries.has(record.localId)) return snapshot(entries.get(record.localId));
       if (heldJobs >= maxJobs)
-        throw new Error('キューの件数上限（実行中を含む' + maxJobs + '件）に達しました');
+        throw new InputError('キューの件数上限（実行中を含む' + maxJobs + '件）に達しました');
       const bytes = options?.nativeBytes ?? Buffer.byteLength(JSON.stringify(payload));
       if (heldBytes + bytes > maxBytes)
-        throw new Error(
+        throw new InputError(
           'キューの合計容量上限（' +
             Math.ceil(maxBytes / 1048576) +
             ' MiB）を超えます。参照素材を減らすか、ジョブの完了をお待ちください',
@@ -177,6 +190,7 @@ export function createQueue({
         options,
       });
       entries.set(record.localId, entry);
+      if (Array.isArray(payload.refs)) entry.referenceKeys = payload.refs.map((r) => r?.storageKey);
       touch(entry);
       heldBytes += bytes;
       heldJobs++;
@@ -187,7 +201,7 @@ export function createQueue({
     },
     cancel(id) {
       const entry = entries.get(id);
-      if (!entry) throw new Error('ジョブが見つかりません');
+      if (!entry) throw new InputError('ジョブが見つかりません');
       if (!['queued', 'submitting', 'in_progress'].includes(entry.record.status)) return;
       entry.cancelled = true;
       entry.controller?.abort();

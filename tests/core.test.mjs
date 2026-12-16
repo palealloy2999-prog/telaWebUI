@@ -224,7 +224,7 @@ test('50 LoRAs and shared VAE paths scan once across job phases, refresh on expi
   };
   let clock = 0;
   const catalog = createModelCatalog(() => clock);
-  const reads = t.mock.method(fs, 'readdir');
+  const reads = t.mock.method(fs, 'opendir');
   const run = () => commandFor(config, root, p, undefined, catalog);
   const commands = await Promise.all([run(), run()]);
   assert.deepEqual(commands[0], await run());

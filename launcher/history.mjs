@@ -1,3 +1,4 @@
+import { InputError } from '../shared/input-error.mjs';
 import path from 'node:path';
 import { atomicJson } from './core.mjs';
 import { readUserJson } from './user-data.mjs';
@@ -10,7 +11,7 @@ import {
 } from '../shared/history.mjs';
 
 export function validateLegacyHistory(records, existing) {
-  if (!Array.isArray(records)) throw Error('Invalid history');
+  if (!Array.isArray(records)) throw new InputError('Invalid history');
   const ids = new Set(),
     previous = new Map(existing.map((j) => [j.localId, j]));
   for (const job of records) {
@@ -48,7 +49,7 @@ export function validateLegacyHistory(records, existing) {
       Array.isArray(job.params) ||
       job.preset?.extraFlags?.length
     )
-      throw Error('Invalid legacy history');
+      throw new InputError('Invalid legacy history');
     ids.add(id);
   }
 }
@@ -68,7 +69,7 @@ export async function createHistory(userDir, queue, savedVideos, log) {
 
   function merge(records, live) {
     const byId = new Map(records.map((j) => [j.localId, j]));
-    for (const job of queue.list()) byId.set(job.localId, job);
+    for (const job of queue.list({ includeKeys: true })) byId.set(job.localId, job);
     const ordered = [...byId.values()].sort((a, b) => b.createdAt - a.createdAt);
     return retainJobs(ordered, limits, live);
   }

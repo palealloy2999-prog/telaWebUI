@@ -43,11 +43,21 @@ export function CacheSettings({
       live = false;
     };
   }, [active, locked, revision, pending, notify]);
-  async function clear(scope: Group | 'all') {
-    const message = scope === 'all' ? tr('cacheConfirmAll') : tr('cacheConfirm', tr(labels[scope]));
+  async function clear(scope: Group | 'all' | 'references') {
+    const message =
+      scope === 'references'
+        ? tr('cacheConfirmRefs')
+        : scope === 'all'
+          ? tr('cacheConfirmAll')
+          : tr('cacheConfirm', tr(labels[scope]));
     if (locked || pending || !window.confirm(message)) return;
     setPending(true);
     try {
+      if (scope === 'references') {
+        const { removed } = await request<{ removed: number }>(endpoint, 'DELETE', { scope });
+        notify(tr('cacheRemovedRefs', removed));
+        return;
+      }
       const remaining = await request<Usage>(endpoint, 'DELETE', { scope });
       setUsage(remaining);
       notify(
@@ -87,6 +97,13 @@ export function CacheSettings({
       ))}
       <div className="toolbar actions">
         {locked && <span className="hint">{tr('cacheStop')}</span>}
+        <button
+          className="danger"
+          disabled={locked || pending}
+          onClick={() => void clear('references')}
+        >
+          {tr('cacheUnusedRefs')}
+        </button>
         <button
           className="danger"
           disabled={locked || pending || !usage || !Object.values(usage).some(Boolean)}

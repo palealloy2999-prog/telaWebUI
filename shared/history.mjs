@@ -1,3 +1,4 @@
+import { InputError } from './input-error.mjs';
 export const defaultHistoryLimits = { video: 5, image: 5 };
 import { recordKind as historyKind } from './workspace.mjs';
 export { historyKind };
@@ -9,7 +10,7 @@ export const pendingJob = (job) =>
 export function historyLimits(value) {
   for (const key of ['video', 'image']) {
     if (!Number.isSafeInteger(value?.[key]) || value[key] < 0)
-      throw new Error('履歴の保持件数は0以上の整数で指定してください');
+      throw new InputError('履歴の保持件数は0以上の整数で指定してください');
   }
   return { video: value.video, image: value.image };
 }
