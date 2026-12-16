@@ -66,7 +66,7 @@ export function JobCard({
         : job.status === 'in_progress'
           ? 0
           : undefined;
-  if (job.status === 'in_progress' && job.elapsedUpdatedAt && !job.connectionError)
+  if (job.status === 'in_progress' && job.elapsedUpdatedAt)
     elapsed = job.elapsedS + Math.max(0, (clock - job.elapsedUpdatedAt) / 1000);
   return (
     <article className="panel job-card">
@@ -136,7 +136,6 @@ export function JobCard({
         </p>
       )}
       {job.error && <p className="inline-warning">{job.error}</p>}
-      {job.connectionError && active && <p className="hint">{job.connectionError}</p>}
       <p className="job-prompt">{job.prompt}</p>
       <div className="job-meta">
         {job.params.mode && <span>{job.params.mode}</span>}
@@ -190,11 +189,12 @@ export function JobCard({
             {metadata}
           </>
         )}
-        {active && (job.managed || job.telaJobId) && (
+        {active && job.managed && (
           <button
             className="danger"
             onClick={() =>
-              (job.managed ? api.cancelQueued(job.localId) : api.cancel(job.telaJobId!))
+              api
+                .cancelQueued(job.localId)
                 .then(() => notify(tr('abortRequested')))
                 .catch((e) => notify(errorMessage(e)))
             }

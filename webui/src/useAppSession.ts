@@ -38,7 +38,7 @@ export function useAppSession(image: boolean, notify: (s: string) => void) {
   const [upscaleCatalog, setUpscaleCatalog] = useState<UpscaleCatalog>();
 
   const lifecycle = useJobLifecycle(
-    { videoState, imageState, config, autoSave, embedMetadata },
+    { videoState, imageState, config, embedMetadata },
     limits,
     notify,
   );

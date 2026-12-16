@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { historyKind, retainJobs } from '../shared/history.mjs';
 import { matchRefs, refWarnings, buildRequest, promptContext } from '../webui/src/request.mjs';
-import { initializeUserState } from '../webui/src/user-state.mjs';
+import { initializeUserState, restoreHistoryRecord } from '../webui/src/user-state.mjs';
 import { prepareRestore } from '../webui/src/restore.mjs';
 import { validateJob } from '../launcher/jobs.mjs';
 import { metadataJob } from './fixtures/mp4.mjs';
@@ -165,4 +165,36 @@ test('a missing video reference does not discard the image draft or history', as
   assert.deepEqual(result.errors, ['missing file']);
   assert.equal(result.records.length, 1);
   assert.deepEqual(result.imageGeneration, image);
+});
+
+test('legacy history cannot resume a native job or trigger browser autosave', () => {
+  for (const status of ['queued', 'submitting', 'in_progress']) {
+    const old = {
+      ...metadataJob,
+      managed: false,
+      status,
+      telaJobId: 'old',
+      temporaryAvailable: true,
+    };
+    const restored = restoreHistoryRecord(old);
+    assert.equal(restored.status, 'failed');
+    assert.ok(restored.error);
+    assert.equal(restored.temporaryAvailable, false);
+    assert.equal(restored.params, old.params);
+    assert.equal(old.status, status);
+    assert.equal(restoreHistoryRecord({ ...old, managed: true }).status, status);
+  }
+  const completed = {
+    ...metadataJob,
+    managed: false,
+    status: 'completed',
+    savedPath: 'keep.mp4',
+    browserSavePending: true,
+  };
+  const restored = restoreHistoryRecord(completed);
+  assert.equal(restored.browserSavePending, false);
+  assert.equal(restored.status, 'completed');
+  assert.equal(restored.savedPath, completed.savedPath);
+  assert.equal(restored.prompt, completed.prompt);
+  assert.equal(restoreHistoryRecord({ ...completed, managed: true }).browserSavePending, true);
 });

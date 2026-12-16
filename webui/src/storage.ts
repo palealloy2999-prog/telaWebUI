@@ -12,29 +12,30 @@ const db = () =>
   });
 export async function readState<T>(key: string): Promise<T | undefined> {
   const database = await db();
-  return new Promise((resolve, reject) => {
-    const r = database.transaction('state').objectStore('state').get(key);
-    r.onsuccess = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-    if (r.transaction) r.transaction.oncomplete = () => database.close();
-  });
+  try {
+    return await new Promise<T | undefined>((resolve, reject) => {
+      const tx = database.transaction('state');
+      const request = tx.objectStore('state').get(key);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+      tx.onabort = () => reject(tx.error || new Error(tr('browserSave')));
+    });
+  } finally {
+    database.close();
+  }
 }
 export async function writeState(key: string, value: unknown) {
   const database = await db();
-  return new Promise<void>((resolve, reject) => {
-    const tx = database.transaction('state', 'readwrite');
-    tx.objectStore('state').put(value, key);
-    tx.oncomplete = () => {
-      database.close();
-      resolve();
-    };
-    const fail = () => {
-      database.close();
-      reject(tx.error || new Error(tr('browserSave')));
-    };
-    tx.onerror = fail;
-    tx.onabort = fail;
-  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = database.transaction('state', 'readwrite');
+      tx.objectStore('state').put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = tx.onabort = () => reject(tx.error || new Error(tr('browserSave')));
+    });
+  } finally {
+    database.close();
+  }
 }
 export interface SaveDirectory {
   name: string;
@@ -80,12 +81,10 @@ export async function saveJob(
   const image = recordKind(job) === 'image';
   const blob = embed ? await (image ? embedPng : embedMetadata)(original, job) : original;
   const ext = image ? 'png' : 'mp4';
-  const stem = artifactStem(job);
-  for (const [extension, data] of [[ext, blob]] as const) {
-    const handle = await directory.getFileHandle(`${stem}.${extension}`, { create: true });
-    const writer = await handle.createWritable();
-    await writer.write(data);
-    await writer.close();
-  }
-  return `${directory.name}/${stem}.${ext}`;
+  const name = `${artifactStem(job)}.${ext}`;
+  const handle = await directory.getFileHandle(name, { create: true });
+  const writer = await handle.createWritable();
+  await writer.write(blob);
+  await writer.close();
+  return `${directory.name}/${name}`;
 }

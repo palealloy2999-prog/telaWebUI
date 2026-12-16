@@ -10,7 +10,6 @@ import type {
   Model,
   ModelFile,
   Preset,
-  TelaVideo,
   GenerationDefaults,
   JobRecord,
   SavedGeneration,
@@ -168,20 +167,7 @@ export const api = {
   stop: (force: boolean) => request<LauncherStatus>('/launcher/stop', 'POST', { force }),
   logs: () => request<{ lines: string[] }>('/launcher/logs?tail=250'),
   free: () => request('/tela/free', 'POST', {}),
-  submit: (data: unknown) => request<TelaVideo>('/tela/v1/videos', 'POST', data),
-  video: (id: string) => request<TelaVideo>(`/tela/v1/videos/${encodeURIComponent(id)}`),
-  cancel: (id: string) => request(`/tela/v1/videos/${encodeURIComponent(id)}`, 'DELETE'),
   content: (id: string, image = false) =>
     `/tela/v1/${image ? 'images' : 'videos'}/${encodeURIComponent(id)}/content`,
   savedContent: (id: string) => `/launcher/saved-videos/${encodeURIComponent(id)}`,
-  events: (id: string, update: (v: TelaVideo) => void, error: () => void) => {
-    const stream = new EventSource(`/tela/v1/videos/${encodeURIComponent(id)}/events`);
-    for (const type of ['progress', 'completed', 'failed'])
-      stream.addEventListener(type, (e) => {
-        update(JSON.parse((e as MessageEvent).data));
-        if (type !== 'progress') stream.close();
-      });
-    stream.onerror = error;
-    return () => stream.close();
-  },
 };

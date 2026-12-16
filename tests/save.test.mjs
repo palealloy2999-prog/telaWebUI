@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { saveJob } from '../webui/src/storage.ts';
+import { readState, writeState, saveJob } from '../webui/src/storage.ts';
 import { readMetadata } from '../shared/mp4-metadata.mjs';
 import { mp4, metadataJob, readWorkflow } from './fixtures/mp4.mjs';
 
@@ -68,4 +68,58 @@ test('browser export writes only MP4 and respects META choice and directory perm
     /許可/,
   );
   assert.equal(prompted, false);
+});
+
+test('IndexedDB closes once on success, failed read, abort and synchronous exceptions', async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+  let closed = 0;
+  let scenario = 'success';
+  const error = new Error('storage unavailable');
+  const database = {
+    close() {
+      closed++;
+    },
+    transaction() {
+      if (scenario === 'throw') throw error;
+      const tx = {
+        error,
+        objectStore: () => ({
+          get() {
+            const request = { result: 42, error };
+            queueMicrotask(() => {
+              if (scenario === 'abort') tx.onabort();
+              else if (scenario === 'fail') request.onerror();
+              else request.onsuccess();
+            });
+            return request;
+          },
+        }),
+      };
+      return tx;
+    },
+  };
+  Object.defineProperty(globalThis, 'indexedDB', {
+    configurable: true,
+    value: {
+      open() {
+        const open = { result: database };
+        queueMicrotask(() => open.onsuccess());
+        return open;
+      },
+    },
+  });
+  try {
+    assert.equal(await readState('key'), 42);
+    assert.equal(closed, 1);
+    for (scenario of ['fail', 'abort', 'throw']) {
+      const before = closed;
+      await assert.rejects(readState('key'), error);
+      assert.equal(closed, before + 1);
+    }
+    await assert.rejects(writeState('key', 42), error);
+    assert.equal(closed, 5);
+  } finally {
+    if (original) Object.defineProperty(globalThis, 'indexedDB', original);
+    else delete globalThis.indexedDB;
+  }
 });

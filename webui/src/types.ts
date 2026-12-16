@@ -217,7 +217,6 @@ export interface JobRecord {
   result?: TelaVideo;
   error?: string;
   savedPath?: string;
-  connectionError?: string;
   serverGeneration?: number;
   elapsedUpdatedAt?: number;
 }
