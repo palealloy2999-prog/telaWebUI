@@ -27,6 +27,7 @@ start-ui.cmd → Node.js ランチャー（127.0.0.1）
 | `shared/` | ブラウザとNode共通の種類判定、寸法、スケジュール、参照、履歴、META、ComfyUI変換。Reactや画面の翻訳辞書を読み込まない |
 | `launcher/server.mjs` | 認可の入口、ルーティング、プロセス管理、モデル切替、プロキシ |
 | `launcher/jobs.mjs`、`queue.mjs`、`native-submit.mjs` | 受付時検証、FIFO実行、telaの動画APIと画像APIへの変換 |
+| `launcher/job-updates.mjs`、`webui/src/useLauncherPolling.ts` | `GET /launcher/jobs?since=…` で差分取得。直近256回分の変更IDを保持し、初回・ランチャー再起動・範囲外では一覧を再同期する。引数なしのGETは従来の全件配列を返す。ログ取得は表示中のみ |
 | `launcher/user-routes.mjs`、`user-data.mjs`、`history.mjs` | 認可後のユーザー関連API、参照ファイル、永続化と履歴の直列書込 |
 
 ## Run から保存まで

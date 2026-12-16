@@ -54,7 +54,15 @@ async function uploadReference(file: Blob) {
   return upload;
 }
 export const api = {
-  jobs: () => request<JobRecord[]>('/launcher/jobs'),
+  jobs: (cursor: string) =>
+    request<{
+      cursor: string;
+      generation: number | null;
+      reset: boolean;
+      records: JobRecord[];
+      patches: (Partial<JobRecord> & { localId: string })[];
+      removed: string[];
+    }>('/launcher/jobs?since=' + encodeURIComponent(cursor)),
   enqueue: (
     record: JobRecord,
     preset: Preset,

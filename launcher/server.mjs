@@ -442,7 +442,7 @@ export async function createLauncher(
     video: (id) => nativeRequest(`/v1/videos/${encodeURIComponent(id)}`),
     cancel: (id) => nativeRequest(`/v1/videos/${encodeURIComponent(id)}`, 'DELETE'),
     recover: () => stop(true),
-    async finish(job, options) {
+    async finish(job, options, publish) {
       if (!options.autoSave) return;
       if (options.saveDirectory) {
         const saved = await saveOutput(
@@ -460,6 +460,7 @@ export async function createLauncher(
       } else {
         // Give the connected browser time to save to its File System Access handle.
         job.browserSavePending = true;
+        publish();
         await new Promise((resolve) => {
           const timer = setTimeout(() => {
             browserSaves.delete(job.localId);
@@ -561,6 +562,11 @@ export async function createLauncher(
         }
         return proxy(req, res, url);
       }
+      if (route === '/launcher/jobs' && method === 'GET' && url.searchParams.has('since'))
+        return json(res, 200, {
+          ...queue.changes(url.searchParams.get('since')),
+          generation: child ? generation : null,
+        });
       if (route === '/launcher/jobs' && method === 'GET')
         return json(
           res,

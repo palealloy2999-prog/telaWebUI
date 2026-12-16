@@ -18,6 +18,58 @@ async function until(check) {
 }
 const record = (id) => ({ localId: id, status: 'submitting', prompt: id, params: { seed: 1 } });
 
+test('job cursors send snapshots once and keep progress, browser saves and pruning independent of history writes', async () => {
+  const next = deferred();
+  const saved = deferred();
+  const q = createQueue({
+    prepare: async () => ({ serverGeneration: 1 }),
+    submit: async () => ({ id: 'x', status: 'in_progress', progress: 10 }),
+    pause: async () => {},
+    video: async () => next.promise,
+    finish: async (job, options, publish) => {
+      job.browserSavePending = true;
+      publish();
+      await saved.promise;
+      job.browserSavePending = false;
+      job.savedPath = 'output.mp4';
+    },
+  });
+  const first = q.changes('');
+  assert.equal(first.reset, true);
+  q.add({ ...record('a'), draft: { text: 'large' }, refs: [], preset: {} }, {}, {}, {});
+  await until(() => q.list()[0].progress === 10);
+  const active = q.changes(first.cursor);
+  assert.equal(active.records[0].draft.text, 'large');
+  assert.deepEqual(q.changes(active.cursor), {
+    cursor: active.cursor,
+    reset: false,
+    records: [],
+    patches: [],
+    removed: [],
+  });
+  next.resolve({ id: 'x', status: 'completed', progress: 100 });
+  await until(() => q.list()[0].browserSavePending);
+  const pending = q.changes(active.cursor);
+  assert.equal(pending.patches[0].browserSavePending, true);
+  for (const key of ['params', 'draft', 'preset', 'refs', 'prompt'])
+    assert.ok(!(key in pending.patches[0]));
+  saved.resolve();
+  await until(() => !q.active());
+  const done = q.changes(pending.cursor);
+  assert.equal(done.patches[0].savedPath, 'output.mp4');
+  assert.equal(done.patches[0].finishing, false);
+  assert.equal(q.changes(active.cursor).patches.length, 1);
+  assert.equal(q.changes('previous-process:1').reset, true);
+  for (let i = 0; i < 257; i++) q.saved('a', String(i));
+  assert.equal(q.changes(done.cursor).records[0].savedPath, '256');
+  const recent = q.changes('');
+  q.retain(new Set(['a']), new Set(['a']));
+  const excluded = q.changes(recent.cursor);
+  assert.equal(excluded.patches[0].historyExcluded, true);
+  q.retain(new Set(), new Set());
+  assert.deepEqual(q.changes(excluded.cursor).removed, ['a']);
+});
+
 test('queue admission limits count and UTF-8 bytes, returns capacity on all exits', async () => {
   const gate = deferred();
   const bytes = Buffer.byteLength(JSON.stringify({ prompt: '猫' }));

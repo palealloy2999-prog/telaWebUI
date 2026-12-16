@@ -1,3 +1,4 @@
+import { useJobPolling, useLauncherLogs } from './useLauncherPolling';
 import { JobCard } from './JobCard';
 import { GenerationSettings } from './GenerationSettings';
 import { PromptPanel } from './PromptPanel';
@@ -73,7 +74,6 @@ export default function App() {
   );
   const saveDirectory = image ? config?.imageSaveDirectory : config?.saveDirectory;
   const [health, setHealth] = useState<Health>(),
-    [logs, setLogs] = useState<string[]>([]),
     [showLogs, setShowLogs] = useState(false);
   const [sending, setSending] = useState(false),
     [switching, setSwitching] = useState(false);
@@ -108,8 +108,9 @@ export default function App() {
   const promptArea = useRef<HTMLTextAreaElement>(null);
   const configuredDefaults = formDefaults(generationPreset?.defaults);
   const llmContext = useMemo(() => promptContext(params, refs), [params, refs]);
-  const historyRestored = useRef<string | undefined>(undefined);
+  const historyRestored = useRef<JobRecord[] | undefined>(undefined);
   const restoredCompleted = useRef(new Set<string>());
+  const submitting = useRef<JobRecord | undefined>(undefined);
   const hasRunningJob = jobs.some((job) => job.status === 'in_progress');
   useEffect(() => {
     if (!hasRunningJob) return;
@@ -149,7 +150,6 @@ export default function App() {
           dir = value.dir as SaveDirectory | undefined,
           auto = value.auto as boolean,
           saved = value.saved as SavedGeneration | undefined;
-        historyRestored.current = JSON.stringify(records.filter((j) => !j.managed));
         restoredCompleted.current = new Set(
           (records || []).filter((j) => !active(j)).map((j) => j.localId),
         );
@@ -164,6 +164,7 @@ export default function App() {
               : { ...j, temporaryAvailable: false },
           ),
         );
+        historyRestored.current = useJobs.getState().items.filter((j) => !j.managed);
         videoState.setDirectory(dir);
         try {
           imageState.setDirectory(
@@ -197,19 +198,18 @@ export default function App() {
   useEffect(() => {
     if (!loaded || historyRestored.current === undefined) return;
     const legacy = jobs.filter((job) => !job.managed);
-    const key = JSON.stringify(legacy);
-    if (historyRestored.current === key) return;
-    historyRestored.current = key;
+    const previous = historyRestored.current;
+    if (previous.length === legacy.length && previous.every((j, i) => j === legacy[i])) return;
+    historyRestored.current = legacy;
     api.saveHistory(legacy).catch((e) => notify(tr('historySave', errorMessage(e))));
   }, [jobs, loaded, notify]);
   useEffect(() => {
     let live = true;
     const poll = async () => {
-      const [s, h, l] = await Promise.allSettled([api.status(), api.health(), api.logs()]);
+      const [s, h] = await Promise.allSettled([api.status(), api.health()]);
       if (!live) return;
       if (s.status === 'fulfilled') setStatus(s.value);
       setHealth(h.status === 'fulfilled' ? h.value : undefined);
-      if (l.status === 'fulfilled') setLogs(l.value.lines);
     };
     void poll();
     const timer = setInterval(() => void poll(), 4000);
@@ -218,6 +218,7 @@ export default function App() {
       clearInterval(timer);
     };
   }, []);
+  const logs = useLauncherLogs(showLogs);
   function loadPreset(preset: Preset, keepInputs = false) {
     const isImage = preset.type === 'image';
     const workspace = isImage ? imageState : videoState;
@@ -304,55 +305,7 @@ export default function App() {
     },
     [notify],
   );
-  useEffect(() => {
-    if (!loaded) return;
-    let live = true;
-    let polling = false;
-    const poll = async () => {
-      if (polling) return;
-      polling = true;
-      try {
-        const records = await api.jobs();
-        if (!live) return;
-        for (const record of records) {
-          const existing = useJobs.getState().items.find((j) => j.localId === record.localId);
-          const temporaryAvailable =
-            record.temporaryAvailable && !restoredCompleted.current.has(record.localId);
-          if (existing) {
-            const next = { ...existing, ...record, temporaryAvailable };
-            if (JSON.stringify(existing) !== JSON.stringify(next))
-              useJobs.getState().update(record.localId, next);
-          } else useJobs.getState().add({ ...record, temporaryAvailable });
-          if (record.browserSavePending && !browserSaving.current.has(record.localId)) {
-            browserSaving.current.add(record.localId);
-            void save(record, false);
-          }
-        }
-        for (const job of useJobs.getState().items) {
-          if (
-            job.managed &&
-            active(job) &&
-            !records.some((r) => r.localId === job.localId) &&
-            !sending
-          )
-            useJobs.getState().update(job.localId, {
-              status: 'failed',
-              error: tr('interrupted'),
-            });
-        }
-      } catch {
-        /* Retry after a temporary launcher disconnect. */
-      } finally {
-        polling = false;
-      }
-    };
-    void poll();
-    const timer = setInterval(() => void poll(), 1000);
-    return () => {
-      live = false;
-      clearInterval(timer);
-    };
-  }, [loaded, save, sending]);
+  useJobPolling(loaded, save, submitting, restoredCompleted, browserSaving);
   useEffect(() => {
     for (const job of jobs) {
       if (job.managed || !job.telaJobId || !active(job) || monitors.current.has(job.localId))
@@ -557,6 +510,7 @@ export default function App() {
         health?.version,
         status?.generation,
       );
+      submitting.current = record;
       useJobs.getState().add(record);
       const queued = await api.enqueue(record, preset, payload, autoSave, embedMetadata, kind);
       if (!job) {
@@ -564,14 +518,16 @@ export default function App() {
         if (latest.seed === params.seed && latest.seedMode === params.seedMode)
           setParams({ ...latest, seed: formParams.seed });
       }
-      useJobs.getState().update(record.localId, queued);
+      if (useJobs.getState().items.includes(record))
+        useJobs.getState().update(record.localId, queued);
       setMissing((current) => (current === missing ? [] : current));
       notify(tr('queued'));
     } catch (e) {
-      if (record)
+      if (record && useJobs.getState().items.includes(record))
         useJobs.getState().update(record.localId, { status: 'failed', error: errorMessage(e) });
       notify(errorMessage(e));
     } finally {
+      submitting.current = undefined;
       setSending(false);
     }
   }

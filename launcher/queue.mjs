@@ -1,3 +1,6 @@
+import { isDeepStrictEqual } from 'node:util';
+import { jobUpdates } from './job-updates.mjs';
+
 // One native job at a time: a queued request owns its preset and payload.
 export function createQueue({
   prepare,
@@ -12,6 +15,7 @@ export function createQueue({
   pause = (ms) => new Promise((r) => setTimeout(r, ms)),
 }) {
   const entries = new Map();
+  const { touch, changes } = jobUpdates(entries);
   let heldBytes = 0;
   let heldJobs = 0;
   function release(entry) {
@@ -19,6 +23,7 @@ export function createQueue({
     heldBytes -= entry.bytes;
     heldJobs--;
     entry.payload = null;
+    touch(entry);
   }
   let pumping = false;
   let closed = false;
@@ -31,10 +36,12 @@ export function createQueue({
         if (closed || entry.record.status !== 'queued') continue;
         try {
           entry.record.status = 'submitting';
+          touch(entry);
           onChange();
           const prepared = await prepare(entry.preset, entry.options?.upscaleSpec);
           if (entry.cancelled || closed) throw new Error('キャンセルしました');
           Object.assign(entry.record, prepared);
+          touch(entry);
           entry.submissionStarted = true;
           const image = entry.preset.type === 'image';
           if (image) {
@@ -56,15 +63,18 @@ export function createQueue({
               break;
             }
             const changed = entry.lastStatus !== result.status;
-            Object.assign(entry.record, {
-              status: result.status,
-              progress: result.progress,
-              elapsedS: result.elapsed_s,
-              elapsedUpdatedAt: Date.now(),
-              result,
-              error: result.error?.message,
-            });
-            // Polling clients read live progress from list(). Persist transitions
+            if (!isDeepStrictEqual(entry.record.result, result)) {
+              touch(entry);
+              Object.assign(entry.record, {
+                status: result.status,
+                progress: result.progress,
+                elapsedS: result.elapsed_s,
+                elapsedUpdatedAt: Date.now(),
+                result,
+                error: result.error?.message,
+              });
+            }
+            // Polling clients receive live progress. Persist transitions
             // and occasional progress changes, never repeated identical polls.
             if (result.status === 'completed') entry.record.finishing = true;
             if (
@@ -86,7 +96,7 @@ export function createQueue({
           if (entry.record.status === 'completed') {
             entry.record.finishing = true;
             try {
-              await finish(entry.record, entry.options);
+              await finish(entry.record, entry.options, () => touch(entry));
             } catch (error) {
               entry.record.saveError = error.message;
             }
@@ -128,12 +138,18 @@ export function createQueue({
     }
   }
   return {
+    changes,
     list: () => [...entries.values()].map(snapshot),
     retain(ids, excluded) {
       for (const [id, entry] of entries) {
         if (entry.payload !== null) continue;
-        if (!ids.has(id)) entries.delete(id);
-        else if (excluded.has(id)) entry.record.historyExcluded = true;
+        if (!ids.has(id)) {
+          entries.delete(id);
+          touch(entry);
+        } else if (excluded.has(id) && !entry.record.historyExcluded) {
+          entry.record.historyExcluded = true;
+          touch(entry);
+        }
       }
     },
     active: () =>
@@ -161,6 +177,7 @@ export function createQueue({
         options,
       });
       entries.set(record.localId, entry);
+      touch(entry);
       heldBytes += bytes;
       heldJobs++;
       onChange();
@@ -188,6 +205,7 @@ export function createQueue({
       const entry = entries.get(id);
       if (entry) {
         entry.record.savedPath = savedPath;
+        touch(entry);
         onChange();
       }
     },

@@ -122,10 +122,14 @@ async function exerciseWorkspace() {
     await wait(() => find('動画生成'), 'load');
     if (!sessionStorage.test) {
       const real = window.fetch;
+      let logReads = 0;
+      let polls = 0;
       let release,
         received = false;
       const hold = new Promise((resolve) => (release = resolve));
       window.fetch = async (...args) => {
+        if (String(args[0]).includes('/launcher/logs')) logReads++;
+        if (String(args[0]).includes('/launcher/jobs?since=')) polls++;
         const response = await real(...args);
         if (String(args[0]).endsWith('/launcher/jobs') && args[1]?.method === 'POST') {
           received = true;
@@ -171,6 +175,14 @@ async function exerciseWorkspace() {
         )
           throw Error('mixed ' + mode);
       }
+      await wait(() => polls >= 4, 'job delta polling');
+      if (logReads) throw Error('logs fetched while closed');
+      const toggle = document.querySelector('footer button:last-of-type');
+      toggle.click();
+      await wait(() => logReads === 1 && document.querySelector('pre.logs'), 'log open');
+      toggle.click();
+      await new Promise((r) => setTimeout(r, 4200));
+      if (logReads !== 1) throw Error('log polling did not stop');
       sessionStorage.test = '1';
       location.reload();
       return;
