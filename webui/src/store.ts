@@ -1,28 +1,30 @@
 import { create } from 'zustand';
 import type { GenerateParams, JobRecord, RefItem } from './types';
 import { resolutionFor, framesForSeconds, formDefaults } from './generation.mjs';
+import { defaultsFor } from '../../shared/workspace.mjs';
+function commonParams(image: boolean) {
+  const dimensions = defaultsFor(image);
+  return {
+    model: '',
+    ...dimensions,
+    size: resolutionFor(dimensions.aspectRatio, dimensions.megapixels),
+    seed: 1 + Math.floor(Math.random() * 2147483647),
+    seedMode: 'fix' as const,
+    advanced: {},
+  };
+}
 export const initialParams = (): GenerateParams => ({
-  model: '',
+  ...commonParams(false),
   mode: 'Ref2VA',
-  size: resolutionFor('16:9', 0.6),
-  aspectRatio: '16:9',
-  megapixels: 0.6,
   durationS: 5,
   frames: framesForSeconds(5),
-  seed: 1 + Math.floor(Math.random() * 2147483647),
-  seedMode: 'fix',
   ...formDefaults(),
   audio: 'generate',
   spark: true,
-  advanced: {},
 });
 export const initialImageParams = (): GenerateParams => ({
-  ...initialParams(),
+  ...commonParams(true),
   mode: 'Image',
-  aspectRatio: '1:1',
-  megapixels: 4,
-  size: resolutionFor('1:1', 4),
-  durationS: undefined,
   frames: 1,
   audio: 'none',
   spark: false,
@@ -47,6 +49,9 @@ const formStore = (params: GenerateParams) =>
   }));
 export const useForm = formStore(initialParams()),
   useImageForm = formStore(initialImageParams());
+export function workspaceStores(image: boolean) {
+  return image ? { useForm: useImageForm, useRefs: useImageRefs } : { useForm, useRefs };
+}
 export const useJobs = create<{
   items: JobRecord[];
   loaded: boolean;

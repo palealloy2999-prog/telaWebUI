@@ -4,7 +4,7 @@ import { tr } from './i18n.mjs';
 import { useEffect, useRef } from 'react';
 import { pastedMedia, referenceKind } from './clipboard';
 import { modeRefs, numbered } from './request.mjs';
-import { useForm as videoForm, useRefs as videoRefs, useImageForm, useImageRefs } from './store';
+import { workspaceStores } from './store';
 import type { RefItem } from './types';
 const probes = new WeakMap<File, Promise<boolean | null>>();
 function probe(file: File) {
@@ -30,8 +30,7 @@ export function References({
   active?: boolean;
   image?: boolean;
 }) {
-  const useRefs = image ? useImageRefs : videoRefs,
-    useForm = image ? useImageForm : videoForm;
+  const { useRefs, useForm } = workspaceStores(image);
   const { items, set } = useRefs(),
     { params, setParams } = useForm();
   const dragging = useRef<string | null>(null);
@@ -184,7 +183,6 @@ export function References({
         {numbered(selected, params).map(
           (
             r: RefItem & { token: string; role: string; audioToken: string; uncertain: boolean },
-            i: number,
           ) => (
             <article
               key={r.id}
@@ -222,7 +220,7 @@ export function References({
                 <label className="check">
                   <input
                     type="checkbox"
-                    checked={items[i].enabled}
+                    checked={items.find((item) => item.id === r.id)?.enabled ?? false}
                     onChange={() =>
                       set(items.map((v) => (v.id === r.id ? { ...v, enabled: !v.enabled } : v)))
                     }

@@ -1,5 +1,5 @@
-import { modeRefs, numbered } from '../webui/src/request.mjs';
-import { formDefaults } from '../webui/src/generation.mjs';
+import { modeRefs, numbered } from './references.mjs';
+import { formDefaults } from './generation.mjs';
 
 // Only build known core nodes. Never import a graph or file paths from the source MP4.
 export function comfyWorkflow({ params: p, prompt, preset = {}, refs }) {

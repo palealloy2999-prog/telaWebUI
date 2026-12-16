@@ -1,10 +1,26 @@
+import { recordKind, generationModes } from '../../shared/workspace.mjs';
 import { restoreResolution } from './generation.mjs';
 import { workspaceParams } from './request.mjs';
 
 function snapshot(value, image, records) {
   if (!value?.params) return value;
+  if (
+    value.params.mode !== undefined &&
+    value.params.mode !== 'Image' &&
+    !generationModes.includes(value.params.mode)
+  )
+    return undefined;
+  if (
+    image &&
+    (value.preset?.type === 'video' || (value.params.mode && value.params.mode !== 'Image'))
+  )
+    return undefined;
   const params = workspaceParams(value.params, image);
-  return { ...value, params: restoreResolution(params, image, records) };
+  const refs =
+    image && Array.isArray(value.refs)
+      ? value.refs.filter((r) => r.kind === 'picture')
+      : value.refs;
+  return { ...value, ...(refs ? { refs } : {}), params: restoreResolution(params, image, records) };
 }
 
 export async function initializeUserState(service, readLegacy) {
@@ -15,24 +31,52 @@ export async function initializeUserState(service, readLegacy) {
     state.generation === null ? readLegacy('generation-input') : undefined,
     readLegacy('directory'),
   ]);
-  const records = state.history ?? oldHistory ?? [];
+  const errors = [];
+  const attempt = async (fn) => {
+    try {
+      return await fn();
+    } catch (e) {
+      errors.push(e.message);
+      return undefined;
+    }
+  };
+  const records = (state.history ?? oldHistory ?? [])
+    .filter((j) => recordKind(j))
+    .map((j) => (j.managed || !j.preset ? j : { ...j, preset: { ...j.preset, extraFlags: [] } }));
   const auto = state.preferences?.autoSave ?? oldAutoSave ?? true;
   const embed = state.preferences?.embedMetadata ?? true;
-  if (state.history === null) await service.saveHistory(records);
+  if (state.history === null)
+    await attempt(() => service.saveHistory(records.filter((j) => !j.managed)));
   if (state.preferences === null)
-    await service.savePreferences({ autoSave: auto, embedMetadata: embed });
+    await attempt(() => service.savePreferences({ autoSave: auto, embedMetadata: embed }));
   let saved;
   let imageGeneration = state.imageGeneration;
-  if (state.generation?.preset?.type === 'image') {
+  const misplaced =
+    state.generation?.preset?.type === 'image' ||
+    (!state.generation?.preset &&
+      state.generation?.params?.mode === 'Image' &&
+      state.generation?.params?.frames === 1);
+  if (misplaced) {
     imageGeneration ??= state.generation;
   } else if (state.generation) {
-    saved = await service.loadGeneration(snapshot(state.generation, false, records));
+    const video = snapshot(state.generation, false, records);
+    if (video) saved = await attempt(() => service.loadGeneration(video));
   } else if (oldGeneration) {
     saved = snapshot(oldGeneration, false, records);
-    await service.saveGeneration(saved);
+    if (saved) await attempt(() => service.saveGeneration(saved));
+  }
+  const corrected = snapshot(imageGeneration, true, records);
+  if (
+    corrected?.params &&
+    corrected.preset?.type === 'image' &&
+    (!state.imageGeneration ||
+      JSON.stringify(corrected.params) !== JSON.stringify(imageGeneration.params))
+  ) {
+    await attempt(() => service.saveGeneration?.(corrected));
   }
   return {
-    imageGeneration: snapshot(imageGeneration, true, records),
+    errors,
+    imageGeneration: corrected,
     records,
     limits: state.historyLimits,
     auto,

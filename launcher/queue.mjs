@@ -42,7 +42,11 @@ export function createQueue({
             Object.assign(entry.record, { status: 'in_progress', elapsedUpdatedAt: Date.now() });
             onChange();
           }
-          let result = await submit(entry.payload, entry.controller?.signal);
+          let result = await submit(
+            entry.payload,
+            entry.controller?.signal,
+            image ? 'image' : 'video',
+          );
           entry.record.telaJobId = result.id;
           while (true) {
             if (entry.cancelled || closed) {

@@ -13,7 +13,6 @@ import { once } from 'node:events';
 import { createLauncher } from '../launcher/server.mjs';
 import { manageCache } from '../launcher/cache.mjs';
 import { metadataJob } from './fixtures/mp4.mjs';
-import { readMetadata } from '../shared/mp4-metadata.mjs';
 
 test('cache cleanup respects live owners, unrelated files, links and explicit weight removal', async (t) => {
   const user = await fs.mkdtemp(path.join(os.tmpdir(), 'tela-cache-'));
@@ -215,7 +214,18 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
   };
   for (const [route, value] of [
     ['generation', generation],
-    ['history', [{ localId: 'private-job', status: 'completed' }]],
+    [
+      'history',
+      [
+        {
+          localId: 'private-job',
+          status: 'completed',
+          prompt: 'test',
+          params: metadataJob.params,
+          refs: [],
+        },
+      ],
+    ],
     ['preferences', { autoSave: false }],
   ]) {
     assert.equal(
@@ -332,24 +342,19 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
       },
     }),
   });
-  assert.equal(savedResponse.status, 200);
-  const saved = await savedResponse.json();
-  assert.equal(path.dirname(saved.savedPath), await fs.realpath(saveDirectory));
-  assert.equal(await fs.readFile(saved.savedPath, 'utf8'), 'mock mp4');
-  const savedVideo = await uiFetch(base + '/launcher/saved-videos/save_job', {
-    headers: { Range: 'bytes=0-3' },
+  assert.equal(savedResponse.status, 400);
+  const forged = await uiFetch(base + '/launcher/history', {
+    method: 'PUT',
+    body: JSON.stringify([
+      {
+        localId: 'private-job',
+        status: 'completed',
+        params: { mode: 'Image' },
+        preset: { type: 'video' },
+      },
+    ]),
   });
-  assert.equal(savedVideo.status, 206);
-  assert.equal(await savedVideo.text(), 'mock');
-  assert.equal((await uiFetch(base + '/launcher/saved-videos/unknown')).status, 404);
-  assert.equal(
-    (
-      await uiFetch(base + '/launcher/saved-videos/save_job', {
-        headers: { Origin: 'https://evil.example' },
-      })
-    ).status,
-    403,
-  );
+  assert.equal(forged.status, 400);
   const metaResponse = await uiFetch(base + '/launcher/save-output', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -358,16 +363,8 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
       job: { ...metadataJob, telaJobId: 'meta_job', status: 'completed', createdAt: Date.now() },
     }),
   });
-  assert.equal(metaResponse.status, 200);
-  const metaSaved = await metaResponse.json();
-  assert.equal(
-    (await readMetadata(new Blob([await fs.readFile(metaSaved.savedPath)]))).prompt,
-    metadataJob.prompt,
-  );
-  assert.equal(
-    (await fs.readdir(saveDirectory)).some((name) => name.endsWith('.json')),
-    false,
-  );
+  assert.equal(metaResponse.status, 400);
+  await assert.rejects(fs.stat(saveDirectory), { code: 'ENOENT' });
   assert.equal(
     JSON.parse(await fs.readFile(path.join(root, 'user', 'launcher.config.json'), 'utf8'))
       .saveDirectory,

@@ -159,7 +159,7 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
       payload: buildRequest(
         id,
         params,
-        refs.map((ref) => ref.name),
+        refs.map(() => 'data:image/png;base64,AA=='),
         refs,
       ),
       autoSave: true,
@@ -220,8 +220,31 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
     assert.deepEqual(metadata.params.upscale, job.params.upscale);
     assert.ok(!JSON.stringify(metadata).includes('decoders'));
     assert.equal(metadata.preset.label, preset.label);
+    if (job.localId === 'three') assert.equal(metadata.preset.checkpoint, 'second.safetensors');
   }
+  const latest = jobs.find((j) => j.localId === 'three');
+  for (const embedMetadata of [false, true]) {
+    const saved = await request('/launcher/save-output', 'POST', {
+      job: { ...latest, prompt: 'changed' },
+      embedMetadata,
+    });
+    const meta = await readMetadata(new Blob([await fs.readFile(saved.savedPath)]));
+    assert.equal(meta?.prompt, embedMetadata ? latest.prompt : undefined);
+  }
+  const forged = await uiFetch(base + '/launcher/save-output', {
+    method: 'POST',
+    body: JSON.stringify({ job: { ...latest, preset: { type: 'image' } } }),
+  });
+  assert.equal(forged.status, 400);
   const savedUrl = base + '/launcher/saved-videos/one';
+  const partial = await uiFetch(savedUrl, { headers: { Range: 'bytes=0-3' } });
+  assert.equal(partial.status, 206);
+  assert.equal((await partial.arrayBuffer()).byteLength, 4);
+  assert.equal(
+    (await uiFetch(savedUrl, { headers: { Origin: 'https://evil.example' } })).status,
+    403,
+  );
+  assert.equal((await uiFetch(base + '/launcher/saved-videos/unknown')).status, 404);
   assert.equal((await uiFetch(savedUrl)).status, 200);
   await fs.unlink(jobs[0].savedPath);
   assert.equal((await uiFetch(savedUrl)).status, 404);
@@ -234,11 +257,11 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
   const historyFile = path.join(root, 'user', 'history.json');
   const before = await fs.stat(historyFile, { bigint: true });
   for (let i = 0; i < 3; i++) await request('/launcher/jobs');
-  await request(
-    '/launcher/history',
-    'PUT',
-    state.history.map((r) => ({ ...r, status: 'queued' })),
-  );
+  const stale = await uiFetch(base + '/launcher/history', {
+    method: 'PUT',
+    body: JSON.stringify(state.history.map((r) => ({ ...r, status: 'queued' }))),
+  });
+  assert.equal(stale.status, 400);
   assert.equal((await fs.stat(historyFile, { bigint: true })).mtimeNs, before.mtimeNs);
   assert.deepEqual((await request('/launcher/user-state')).history, state.history);
   assert.ok(state.history.some((j) => j.localId === 'one'));

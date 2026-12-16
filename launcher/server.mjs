@@ -4,11 +4,11 @@ import http from 'node:http';
 import { createHistory } from './history.mjs';
 import { createQueue } from './queue.mjs';
 import { createUpscale } from './upscale.mjs';
-import { probeAudio } from './reference-audio.mjs';
-import { scheduledParams, validSeed, validWorkspaceResolution } from '../webui/src/generation.mjs';
-import { advancedKeys, imageKeys, requestPreview, workspaceParams } from '../webui/src/request.mjs';
+import { userRoutes } from './user-routes.mjs';
+import { validateJob } from './jobs.mjs';
+import { recordKind } from '../shared/workspace.mjs';
+import { submitNative } from './native-submit.mjs';
 import { createLlm } from './llm.mjs';
-import { readCatalogs } from './locales.mjs';
 import { openBrowser } from './browser.mjs';
 import net from 'node:net';
 import os from 'node:os';
@@ -23,14 +23,8 @@ import { startupFailure } from './errors.mjs';
 import { createCpuUsageReader, createGpuMemoryReader } from './memory.mjs';
 import { generationDefaults } from './generation-defaults.mjs';
 import { saveOutput } from './save-output.mjs';
-import { createSavedVideos, streamSavedVideo } from './saved-videos.mjs';
-import {
-  initializeUserData,
-  readUserJson,
-  storeReference,
-  referenceFile,
-  saveGeneration,
-} from './user-data.mjs';
+import { createSavedVideos } from './saved-videos.mjs';
+import { initializeUserData } from './user-data.mjs';
 import {
   atomicJson,
   commandFor,
@@ -46,8 +40,6 @@ import {
   validatePreset,
 } from './core.mjs';
 
-const imageOptions = new Set([...imageKeys, 'spark', 'sheet-megapixels']);
-const jobOptions = new Set([...advancedKeys, 'spark', 'sheet-megapixels', 'guide-megapixels']);
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export async function createLauncher(
@@ -61,10 +53,10 @@ export async function createLauncher(
   const upscale = createUpscale(root);
   let config = validateConfig(JSON.parse(await fs.readFile(configFile, 'utf8')), root);
   const outputDirectory = (job) =>
-    job?.preset?.type === 'image' ? config.imageSaveDirectory : config.saveDirectory;
+    recordKind(job) === 'image' ? config.imageSaveDirectory : config.saveDirectory;
   const contentPath = (job, id) =>
     '/v1/' +
-    (job.preset?.type === 'image' ? 'images' : 'videos') +
+    (recordKind(job) === 'image' ? 'images' : 'videos') +
     '/' +
     encodeURIComponent(id) +
     '/content';
@@ -414,35 +406,8 @@ export async function createLauncher(
       if (!same) await restart(preset, false, upscaleSpec);
       return { serverGeneration: generation, version: (await getHealth())?.version };
     },
-    async submit(payload, signal) {
-      if (!signal) return nativeRequest('/v1/videos', 'POST', payload);
-      const start = Date.now();
-      const { refs = [], ...data } = payload;
-      const edit = refs.length > 0;
-      if (edit) data.image = refs;
-      const response = await nativeFetch('/v1/images/' + (edit ? 'edits' : 'generations'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
-        signal,
-      });
-      const value = await response.json();
-      if (!response.ok)
-        throw new Error(value.error?.message || value.error || 'Image generation failed');
-      // Never fetch an absolute URL supplied by a renderer.
-      const id = /^\/v1\/images\/(img_[\w-]+)\/content$/.exec(
-        new URL(value.data[0].url, 'http://localhost').pathname,
-      )?.[1];
-      if (!id) throw new Error('Invalid image result');
-      return {
-        id,
-        status: 'completed',
-        progress: 100,
-        elapsed_s: (Date.now() - start) / 1000,
-        size: value.size,
-        frames: 1,
-      };
-    },
+    submit: (payload, signal, kind) =>
+      submitNative({ nativeRequest, nativeFetch }, payload, signal, kind),
     video: (id) => nativeRequest(`/v1/videos/${encodeURIComponent(id)}`),
     cancel: (id) => nativeRequest(`/v1/videos/${encodeURIComponent(id)}`, 'DELETE'),
     recover: () => stop(true),
@@ -485,6 +450,18 @@ export async function createLauncher(
   const history = await createHistory(userDir, queue, savedVideos);
   if (!(await portOpen(config.telaPort)))
     await manageCache(userDir, 'startup').catch((error) => log(error.message));
+  const handleUserRoute = userRoutes({
+    root,
+    userDir,
+    history,
+    savedVideos,
+    queue,
+    nativeFetch,
+    contentPath,
+    outputDirectory,
+    body,
+    json,
+  });
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, `http://127.0.0.1:${webPort}`),
@@ -559,100 +536,12 @@ export async function createLauncher(
         );
       if (route === '/launcher/jobs' && method === 'POST') {
         const b = await body(req, 256 * 1024 * 1024);
-        if (
-          !b.record ||
-          typeof b.record.localId !== 'string' ||
-          !/^[a-zA-Z0-9-]{1,80}$/.test(b.record.localId)
-        )
-          throw new Error('ジョブIDが不正です');
-        const preset = validatePreset(b.preset);
-        if (preset.type === 'image') {
-          if (
-            b.record.params?.mode !== 'Image' ||
-            b.record.params.upscale ||
-            b.payload?.image !== undefined ||
-            b.record.params.frames !== 1 ||
-            !Array.isArray(b.payload?.refs) ||
-            b.payload.refs.some(
-              (v) => typeof v !== 'string' || !/^data:image\/(png|jpeg|webp|bmp);base64,/i.test(v),
-            )
-          )
-            throw new Error('Invalid image request');
-          b.record.params = workspaceParams(b.record.params, true);
-          b.payload.response_format = 'url';
-          b.payload.output_format = 'png';
-          delete b.payload.audio;
-          delete b.payload.frames;
-        } else if (b.record.params?.mode === 'Image') throw new Error('Image preset required');
-        if (!b.payload || typeof b.payload.prompt !== 'string')
-          throw new Error('生成リクエストが不正です');
-        validSeed(b.payload.seed);
-        if (b.payload.seed !== b.record.params?.seed)
-          throw new Error('送信Seedと履歴のSeedが一致しません');
-        if (
-          !b.record.params ||
-          !validWorkspaceResolution(b.record.params, preset.type === 'image') ||
-          b.payload.size !== b.record.params.size
-        )
-          throw new Error('生成設定と送信する解像度が一致しません');
-        const options = b.payload.options ?? [];
-        if (
-          !Array.isArray(options) ||
-          options.some((v) => typeof v !== 'string' || /^(?:--)?(?:seed|steps)=/i.test(v))
-        )
-          throw new Error('Seedとstepsは生成設定で指定してください');
-        if (
-          options.some(
-            (value) =>
-              !value.includes('=') ||
-              !(preset.type === 'image' ? imageOptions : jobOptions).has(value.split('=', 1)[0]),
-          )
-        )
-          throw new Error('生成リクエストに未対応のオプションが含まれています');
-        const explicit = options.findLast((v) => v.startsWith('knots='));
-        const params = scheduledParams(
-          {
-            ...b.record.params,
-            advanced: {
-              ...b.record.params.advanced,
-              ...(explicit ? { knots: explicit.slice(6) } : {}),
-            },
-          },
-          preset,
-        );
-        if (params.advanced.knots?.trim()) {
-          delete b.payload.steps;
-          b.payload.options = [
-            ...options.filter((v) => !v.startsWith('knots=')),
-            'knots=' + params.advanced.knots,
-          ];
-        } else if (b.payload.steps !== undefined) params.steps = b.payload.steps;
-        // Resolve auto quant against the checkpoint actually requested by this job.
-        if (b.payload.model) preset.checkpoint = b.payload.model;
+        const { record, preset, params, options } = validateJob(b);
         const upscaleSpec = await upscale.resolve(params.upscale);
         if (upscaleSpec && options.some((v) => /^(-+)?upscaler=/i.test(v)))
           throw new Error('Duplicate upscaler settings');
         await commandFor(config, root, preset, upscaleSpec);
         if (llm.status().busy) throw new Error('LLM処理中です');
-        const record = {
-          ...b.record,
-          prompt: b.payload.prompt,
-          params,
-          requestParameters: requestPreview({ ...b.payload, refs: b.payload.refs || [] }),
-          managed: true,
-          preset: validatePreset(b.preset),
-          presetName: preset.name,
-          progress: 0,
-          elapsedS: 0,
-          telaJobId: undefined,
-          result: undefined,
-          savedPath: undefined,
-          error: undefined,
-          finishing: false,
-          browserSavePending: false,
-          saveError: undefined,
-          embedMetadata: b.embedMetadata === true,
-        };
         return json(
           res,
           200,
@@ -737,105 +626,7 @@ export async function createLauncher(
       }
       if (route === '/launcher/preview' && method === 'POST')
         return json(res, 200, await commandFor(config, root, await body(req)));
-      if (route === '/launcher/user-state' && method === 'GET') {
-        const [generation, preferences, imageGeneration] = await Promise.all(
-          ['generation.json', 'preferences.json', 'image-generation.json'].map((name) =>
-            readUserJson(userDir, name),
-          ),
-        );
-        return json(res, 200, {
-          generation,
-          ...(imageGeneration ? { imageGeneration } : {}),
-          history: history.list(),
-          historyLimits: history.limits(),
-          preferences,
-          ...(url.searchParams.get('locales') === '1' ? { locales: await readCatalogs(root) } : {}),
-        });
-      }
-      if (route.startsWith('/launcher/saved-videos/') && ['GET', 'HEAD'].includes(method)) {
-        const file = await savedVideos.resolve(
-          decodeURIComponent(route.slice('/launcher/saved-videos/'.length)),
-          { saveDirectory: outputDirectory(), base: root },
-        );
-        if (!file) return json(res, 404, { error: '保存済み動画が見つかりません' });
-        await streamSavedVideo(req, res, file);
-        return;
-      }
-      if (route === '/launcher/probe-audio' && method === 'POST') {
-        const bytes = Number(req.headers['content-length']);
-        if (!(bytes > 0 && bytes <= 256 * 1024 * 1024))
-          throw new Error('音声判定は256MiB以内の動画に対応しています');
-        return json(res, 200, { hasAudio: await probeAudio(root, req) });
-      }
-      if (route === '/launcher/references' && method === 'POST')
-        return json(res, 200, await storeReference(userDir, req));
-      if (route.startsWith('/launcher/references/') && method === 'GET') {
-        const file = await referenceFile(userDir, route.slice('/launcher/references/'.length));
-        res.writeHead(200, {
-          'Content-Type': 'application/octet-stream',
-          'Content-Disposition': 'attachment',
-          'X-Content-Type-Options': 'nosniff',
-          'Content-Security-Policy': "sandbox; default-src 'none'",
-          'Content-Length': (await fs.stat(file)).size,
-        });
-        createReadStream(file)
-          .on('error', () => res.destroy())
-          .pipe(res);
-        return;
-      }
-      if (route === '/launcher/generation' && method === 'PUT')
-        return json(res, 200, await saveGeneration(userDir, await body(req)));
-      if (route === '/launcher/history-limits' && method === 'PUT') {
-        const limits = await body(req);
-        if (!limits) throw new Error('履歴設定が不正です');
-        await history.write(undefined, limits);
-        return json(res, 200, history.limits());
-      }
-      if (route === '/launcher/history' && method === 'PUT') {
-        const value = await body(req, 16 * 1024 * 1024);
-        if (!Array.isArray(value)) throw new Error('履歴の形式が不正です');
-        await history.write(value);
-        return json(res, 200, { ok: true });
-      }
-      if (route === '/launcher/preferences' && method === 'PUT') {
-        const value = await body(req);
-        if (
-          typeof value?.autoSave !== 'boolean' &&
-          !(value?.language && value.autoSave === undefined)
-        )
-          throw new Error('設定の形式が不正です');
-        if (
-          value.language !== undefined &&
-          value.language !== 'ja' &&
-          !(await readCatalogs(root)).some(({ locale }) => locale === value.language)
-        )
-          throw new Error('Invalid display language');
-        if (value.embedMetadata !== undefined && typeof value.embedMetadata !== 'boolean')
-          throw new Error('META設定の形式が不正です');
-        const previous = await readUserJson(userDir, 'preferences.json');
-        await atomicJson(path.join(userDir, 'preferences.json'), {
-          autoSave: value.autoSave ?? previous?.autoSave ?? true,
-          embedMetadata: value.embedMetadata ?? previous?.embedMetadata ?? true,
-          language: value.language ?? previous?.language ?? 'ja',
-        });
-        return json(res, 200, { ok: true });
-      }
-      if (route === '/launcher/save-output' && method === 'POST') {
-        const { job, embedMetadata } = await body(req);
-        const saved = await saveOutput(
-          outputDirectory(job),
-          job,
-          (id) =>
-            nativeFetch(contentPath(job, id), {
-              signal: AbortSignal.timeout(60000),
-            }),
-          embedMetadata === true,
-          root,
-        );
-        await savedVideos.register(job.localId || job.telaJobId, saved.savedPath);
-        queue.saved(job.localId, saved.savedPath);
-        return json(res, 200, saved);
-      }
+      if ((await handleUserRoute(req, res, url, generation)) !== false) return;
       if (route === '/launcher/restart' && method === 'POST') {
         const b = await body(req);
         if (queue.active()) throw new Error('ジョブを実行中です');

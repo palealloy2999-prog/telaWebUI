@@ -1,3 +1,4 @@
+import { recordKind } from '../../shared/workspace.mjs';
 import { tr } from './i18n.mjs';
 import type { JobRecord } from './types';
 import { artifactStem } from '../../shared/artifacts.mjs';
@@ -76,7 +77,7 @@ export async function saveJob(
   const response = await fetch(url);
   if (!response.ok) throw new Error(tr('expired'));
   const original = await response.blob();
-  const image = job.preset?.type === 'image';
+  const image = recordKind(job) === 'image';
   const blob = embed ? await (image ? embedPng : embedMetadata)(original, job) : original;
   const ext = image ? 'png' : 'mp4';
   const stem = artifactStem(job);

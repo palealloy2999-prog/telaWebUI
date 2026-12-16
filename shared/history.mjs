@@ -1,6 +1,6 @@
 export const defaultHistoryLimits = { video: 5, image: 5 };
-export const historyKind = (job) =>
-  job.preset?.type === 'image' || job.params?.mode === 'Image' ? 'image' : 'video';
+import { recordKind as historyKind } from './workspace.mjs';
+export { historyKind };
 export const pendingJob = (job) =>
   job.finishing ||
   job.browserSavePending ||
@@ -19,8 +19,9 @@ export function retainJobs(jobs, limits, live = false) {
   const remaining = { ...limits };
   const current = new Set();
   return jobs.filter((job) => {
-    if (pendingJob(job)) return live;
     const key = historyKind(job);
+    if (!key) return false;
+    if (pendingJob(job)) return live;
     const latest = !current.has(key);
     current.add(key);
     if (job.status === 'completed' && !job.historyExcluded && remaining[key] > 0) {

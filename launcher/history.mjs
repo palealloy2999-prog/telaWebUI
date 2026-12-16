@@ -9,6 +9,50 @@ import {
   pendingJob,
 } from '../shared/history.mjs';
 
+export function validateLegacyHistory(records, existing) {
+  if (!Array.isArray(records)) throw Error('Invalid history');
+  const ids = new Set(),
+    previous = new Map(existing.map((j) => [j.localId, j]));
+  for (const job of records) {
+    const id = job?.localId,
+      old = previous.get(id),
+      kind = historyKind(job);
+    if (
+      !kind ||
+      typeof id !== 'string' ||
+      !/^[a-zA-Z0-9_-]{1,128}$/.test(id) ||
+      ids.has(id) ||
+      typeof job.prompt !== 'string' ||
+      !Array.isArray(job.refs) ||
+      !job.params ||
+      typeof job.params.size !== 'string' ||
+      !Number.isInteger(job.params.frames) ||
+      job.params.frames < 1 ||
+      !Number.isSafeInteger(job.params.seed) ||
+      job.params.seed < 0 ||
+      (kind === 'image' && job.params.frames !== 1) ||
+      (job.preset !== undefined &&
+        (!job.preset || typeof job.preset !== 'object' || Array.isArray(job.preset))) ||
+      job.managed ||
+      old?.managed ||
+      (old && historyKind(old) !== kind) ||
+      !['queued', 'submitting', 'in_progress', 'completed', 'failed', 'cancelled'].includes(
+        job.status,
+      ) ||
+      job.refs.some(
+        (r) =>
+          !r ||
+          !['picture', 'audio', 'video'].includes(r.kind) ||
+          (kind === 'image' && r.kind !== 'picture'),
+      ) ||
+      Array.isArray(job.params) ||
+      job.preset?.extraFlags?.length
+    )
+      throw Error('Invalid legacy history');
+    ids.add(id);
+  }
+}
+
 export async function createHistory(userDir, queue, savedVideos) {
   const limitsFile = 'history-limits.json';
   const videoFile = 'history.json',
@@ -31,6 +75,8 @@ export async function createHistory(userDir, queue, savedVideos) {
     writes = writes
       .catch(() => {})
       .then(async () => {
+        if (records !== undefined)
+          validateLegacyHistory(records, [...(videos ?? []), ...(images ?? []), ...queue.list()]);
         if (settings) {
           const next = historyLimits(settings);
           await save(limitsFile, next);

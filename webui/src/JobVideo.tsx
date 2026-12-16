@@ -1,3 +1,4 @@
+import { recordKind } from '../../shared/workspace.mjs';
 import { tr } from './i18n.mjs';
 import { useEffect, useState } from 'react';
 import { api } from './api';
@@ -13,7 +14,7 @@ export function JobVideo({
   directory?: SaveDirectory;
   onUse: (src: string, video: boolean, savedPath?: string) => void;
 }) {
-  const image = job.preset?.type === 'image';
+  const image = recordKind(job) === 'image';
   const temporary =
     job.telaJobId && job.temporaryAvailable ? api.content(job.telaJobId, image) : '';
   const [src, setSrc] = useState(temporary);

@@ -1,0 +1,51 @@
+# telaWebUI の構成
+
+2026-12-16、v0.6.2 を基にした構成。変更理由は [DESIGN](DESIGN.md)、信頼境界は [SECURITY](../SECURITY.md)、作業手順は [AGENTS](../AGENTS.md) を参照。
+
+## 実行時の経路
+
+```text
+start-ui.cmd → Node.js ランチャー（127.0.0.1）
+                   ├─ dist/ を配信 → ブラウザ上の React + Zustand
+                   ├─ /launcher/* → 設定、ジョブ、履歴、参照、保存、LLM
+                   ├─ /tela/* → 管理中の tela へプロキシ
+                   ├─ tela.exe → 動画ジョブ、画像生成・編集、一時成果物
+                   └─ llama-server → プロンプト処理
+```
+
+ブラウザの再読込、WebUIランチャーの再起動、telaプロセスの交代は別の操作。フロントのビルドだけでは稼働中のNodeのAPIは更新されない。ランチャー再起動でメモリ上のキューは消える。tela再起動でも前プロセスの一時成果物は取得できなくなる。
+
+## コードの境界
+
+| 場所 | 担当 |
+| --- | --- |
+| `webui/src/App.tsx` | タブ、初期化、アプリ全体の監視と保存、画面間の連携 |
+| `useGenerationWorkspace.ts`、`store.ts` | 種類ごとのフォーム、参照、下書き、選択プリセット、保存ハンドル。初回表示時の既定プリセット適用も種類別 |
+| `GenerationSettings.tsx`、`References.tsx`、`PromptPanel.tsx` | 入力・編集とユーザー操作。参照ドロップとMETA復元の対象は異なる |
+| `JobCard.tsx`、`HistoryPanel.tsx`、`JobVideo.tsx` | 進捗、保存、復元、履歴。一時結果と保存済みファイルを区別 |
+| `Settings.tsx` | セクションの配置、処理中・未保存状態の集約。実行環境、プリセット、履歴、LLM等は各セクションが編集・保存 |
+| `shared/` | ブラウザとNode共通の種類判定、寸法、スケジュール、参照、履歴、META、ComfyUI変換。Reactや画面の翻訳辞書を読み込まない |
+| `launcher/server.mjs` | 認可の入口、ルーティング、プロセス管理、モデル切替、プロキシ |
+| `launcher/jobs.mjs`、`queue.mjs`、`native-submit.mjs` | 受付時検証、FIFO実行、telaの動画APIと画像APIへの変換 |
+| `launcher/user-routes.mjs`、`user-data.mjs`、`history.mjs` | 認可後のユーザー関連API、参照ファイル、永続化と履歴の直列書込 |
+
+## Run から保存まで
+
+1. `App.submit` は対象タブと入力を取得。再実行時は履歴の本文・Seed・プリセットを優先する。参照不足や種類違いは `restore.mjs` が画面更新前に判定する。
+2. `submission.ts` は種類と寸法を検査し、`submissionParams` で新規Seedを一度だけ決定する。フォーム復元用の値と、knotsなどを解決した実効値を分ける。参照のバイナリを読む前にリクエストの構造を検査する。
+3. 入力は `PUT /launcher/generation`、実行は `POST /launcher/jobs`。入力保存が成功しても、キュー受付や生成の成功を意味しない。後者には種類、履歴用record、起動用preset、送信用payload、保存方針を渡す。
+4. ランチャーが再検査し、実際のチェックポイントを履歴にも反映。キューは受付時点のジョブ、プリセット、payload、保存オプションを複製する。モデルのパス解決には実行時のランチャー設定も関わる。モデルファイルそのものは固定されない。
+5. 実行前にLLMを停止し、必要ならtelaを再起動。動画はジョブを追跡し、画像は参照の有無で生成と編集を使い分ける。種類は明示的に渡す。中止用Signalの有無で推定しない。
+6. 自動保存は指定フォルダへの直接保存、またはブラウザの保存完了通知を待つ。生成成功と保存失敗は両立する。保存中を含む実行状態は履歴上限から除外する。
+
+## 状態の寿命
+
+| データ | 置き場所と復元 |
+| --- | --- |
+| 最後の入力 | `user/generation.json` と `user/image-generation.json`。参照本体は `user/references/`。ブラウザのフォルダハンドルは別管理 |
+| キュー | ランチャーのメモリ。実行中を含め16件、payload合計512 MiB。1回のジョブ受付は256 MiBまで。これらはプロセスのRAM上限ではない |
+| 履歴 | `user/history.json` と `user/image-history.json`。成功分を各既定5件。`history-limits.json` で変更。0件でも直近の結果はジョブ欄から保存可能 |
+| 保存結果 | MP4・PNGは指定先に残る。履歴や `saved-videos.json` の索引から外れても本体は消さない。履歴はバックアップではない |
+| META | 成果物と一緒に移動する再利用情報。参照本体や管理用起動設定の復旧には使わない |
+
+種類判定の変更時は [引き継ぎの検証表](REFACTOR_HANDOFF.md) と `tests/workspace.test.mjs` を参照。API、画面、METAの一経路だけを修正すると他の経路で混入が再発し得る。

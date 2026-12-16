@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
-import { workspaceParams } from '../webui/src/request.mjs';
-import { validWorkspaceResolution } from '../webui/src/generation.mjs';
+import { workspaceParams, assertKind } from '../shared/workspace.mjs';
+import { validWorkspaceResolution } from '../shared/dimensions.mjs';
 import path from 'node:path';
 import { createWriteStream } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -186,9 +186,10 @@ export async function saveGeneration(userDir, value) {
     !Array.isArray(value.refs)
   )
     throw new Error('生成入力の形式が不正です');
-  if ((value.params.mode === 'Image') !== (value.preset?.type === 'image'))
-    throw new Error('生成モードとプリセットの種類が一致しません');
-  if (!validWorkspaceResolution(value.params, value.preset?.type === 'image'))
+  const kind = assertKind(value.params, value.preset ?? {}, value.kind);
+  if (kind === 'image' && value.refs.some((r) => r.kind !== 'picture'))
+    throw Error('Invalid image reference');
+  if (!validWorkspaceResolution(value.params, kind === 'image'))
     throw new Error('生成モードに対応していない解像度です');
   const refs = await Promise.all(
     value.refs.map(async (ref) => {
@@ -206,15 +207,24 @@ export async function saveGeneration(userDir, value) {
     version: 1,
     prompt: value.prompt,
     ...(value.draft ? { draft: value.draft } : {}),
-    params: workspaceParams(value.params, value.preset?.type === 'image'),
+    params: workspaceParams(value.params, kind === 'image'),
     refs,
     ...(value.preset ? { preset: validatePreset(value.preset) } : {}),
   };
+  // A pre-split installation can have two distinct image drafts. Preserve the displaced one before its first video write.
+  if (kind === 'video') {
+    const previous = await readUserJson(userDir, 'generation.json');
+    if (
+      previous?.preset?.type === 'image' ||
+      (!previous?.preset && previous?.params?.mode === 'Image' && previous.params.frames === 1)
+    ) {
+      const hash = createHash('sha256').update(JSON.stringify(previous)).digest('hex');
+      const backup = path.join(userDir, 'legacy-image-' + hash + '.json');
+      await copyIfMissing(path.join(userDir, 'generation.json'), backup);
+    }
+  }
   await atomicJson(
-    path.join(
-      userDir,
-      saved.preset?.type === 'image' ? 'image-generation.json' : 'generation.json',
-    ),
+    path.join(userDir, kind === 'image' ? 'image-generation.json' : 'generation.json'),
     saved,
   );
   return saved;

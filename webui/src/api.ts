@@ -1,3 +1,4 @@
+import { recordKind } from '../../shared/workspace.mjs';
 import { uiFetch } from './session';
 import { tr } from './i18n.mjs';
 import type {
@@ -60,8 +61,10 @@ export const api = {
     payload: unknown,
     autoSave: boolean,
     embedMetadata: boolean,
+    kind: 'image' | 'video',
   ) =>
     request<JobRecord>('/launcher/jobs', 'POST', {
+      kind,
       record,
       preset,
       payload,
@@ -86,14 +89,18 @@ export const api = {
       .then(() => request('/launcher/preferences', 'PUT', preferences));
     return preferenceWrites;
   },
-  saveGeneration: async (snapshot: SavedGeneration) => {
+  saveGeneration: async (snapshot: SavedGeneration, kind = recordKind(snapshot)) => {
     const refs = await Promise.all(
       snapshot.refs.map(async ({ file, ...meta }) => ({
         ...meta,
         storageKey: meta.storageKey || (await uploadReference(file)),
       })),
     );
-    return request<StoredGeneration>('/launcher/generation', 'PUT', { ...snapshot, refs });
+    return request<StoredGeneration>('/launcher/generation', 'PUT', {
+      ...snapshot,
+      kind,
+      refs,
+    });
   },
   loadGeneration: async (snapshot: StoredGeneration): Promise<SavedGeneration> => {
     const refs = await Promise.all(

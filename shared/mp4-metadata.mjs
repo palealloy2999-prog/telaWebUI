@@ -1,5 +1,5 @@
 // ISO BMFF private UUID extension. Media samples and their offsets remain unchanged.
-import { advancedKeys, generationModes } from '../webui/src/request.mjs';
+import { advancedKeys, generationModes, recordKind } from './workspace.mjs';
 import { comfyWorkflow } from './comfy-workflow.mjs';
 import { upscaleSelection } from './upscale.mjs';
 const uuid = Uint8Array.from([
@@ -36,6 +36,7 @@ export function generationMetadata(job) {
   return normalizeMetadata(job, false);
 }
 export function normalizeMetadata(job, reading) {
+  if (!recordKind(job)) throw Error('Invalid META mode or preset');
   if (typeof job?.prompt !== 'string' || !record(job.params))
     throw new Error('METAの生成設定が不正です');
   const params = Object.fromEntries(

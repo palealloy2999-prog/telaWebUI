@@ -1,6 +1,6 @@
 import { generationMetadata, normalizeMetadata } from './mp4-metadata.mjs';
 import { comfyWorkflow } from './comfy-workflow.mjs';
-import { workspaceParams } from '../webui/src/request.mjs';
+import { workspaceParams } from './workspace.mjs';
 const signature = [137, 80, 78, 71, 13, 10, 26, 10];
 const max = 2 * 1024 * 1024;
 const encoder = new TextEncoder();

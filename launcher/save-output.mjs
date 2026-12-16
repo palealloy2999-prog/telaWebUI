@@ -1,3 +1,4 @@
+import { recordKind } from '../shared/workspace.mjs';
 import { inside } from './core.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -71,7 +72,7 @@ export async function saveOutput(directory, job, download, embed = false, base) 
     throw new Error('設定画面で保存先のフルパスを指定してください');
   if (!job?.telaJobId || job.status !== 'completed')
     throw new Error('完了したジョブだけ保存できます');
-  const image = job.preset?.type === 'image';
+  const image = recordKind(job) === 'image';
   const stem = artifactStem(job);
   const response = await download(job.telaJobId);
   let files;
