@@ -24,7 +24,7 @@ import { createCpuUsageReader, createGpuMemoryReader } from './memory.mjs';
 import { generationDefaults } from './generation-defaults.mjs';
 import { saveOutput } from './save-output.mjs';
 import { createSavedVideos } from './saved-videos.mjs';
-import { initializeUserData } from './user-data.mjs';
+import { initializeUserData, readPresetFile } from './user-data.mjs';
 import {
   atomicJson,
   commandFor,
@@ -46,12 +46,23 @@ export async function createLauncher(
   root = ROOT,
   { readGpuMemory = createGpuMemoryReader(), spawnEngine = spawn, development = false } = {},
 ) {
-  const { userDir, configFile, presetsDir } = await initializeUserData(root);
+  const logs = [];
+  const log = (line) => {
+    logs.push(`${new Date().toISOString()} ${line}`);
+    if (logs.length > 2000) logs.splice(0, logs.length - 2000);
+  };
+
+  const {
+    userDir,
+    configFile,
+    presetsDir,
+    config: stored,
+  } = await initializeUserData(root, { log, checkConfig: validateConfig });
   const readCpuUsage = createCpuUsageReader();
   readCpuUsage();
-  const savedVideos = await createSavedVideos(userDir);
-  const upscale = createUpscale(root);
-  let config = validateConfig(JSON.parse(await fs.readFile(configFile, 'utf8')), root);
+  const savedVideos = await createSavedVideos(userDir, log);
+  const upscale = createUpscale(root, log);
+  let config = validateConfig(stored, root);
   const outputDirectory = (job) =>
     recordKind(job) === 'image' ? config.imageSaveDirectory : config.saveDirectory;
   const contentPath = (job, id) =>
@@ -82,10 +93,10 @@ export async function createLauncher(
     busy = false,
     lastError = null,
     generation = 0;
-  const logs = [];
   let directVideos = 0;
   let closing = false;
   const llm = await createLlm(root, {
+    log,
     modelRoot: () => storedConfig(config, root).comfyModels,
     async beforeRun(settings) {
       if (closing || busy || directVideos || queue.active())
@@ -96,10 +107,6 @@ export async function createLauncher(
       if (settings.device === 'CUDA' && health) await nativeRequest('/free', 'POST', {});
     },
   });
-  const log = (line) => {
-    logs.push(`${new Date().toISOString()} ${line}`);
-    if (logs.length > 2000) logs.splice(0, logs.length - 2000);
-  };
   const json = (res, status, body) => {
     res.writeHead(status, {
       'Content-Type': 'application/json; charset=utf-8',
@@ -307,17 +314,26 @@ export async function createLauncher(
       llm: llm.status(),
     };
   }
-  async function presets() {
-    const files = await fs.readdir(presetsDir);
-    return Promise.all(
-      files
-        .filter((f) => /^[\w-]+\.json$/.test(f))
-        .map(async (f) =>
-          validatePreset(JSON.parse(await fs.readFile(path.join(presetsDir, f), 'utf8')), {
-            stored: true,
-          }),
-        ),
+  // Concurrent list requests must not observe the gap between quarantine and template restore.
+  let listing;
+  function presets() {
+    return (listing ??= listPresets().finally(() => {
+      listing = undefined;
+    }));
+  }
+  async function listPresets() {
+    const files = (await fs.readdir(presetsDir)).filter((f) => /^[\w-]+\.json$/.test(f));
+    const entries = await Promise.all(
+      files.map(async (name) => {
+        try {
+          return await readPresetFile(root, presetsDir, name, log);
+        } catch (error) {
+          log('プリセットを読み込めません: ' + name + ' (' + (error.code ?? 'read error') + ')');
+          return null;
+        }
+      }),
     );
+    return entries.filter(Boolean);
   }
   function proxy(req, res, url) {
     const headers = managedHeaders();
@@ -447,10 +463,11 @@ export async function createLauncher(
       }
     },
   });
-  const history = await createHistory(userDir, queue, savedVideos);
+  const history = await createHistory(userDir, queue, savedVideos, log);
   if (!(await portOpen(config.telaPort)))
     await manageCache(userDir, 'startup').catch((error) => log(error.message));
   const handleUserRoute = userRoutes({
+    log,
     root,
     userDir,
     history,

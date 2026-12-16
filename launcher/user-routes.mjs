@@ -14,6 +14,7 @@ import { saveOutput } from './save-output.mjs';
 export function userRoutes({
   root,
   userDir,
+  log,
   history,
   savedVideos,
   queue,
@@ -29,7 +30,7 @@ export function userRoutes({
     if (route === '/launcher/user-state' && method === 'GET') {
       const [generation, preferences, imageGeneration] = await Promise.all(
         ['generation.json', 'preferences.json', 'image-generation.json'].map((name) =>
-          readUserJson(userDir, name),
+          readUserJson(userDir, name, { log }),
         ),
       );
       return json(res, 200, {
@@ -73,7 +74,7 @@ export function userRoutes({
       return;
     }
     if (route === '/launcher/generation' && method === 'PUT')
-      return json(res, 200, await saveGeneration(userDir, await body(req)));
+      return json(res, 200, await saveGeneration(userDir, await body(req), log));
     if (route === '/launcher/history-limits' && method === 'PUT') {
       const limits = await body(req);
       if (!limits) throw new Error('履歴設定が不正です');
@@ -100,7 +101,7 @@ export function userRoutes({
         throw new Error('Invalid display language');
       if (value.embedMetadata !== undefined && typeof value.embedMetadata !== 'boolean')
         throw new Error('META設定の形式が不正です');
-      const previous = await readUserJson(userDir, 'preferences.json');
+      const previous = await readUserJson(userDir, 'preferences.json', { log });
       await atomicJson(path.join(userDir, 'preferences.json'), {
         autoSave: value.autoSave ?? previous?.autoSave ?? true,
         embedMetadata: value.embedMetadata ?? previous?.embedMetadata ?? true,

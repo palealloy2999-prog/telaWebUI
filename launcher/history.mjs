@@ -53,13 +53,15 @@ export function validateLegacyHistory(records, existing) {
   }
 }
 
-export async function createHistory(userDir, queue, savedVideos) {
+export async function createHistory(userDir, queue, savedVideos, log) {
   const limitsFile = 'history-limits.json';
   const videoFile = 'history.json',
     imageFile = 'image-history.json';
-  const read = (name) => readUserJson(userDir, name);
+  const read = (name) => readUserJson(userDir, name, { log });
   const save = (name, value) => atomicJson(path.join(userDir, name), value);
-  let limits = historyLimits((await read(limitsFile)) ?? defaultHistoryLimits);
+  let limits =
+    (await readUserJson(userDir, limitsFile, { log, validate: historyLimits })) ??
+    defaultHistoryLimits;
   let videos = await read(videoFile),
     images = await read(imageFile);
   let writes = Promise.resolve();

@@ -1,3 +1,4 @@
+import { readJson, objectValue } from './json-store.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { atomicJson, scanSafetensors } from './core.mjs';
@@ -26,17 +27,23 @@ function unique(files, name) {
   if (matches.length !== 1) throw new Error('Missing or ambiguous upscale file: ' + name);
   return matches[0].path;
 }
-export function createUpscale(root) {
+export function createUpscale(root, log) {
   const file = path.join(root, 'user', 'upscale.json');
   async function catalog(input) {
     let stored = input;
     if (stored === undefined) {
-      try {
-        stored = JSON.parse(await fs.readFile(file, 'utf8'));
-      } catch (error) {
-        if (error.code !== 'ENOENT') throw error;
-        stored = upscaleDefaults;
-      }
+      stored =
+        (await readJson(file, {
+          log,
+          validate(value) {
+            objectValue(value);
+            for (const key of Object.keys(upscaleDefaults)) {
+              if (typeof value[key] !== 'string' || /[\r\n]/.test(value[key]))
+                throw Error('Invalid upscale folder');
+            }
+            return value;
+          },
+        })) ?? upscaleDefaults;
     }
     const folders = {};
     for (const [key, fallback] of Object.entries(upscaleDefaults)) {

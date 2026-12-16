@@ -1,3 +1,4 @@
+import { readJson, objectValue } from './json-store.mjs';
 import fs from 'node:fs/promises';
 import { workspaceParams, assertKind } from '../shared/workspace.mjs';
 import { validWorkspaceResolution } from '../shared/dimensions.mjs';
@@ -22,7 +23,31 @@ async function copyIfMissing(source, destination) {
     if (!['ENOENT', 'EEXIST'].includes(e.code)) throw e;
   }
 }
-export async function initializeUserData(root) {
+export function readPresetFile(root, presetsDir, name, log = console.warn) {
+  if (!/^[\w-]+\.json$/.test(name)) throw Error('Invalid preset filename');
+  const file = path.join(presetsDir, name);
+  const validate = (value) => validatePreset(value, { stored: true });
+  return readJson(file, {
+    log,
+    validate,
+    async onCorrupt() {
+      // Only replace a quarantined bundled preset. A deliberately deleted preset stays deleted.
+      const template = path.join(root, 'defaults', 'presets', name);
+      let text;
+      try {
+        text = await fs.readFile(template, 'utf8');
+      } catch (error) {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      }
+      const preset = validate(JSON.parse(text.replace(/^\uFEFF/, '')));
+      await fs.copyFile(template, file, fs.constants.COPYFILE_EXCL);
+      log('同梱プリセットを復元しました: ' + name);
+      return preset;
+    },
+  });
+}
+export async function initializeUserData(root, { log, checkConfig } = {}) {
   const userDir = path.join(root, 'user');
   const presetsDir = path.join(userDir, 'presets');
   const configFile = path.join(userDir, 'launcher.config.json');
@@ -83,7 +108,19 @@ export async function initializeUserData(root) {
       if (e.code !== 'ENOENT') throw e;
     }
   }
-  const config = JSON.parse(await fs.readFile(configFile, 'utf8'));
+  const validate = (value) => {
+    objectValue(value);
+    const modelRoot = value.comfyModels || value.telaModels || defaultModelRoot;
+    if (typeof modelRoot !== 'string') throw Error('Invalid model root');
+    checkConfig?.({ ...value, comfyModels: modelRoot }, root);
+    return value;
+  };
+  let config = await readJson(configFile, { log, validate });
+  if (!config) {
+    const template = path.join(root, 'defaults', 'launcher.config.example.json');
+    config = validate(JSON.parse((await fs.readFile(template, 'utf8')).replace(/^\uFEFF/, '')));
+    await atomicJson(configFile, config);
+  }
   // Keep an existing library in place. Only fall back to the former write
   // directory when there was no configured model library.
   const previous = JSON.stringify(config);
@@ -117,15 +154,30 @@ export async function initializeUserData(root) {
       if (e.code !== 'ENOENT') throw e;
     }
   }
-  return { userDir, presetsDir, configFile };
+  return { userDir, presetsDir, configFile, config: stored };
 }
-export async function readUserJson(userDir, name) {
-  try {
-    return JSON.parse(await fs.readFile(path.join(userDir, name), 'utf8'));
-  } catch (e) {
-    if (e.code === 'ENOENT') return null;
-    throw e;
-  }
+export function readUserJson(userDir, name, options = {}) {
+  const validate = (value) => {
+    if (name === 'history.json' || name === 'image-history.json') {
+      if (
+        !Array.isArray(value) ||
+        value.some(
+          (row) =>
+            !row ||
+            typeof row !== 'object' ||
+            Array.isArray(row) ||
+            typeof row.localId !== 'string',
+        )
+      )
+        throw Error('Invalid history');
+      return value;
+    }
+    objectValue(value);
+    if (name === 'saved-videos.json' && Object.values(value).some((v) => typeof v !== 'string'))
+      throw Error('Invalid output index');
+    return value;
+  };
+  return readJson(path.join(userDir, name), { validate, ...options });
 }
 const validKey = (key) => typeof key === 'string' && /^[a-f0-9]{64}$/.test(key);
 async function referenceRoot(userDir) {
@@ -177,7 +229,7 @@ export async function storeReference(userDir, input, limit = 256 * 1024 * 1024) 
     throw e;
   }
 }
-export async function saveGeneration(userDir, value) {
+export async function saveGeneration(userDir, value, log) {
   if (
     value?.version !== 1 ||
     typeof value.prompt !== 'string' ||
@@ -213,7 +265,7 @@ export async function saveGeneration(userDir, value) {
   };
   // A pre-split installation can have two distinct image drafts. Preserve the displaced one before its first video write.
   if (kind === 'video') {
-    const previous = await readUserJson(userDir, 'generation.json');
+    const previous = await readUserJson(userDir, 'generation.json', { log });
     if (
       previous?.preset?.type === 'image' ||
       (!previous?.preset && previous?.params?.mode === 'Image' && previous.params.frames === 1)

@@ -5,10 +5,10 @@ import { atomicJson, inside } from './core.mjs';
 import { readUserJson } from './user-data.mjs';
 
 const validId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id);
-export async function createSavedVideos(userDir) {
+export async function createSavedVideos(userDir, log) {
   const records = Object.assign(
     Object.create(null),
-    (await readUserJson(userDir, 'saved-videos.json')) || {},
+    (await readUserJson(userDir, 'saved-videos.json', { log })) || {},
   );
   let writes = Promise.resolve();
   return {
@@ -43,7 +43,7 @@ export async function createSavedVideos(userDir) {
         let root;
         if (typeof file === 'string' && path.isAbsolute(file)) root = path.dirname(file);
         else {
-          const history = await readUserJson(userDir, 'history.json');
+          const history = await readUserJson(userDir, 'history.json', { log });
           const job = Array.isArray(history)
             ? history.find((job) => job.localId === id || job.telaJobId === id)
             : null;

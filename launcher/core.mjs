@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+export { atomicJson } from './json-store.mjs';
 import { readModelQuant } from './model-format.mjs';
 
 export const defaultModelRoot = 'user/tela-data/models';
@@ -172,12 +172,6 @@ export function storedConfig(config, root) {
 export async function prepareDefaultModels(root) {
   for (const dir of [...folders, 'llm'])
     await fs.mkdir(path.join(root, defaultModelRoot, dir), { recursive: true });
-}
-export async function atomicJson(file, value) {
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${randomUUID()}.tmp`;
-  await fs.writeFile(tmp, JSON.stringify(value, null, 2) + '\n');
-  await fs.rename(tmp, file);
 }
 export async function sourceFolder(config, dir) {
   if (!folders.includes(dir)) throw new Error('許可されていないモデル区分');

@@ -1,3 +1,4 @@
+import { readJson } from './json-store.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import net from 'node:net';
@@ -201,14 +202,14 @@ async function localPort() {
 
 export async function createLlm(
   root,
-  { beforeRun, launch = spawn, modelRoot = () => defaultModelRoot },
+  { beforeRun, log = console.warn, launch = spawn, modelRoot = () => defaultModelRoot },
 ) {
   const file = path.join(root, 'user', 'llm.config.json');
   let config = defaults;
   try {
-    config = validate(JSON.parse(await fs.readFile(file, 'utf8')));
-  } catch (e) {
-    if (e.code !== 'ENOENT') throw e;
+    config = (await readJson(file, { log, validate })) ?? defaults;
+  } catch (error) {
+    log('LLM設定を読み込めないため未設定で続行します: ' + (error.code ?? 'read error'));
   }
   let engine, controller, timer, stopping;
   function unload() {

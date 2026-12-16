@@ -2,7 +2,23 @@ $ErrorActionPreference = 'Stop'
 $taskRoot = Split-Path -Parent $PSScriptRoot
 $taskConfigFile = Join-Path $taskRoot 'user\launcher.config.json'
 if (-not (Test-Path -LiteralPath $taskConfigFile)) { $taskConfigFile = Join-Path $taskRoot 'launcher.config.json' }
-$taskConfig = Get-Content -Raw -Encoding UTF8 -LiteralPath $taskConfigFile | ConvertFrom-Json
+$taskDefaultFile = Join-Path $taskRoot 'defaults\launcher.config.example.json'
+if (-not (Test-Path -LiteralPath $taskConfigFile)) { $taskConfigFile = $taskDefaultFile }
+$taskConfigText = Get-Content -Raw -Encoding UTF8 -LiteralPath $taskConfigFile
+try {
+  $taskConfig = $taskConfigText | ConvertFrom-Json -ErrorAction Stop
+  if ($taskConfig.webPort -isnot [int] -and $taskConfig.webPort -isnot [long]) { throw 'Invalid port' }
+  if ($taskConfig.webPort -lt 1024 -or $taskConfig.webPort -gt 65535) { throw 'Invalid port' }
+} catch {
+  # Node owns recovery. Do not guess which process to stop when the port is lost.
+  $taskNode = Join-Path $taskRoot 'runtime\node\node.exe'
+  $taskRunning = Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object {
+    $_.ExecutablePath -eq $taskNode -and $_.CommandLine -match 'launcher[/\\]server\.mjs'
+  }
+  if ($taskRunning) { throw 'Cannot determine the WebUI port. Close the running launcher and start again.' }
+  Write-Warning 'Unreadable launcher settings. Starting WebUI to recover them.'
+  exit 0
+}
 $taskConnection = Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort $taskConfig.webPort -State Listen -ErrorAction SilentlyContinue
 if (-not $taskConnection) { exit 0 }
 $taskOwner = $taskConnection.OwningProcess | Select-Object -Unique
