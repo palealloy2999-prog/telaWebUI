@@ -35,7 +35,11 @@ test('upscale catalog uses local defaults, checks decoder scale and refuses ambi
   assert.deepEqual((await catalog.settings()).choices, [
     { name: model, fixed: 4, decoders: [vae] },
   ]);
+  const scans = t.mock.method(fs, 'readdir');
   assert.match(await catalog.resolve(selected), /:x4:vae=/);
+  await catalog.resolve(selected);
+  assert.equal(scans.mock.callCount(), 2);
+  scans.mock.restore();
   assert.equal(upscaleSize('1024x576', 1.5), '1536 × 864');
   assert.equal(upscaleSize('1024x576', 2), '2048 × 1152');
   for (const change of [

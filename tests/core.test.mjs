@@ -8,6 +8,7 @@ import {
   validatePreset,
   validateConfig,
   commandFor,
+  createModelCatalog,
   listFiles,
   prepareModelView,
 } from '../launcher/core.mjs';
@@ -204,6 +205,41 @@ test('replaying references preserves snapshot order and detects missing files', 
   assert.equal(matches[0].enabled, false);
   assert.equal(matches[1].enabled, true);
   assert.equal(matches[2], null);
+});
+test('50 LoRAs and shared VAE paths scan once across job phases, refresh on expiry and changes', async (t) => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tela-index-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const dir = path.join(root, '共通 models');
+  const nested = path.join(dir, 'nested');
+  await fs.mkdir(nested, { recursive: true });
+  const loras = Array.from({ length: 50 }, (_, i) => ({ file: i + '.safetensors', strength: 0.5 }));
+  const p = { ...preset, loras, videoVae: 'video.safetensors', audioVae: 'audio.safetensors' };
+  for (const name of [p.checkpoint, p.videoVae, p.audioVae, ...loras.map((l) => l.file)])
+    await fs.writeFile(path.join(dir, name), '');
+  const config = {
+    comfyModels: root,
+    telaPath: 'tela.exe',
+    telaPort: 8765,
+    folderSources: { diffusion_models: '共通 models', vae: '共通 models', loras: '共通 models' },
+  };
+  let clock = 0;
+  const catalog = createModelCatalog(() => clock);
+  const reads = t.mock.method(fs, 'readdir');
+  const run = () => commandFor(config, root, p, undefined, catalog);
+  const commands = await Promise.all([run(), run()]);
+  assert.deepEqual(commands[0], await run());
+  assert.equal(commands[0].argv.filter((x) => x === '--lora').length, 50);
+  assert.equal(reads.mock.callCount(), 2);
+  clock += 3001;
+  await run();
+  assert.equal(reads.mock.callCount(), 4);
+  await fs.writeFile(path.join(nested, p.checkpoint), '');
+  await fs.utimes(nested, 100, 100);
+  await assert.rejects(run(), /同名/);
+  assert.equal(reads.mock.callCount(), 6);
+  await fs.unlink(path.join(nested, p.checkpoint));
+  await fs.unlink(path.join(dir, p.videoVae));
+  await assert.rejects(run(), /見つかりません|ENOENT/);
 });
 test('model resolver reads nested external files without copying and rejects ambiguous names', async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tela-webui-test-'));

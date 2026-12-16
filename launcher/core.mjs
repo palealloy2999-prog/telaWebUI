@@ -194,13 +194,15 @@ export async function listFiles(config, root, dir) {
   if (!source) return [];
   return scanSafetensors(source);
 }
-export async function scanSafetensors(source) {
+export async function scanSafetensors(source, directories) {
   const result = [];
   const seen = new Set();
   async function walk(base, current, depth = 0) {
     if (depth > 12 || result.length > 20000) return;
     let entries;
     try {
+      if (directories)
+        directories.set(current, (await fs.lstat(current, { bigint: true })).mtimeNs);
       entries = await fs.readdir(current, { withFileTypes: true });
     } catch (e) {
       if (e.code === 'ENOENT') return;
@@ -228,37 +230,77 @@ export async function scanSafetensors(source) {
   await walk(source, source);
   return result.sort((a, b) => a.name.localeCompare(b.name));
 }
-export async function resolveAsset(config, root, dir, name) {
-  bare(name, true);
-  const matches = (await listFiles(config, root, dir)).filter((f) => f.name === name);
-  if (matches.length !== 1)
-    throw new Error(
-      matches.length
-        ? `同名ファイルが複数あります: ${name}`
-        : `モデルが見つかりません: ${dir}/${name}`,
-    );
-  return matches[0].path;
+async function unchanged(directories) {
+  for (const [dir, stamp] of directories) {
+    const st = await fs.lstat(dir, { bigint: true }).catch(() => null);
+    if (!st?.isDirectory() || st.mtimeNs !== stamp) return false;
+  }
+  return true;
 }
-export async function commandFor(config, root, raw, upscaleSpec) {
+// One cache per launcher. Explicit UI listings remain fresh.
+export function createModelCatalog(now = Date.now) {
+  const cache = new Map();
+  const pending = new Map();
+  async function load(source) {
+    const old = cache.get(source);
+    if (old && now() < old.expires && (await unchanged(old.directories))) return old;
+    cache.delete(source);
+    const directories = new Map();
+    const files = await scanSafetensors(source, directories);
+    const byName = new Map();
+    for (const file of files) byName.set(file.name, byName.has(file.name) ? null : file);
+    const entry = { files, byName, directories, expires: now() + 3000 };
+    if (cache.size >= 16) cache.delete(cache.keys().next().value);
+    cache.set(source, entry);
+    return entry;
+  }
+  return (source) => {
+    if (!pending.has(source))
+      pending.set(
+        source,
+        load(source).finally(() => pending.delete(source)),
+      );
+    return pending.get(source);
+  };
+}
+export async function checkedAsset(file) {
+  const real = await fs.realpath(file.path);
+  if (real !== file.path || !inside(file.root, real) || !(await fs.stat(real)).isFile())
+    throw new Error('モデルのパスが変更されました: ' + file.name);
+  return real;
+}
+function assetResolver(config, catalog) {
+  const sources = new Map();
+  const indexes = new Map();
+  return async (dir, name) => {
+    bare(name, true);
+    if (!sources.has(dir)) sources.set(dir, await sourceFolder(config, dir));
+    const source = sources.get(dir);
+    if (source && !indexes.has(source)) indexes.set(source, (await catalog(source)).byName);
+    const match = indexes.get(source)?.get(name);
+    if (match === null) throw new Error(`同名ファイルが複数あります: ${name}`);
+    if (!match) throw new Error(`モデルが見つかりません: ${dir}/${name}`);
+    return checkedAsset(match);
+  };
+}
+export async function resolveAsset(config, root, dir, name) {
+  return assetResolver(config, createModelCatalog())(dir, name);
+}
+export async function commandFor(config, root, raw, upscaleSpec, catalog = createModelCatalog()) {
+  const resolve = assetResolver(config, catalog);
   const p = validatePreset(raw);
-  const checkpoint = await resolveAsset(config, root, 'diffusion_models', p.checkpoint);
-  const textEncoder = p.textEncoder
-    ? await resolveAsset(config, root, 'text_encoders', p.textEncoder)
-    : '';
+  const checkpoint = await resolve('diffusion_models', p.checkpoint);
+  const textEncoder = p.textEncoder ? await resolve('text_encoders', p.textEncoder) : '';
   const argv = ['serve', '--listen', `127.0.0.1:${config.telaPort}`, '--checkpoint', checkpoint];
   if (p.type === 'image') {
-    argv.push(
-      '--image-vae',
-      p.imageVae ? await resolveAsset(config, root, 'vae', p.imageVae) : 'auto',
-    );
-    if (p.videoVae) argv.push('--video-vae', await resolveAsset(config, root, 'vae', p.videoVae));
+    argv.push('--image-vae', p.imageVae ? await resolve('vae', p.imageVae) : 'auto');
+    if (p.videoVae) argv.push('--video-vae', await resolve('vae', p.videoVae));
     if (!p.loras.length) argv.push('--lora', 'none');
   } else if (p.videoVae) {
-    const videoVae = await resolveAsset(config, root, 'vae', p.videoVae);
+    const videoVae = await resolve('vae', p.videoVae);
     argv.push('--video-vae', videoVae, '--video-vae-decode', videoVae);
   }
-  if (p.type !== 'image' && p.audioVae)
-    argv.push('--audio-vae', await resolveAsset(config, root, 'vae', p.audioVae));
+  if (p.type !== 'image' && p.audioVae) argv.push('--audio-vae', await resolve('vae', p.audioVae));
   for (const [part, requested] of Object.entries(p.quant)) {
     if (p.type === 'image' && part === 'vae-video-dec') continue;
     let quant = requested;
@@ -281,11 +323,10 @@ export async function commandFor(config, root, raw, upscaleSpec) {
   for (const lora of p.loras)
     argv.push(
       '--lora',
-      `${await resolveAsset(config, root, 'loras', lora.file)}:${lora.strength}${lora.mode ? ':' + lora.mode : ''}`,
+      `${await resolve('loras', lora.file)}:${lora.strength}${lora.mode ? ':' + lora.mode : ''}`,
     );
   if (textEncoder) argv.push('--text-encoder', textEncoder);
-  if (p.platoKey)
-    argv.push('--plato-key', await resolveAsset(config, root, 'plato_keys', p.platoKey));
+  if (p.platoKey) argv.push('--plato-key', await resolve('plato_keys', p.platoKey));
   argv.push('--spark', p.spark ? 'on' : 'off', ...p.extraFlags);
   if (upscaleSpec) {
     argv.push('--upscaler', upscaleSpec);

@@ -30,6 +30,7 @@ import { initializeUserData, readPresetFile } from './user-data.mjs';
 import {
   atomicJson,
   commandFor,
+  createModelCatalog,
   defaultModelRoot,
   prepareDefaultModels,
   storedConfig,
@@ -63,7 +64,8 @@ export async function createLauncher(
   const readCpuUsage = createCpuUsageReader();
   readCpuUsage();
   const savedVideos = await createSavedVideos(userDir, log);
-  const upscale = createUpscale(root, log);
+  const catalog = createModelCatalog();
+  const upscale = createUpscale(root, log, catalog);
   let config = validateConfig(stored, root);
   const outputDirectory = (job) =>
     recordKind(job) === 'image' ? config.imageSaveDirectory : config.saveDirectory;
@@ -205,7 +207,7 @@ export async function createLauncher(
     lastError = null;
     try {
       const p = validatePreset(raw);
-      const command = await commandFor(config, root, p, upscaleSpec);
+      const command = await commandFor(config, root, p, upscaleSpec, catalog);
       await fs.access(command.executable);
       await llm.stop();
       if (!child || config.telaPort !== activeConfig.telaPort) {
@@ -418,7 +420,7 @@ export async function createLauncher(
     async prepare(preset, upscaleSpec) {
       while (busy) await sleep(100);
       await llm.stop();
-      const command = await commandFor(config, root, preset, upscaleSpec);
+      const command = await commandFor(config, root, preset, upscaleSpec, catalog);
       const same =
         child &&
         JSON.stringify(command) ===
@@ -575,7 +577,7 @@ export async function createLauncher(
         const upscaleSpec = await upscale.resolve(params.upscale);
         if (upscaleSpec && options.some((v) => /^(-+)?upscaler=/i.test(v)))
           throw new Error('Duplicate upscaler settings');
-        await commandFor(config, root, preset, upscaleSpec);
+        await commandFor(config, root, preset, upscaleSpec, catalog);
         if (llm.status().busy) throw new Error('LLM処理中です');
         return json(
           res,
@@ -661,7 +663,7 @@ export async function createLauncher(
         }
       }
       if (route === '/launcher/preview' && method === 'POST')
-        return json(res, 200, await commandFor(config, root, await body(req)));
+        return json(res, 200, await commandFor(config, root, await body(req), undefined, catalog));
       if ((await handleUserRoute(req, res, url, generation)) !== false) return;
       if (route === '/launcher/restart' && method === 'POST') {
         const b = await body(req);

@@ -1,7 +1,7 @@
 import { readJson, objectValue } from './json-store.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { atomicJson, scanSafetensors } from './core.mjs';
+import { atomicJson, checkedAsset, createModelCatalog } from './core.mjs';
 import { upscaleDefaults, upscaleSelection } from '../shared/upscale.mjs';
 
 function family(name) {
@@ -12,7 +12,7 @@ function factor(name) {
   const match = /(?:^|[_.-])(?:x([24])|([24])x)(?=[_.-]|$)/i.exec(name);
   return Number(match?.[1] ?? match?.[2]) || 0;
 }
-async function scan(root, folder) {
+async function scan(root, folder, lookup) {
   const dir = path.resolve(root, folder);
   try {
     if (!(await fs.stat(dir)).isDirectory()) throw new Error('Not a folder: ' + folder);
@@ -20,16 +20,16 @@ async function scan(root, folder) {
     if (error.code === 'ENOENT' && Object.values(upscaleDefaults).includes(folder)) return [];
     throw error;
   }
-  return scanSafetensors(await fs.realpath(dir));
+  return (await lookup(await fs.realpath(dir))).files;
 }
 function unique(files, name) {
   const matches = files.filter((f) => f.name === name);
   if (matches.length !== 1) throw new Error('Missing or ambiguous upscale file: ' + name);
-  return matches[0].path;
+  return checkedAsset(matches[0]);
 }
-export function createUpscale(root, log) {
+export function createUpscale(root, log, lookup = createModelCatalog()) {
   const file = path.join(root, 'user', 'upscale.json');
-  async function catalog(input) {
+  async function catalog(input, modelsFor) {
     let stored = input;
     if (stored === undefined) {
       stored =
@@ -54,7 +54,7 @@ export function createUpscale(root, log) {
     // Show the saved paths even when an external drive is disconnected.
     const read = async (dir) => {
       try {
-        return await scan(root, dir);
+        return await scan(root, dir, modelsFor);
       } catch (error) {
         if (input === undefined && ['ENOENT', 'EACCES', 'EPERM'].includes(error.code)) return [];
         throw error;
@@ -82,18 +82,18 @@ export function createUpscale(root, log) {
   }
   return {
     async settings(input) {
-      const { folders, choices } = await catalog(input);
+      const { folders, choices } = await catalog(input, createModelCatalog());
       if (input !== undefined) await atomicJson(file, folders);
       return { folders, choices };
     },
     async resolve(value) {
       if (value === undefined) return;
       const { model, vae, scale } = upscaleSelection(value);
-      const { choices, models, vaes } = await catalog();
+      const { choices, models, vaes } = await catalog(undefined, lookup);
       const choice = choices.find((c) => c.name === model);
       if (!choice || !choice.decoders.includes(vae) || (choice.fixed && scale !== choice.fixed))
         throw new Error('Upscale model, scale or decoder unavailable. Check Settings.');
-      return unique(models, model) + ':x' + scale + ':vae=' + unique(vaes, vae);
+      return (await unique(models, model)) + ':x' + scale + ':vae=' + (await unique(vaes, vae));
     },
   };
 }
