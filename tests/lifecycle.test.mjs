@@ -30,9 +30,15 @@ test('managed child readiness, queue guard, restart and shutdown use only the ow
     readyTimeoutMs: 5000,
     folderSources: {},
   };
-  await fs.mkdir(path.join(config.comfyModels, 'diffusion_models'), { recursive: true });
+  await fs.mkdir(path.join(config.comfyModels, 'diffusion_models'), {
+    recursive: true,
+  });
   const headerJson = JSON.stringify({
-    'blocks.0.attn.qkv_proj.weight': { dtype: 'I8', shape: [1], data_offsets: [0, 1] },
+    'blocks.0.attn.qkv_proj.weight': {
+      dtype: 'I8',
+      shape: [1],
+      data_offsets: [0, 1],
+    },
   });
   const header = Buffer.from(
     headerJson.padEnd(Math.ceil(Buffer.byteLength(headerJson) / 8) * 8, ' '),
@@ -102,4 +108,55 @@ test('managed child readiness, queue guard, restart and shutdown use only the ow
   assert.equal(app.status().running, false);
   assert.equal(children.length, 2);
   assert.equal(children[1].exitCode !== null || children[1].signalCode !== null, true);
+  await app.restart(preset, true);
+  const closing = app.close();
+  assert.equal(app.close(), closing);
+  await assert.rejects(app.restart(preset), /終了中/);
+  await closing;
+  assert.equal(children.length, 3);
+  assert.ok(children[2].exitCode !== null || children[2].signalCode !== null);
+  assert.equal(app.server.listening, false);
+});
+
+test('console close, fatal error and failed or stalled cleanup always exit', async () => {
+  const module = new URL('../launcher/shutdown.mjs', import.meta.url).href;
+  for (const [scenario, expected] of [
+    ['hangup', 0],
+    ['fatal', 1],
+    ['failed', 1],
+    ['stalled', 1],
+  ]) {
+    const script = `
+      import { installShutdown } from ${JSON.stringify(module)};
+      const scenario = ${JSON.stringify(scenario)};
+      setInterval(() => {}, 1000);
+      installShutdown({async close() {
+        console.log('closing');
+        if (scenario === 'stalled') return new Promise(() => {});
+        if (scenario === 'failed') throw new Error('cleanup');
+        await new Promise(resolve => setTimeout(resolve, 10));
+        console.log('closed');
+      }}, process, 300);
+      if (scenario === 'fatal') setImmediate(() => { throw new Error('test'); });
+      else {
+        process.emit('SIGHUP');
+        process.emit('SIGINT');
+        process.emit('SIGTERM');
+      }
+    `;
+    const proc = spawn(process.execPath, ['--input-type=module', '-e', script], {
+      windowsHide: true,
+      timeout: 5000,
+    });
+    let output = '';
+    proc.stdout.on('data', (data) => {
+      output += data;
+    });
+    const [code] = await once(proc, 'close');
+    assert.equal(code, expected, scenario);
+    assert.deepEqual(
+      output.trim().split(/\s+/),
+      ['failed', 'stalled'].includes(scenario) ? ['closing'] : ['closing', 'closed'],
+    );
+  }
 });

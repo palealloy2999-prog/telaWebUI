@@ -9,6 +9,7 @@ import { validateJob } from './jobs.mjs';
 import { recordKind } from '../shared/workspace.mjs';
 import { submitNative } from './native-submit.mjs';
 import { createLlm } from './llm.mjs';
+import { installShutdown } from './shutdown.mjs';
 import { openBrowser } from './browser.mjs';
 import net from 'node:net';
 import os from 'node:os';
@@ -152,11 +153,15 @@ export async function createLauncher(
   async function stop(force = false) {
     if (external) throw new Error('外部起動プロセスは停止できません');
     if (!child) return;
-    const health = await getHealth();
+    const proc = child;
+    const health = force ? null : await getHealth();
+    if (child !== proc) return;
     if (!force && health && (health.jobs_queued || health.jobs_in_progress))
       throw new Error('キュー / 実行中ジョブがあります。確認して停止してください');
-    const proc = child;
-    if (process.platform === 'win32') {
+    if (closing) {
+      // Use the owned handle immediately, even if taskkill cannot be started.
+      proc.kill('SIGKILL');
+    } else if (process.platform === 'win32') {
       const killer = spawn(
         path.join(process.env.SystemRoot || 'C:/Windows', 'System32', 'taskkill.exe'),
         ['/PID', String(proc.pid), '/T'],
@@ -192,6 +197,7 @@ export async function createLauncher(
     applied = null;
   }
   async function restart(raw, force = false, upscaleSpec) {
+    if (closing) throw new Error('WebUIを終了中です');
     if (llm.status().busy) throw new Error('LLM処理中です');
     if (busy) throw new Error('起動操作中です');
     busy = true;
@@ -211,6 +217,7 @@ export async function createLauncher(
       }
       await stop(force);
       await prepareModelView(config, root);
+      if (closing) throw new Error('WebUIを終了中です');
       activeConfig = structuredClone(config);
       const key = randomBytes(32).toString('hex');
       const proc = spawnEngine(command.executable, command.argv, {
@@ -381,7 +388,9 @@ export async function createLauncher(
     upstream.setTimeout(0);
     upstream.on('error', (e) => {
       if (!res.headersSent)
-        json(res, 503, { error: { message: `telaに接続できません: ${e.message}` } });
+        json(res, 503, {
+          error: { message: `telaに接続できません: ${e.message}` },
+        });
       else res.destroy();
     });
     req.on('aborted', () => upstream.destroy());
@@ -420,7 +429,10 @@ export async function createLauncher(
         config.comfyModels === activeConfig.comfyModels &&
         JSON.stringify(config.folderSources) === JSON.stringify(activeConfig.folderSources);
       if (!same) await restart(preset, false, upscaleSpec);
-      return { serverGeneration: generation, version: (await getHealth())?.version };
+      return {
+        serverGeneration: generation,
+        version: (await getHealth())?.version,
+      };
     },
     submit: (payload, signal, kind) =>
       submitNative({ nativeRequest, nativeFetch }, payload, signal, kind),
@@ -498,7 +510,9 @@ export async function createLauncher(
         if (!['tmp', 'prompts', 'weights', 'all'].includes(scope))
           return json(res, 400, { error: 'Invalid cache scope' });
         if (closing || child || busy || directVideos || queue.active())
-          return json(res, 409, { error: 'Stop tela and finish queued jobs first.' });
+          return json(res, 409, {
+            error: 'Stop tela and finish queued jobs first.',
+          });
         busy = true;
         try {
           if (
@@ -531,7 +545,9 @@ export async function createLauncher(
         if (method === 'POST' && llm.status().busy) throw new Error('LLM処理中です');
         if (busy && method === 'POST' && route === '/tela/v1/videos')
           return json(res, 409, {
-            error: { message: 'tela起動操作中です。準備完了後に送信してください' },
+            error: {
+              message: 'tela起動操作中です。準備完了後に送信してください',
+            },
           });
         if (method === 'POST' && route !== '/tela/free') {
           directVideos++;
@@ -740,6 +756,28 @@ export async function createLauncher(
     }
   });
   server.requestTimeout = 0;
+  let closePromise;
+  async function close() {
+    closing = true;
+    const results = await Promise.allSettled([
+      llm.stop(),
+      child ? stop(true) : Promise.resolve(),
+      new Promise((resolve) => {
+        server.close(resolve);
+        server.closeAllConnections();
+      }),
+      (async () => {
+        try {
+          for (const done of browserSaves.values()) done(undefined, 'WebUIを終了しました');
+          await queue.close();
+        } finally {
+          await history.flush();
+        }
+      })(),
+    ]);
+    const errors = results.filter((r) => r.status === 'rejected').map((r) => r.reason);
+    if (errors.length) throw new AggregateError(errors, 'WebUI終了処理に失敗しました');
+  }
   return {
     server,
     restart,
@@ -747,33 +785,20 @@ export async function createLauncher(
     presets,
     status,
     port: webPort,
-    async close() {
-      closing = true;
-      await llm.stop();
-      for (const done of browserSaves.values()) done(undefined, 'WebUIを終了しました');
-      await queue.close();
-      await history.flush().catch(() => {});
-      if (child) await stop(true);
-      server.closeAllConnections();
-      await new Promise((resolve) => server.close(resolve));
+    close() {
+      return (closePromise ??= close());
     },
   };
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const launcher = await createLauncher(ROOT, { development: process.argv.includes('--dev') });
+  const launcher = await createLauncher(ROOT, {
+    development: process.argv.includes('--dev'),
+  });
   launcher.server.listen(launcher.port, '127.0.0.1');
   await once(launcher.server, 'listening');
   console.log(`tela WebUI: http://127.0.0.1:${launcher.port}`);
   if (process.argv.includes('--open-browser')) {
     void openBrowser(launcher.port).catch((error) => console.error(error.message));
   }
-  let closing = false;
-  const shutdown = async () => {
-    if (closing) return;
-    closing = true;
-    await launcher.close();
-    process.exit(0);
-  };
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
+  installShutdown(launcher);
 }
