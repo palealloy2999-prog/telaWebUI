@@ -9,7 +9,7 @@ import { atomicJson } from './core.mjs';
 import { readUserJson, storeReference, referenceFile, saveGeneration } from './user-data.mjs';
 import { resolveOutput } from './jobs.mjs';
 import { streamSavedArtifact } from './saved-videos.mjs';
-import { saveOutput } from './save-output.mjs';
+import { body, json } from './http.mjs';
 
 // Called only after the launcher's common session and origin checks.
 // A matched route owns the response, even when it streams asynchronously.
@@ -20,11 +20,8 @@ export function userRoutes({
   history,
   savedVideos: savedArtifacts,
   queue,
-  nativeFetch,
-  contentPath,
+  save,
   outputDirectory,
-  body,
-  json,
 }) {
   return async function handleUserRoute(req, res, url, generation) {
     const route = url.pathname,
@@ -112,17 +109,7 @@ export function userRoutes({
     if (route === '/launcher/save-output' && method === 'POST') {
       const { job: requested, embedMetadata } = await body(req);
       const job = resolveOutput(queue, requested, generation);
-      const saved = await saveOutput(
-        outputDirectory(job),
-        job,
-        (id) =>
-          nativeFetch(contentPath(job, id), {
-            signal: AbortSignal.timeout(60000),
-          }),
-        embedMetadata === true,
-        root,
-      );
-      await savedArtifacts.register(job.localId || job.telaJobId, saved.savedPath);
+      const saved = await save(job, outputDirectory(job), embedMetadata === true);
       queue.saved(job.localId, saved.savedPath);
       return json(res, 200, saved);
     }

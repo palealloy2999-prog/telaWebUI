@@ -1,6 +1,35 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createQueue } from '../launcher/queue.mjs';
+import { createJobCompletion } from '../launcher/job-completion.mjs';
+
+test('browser save accepts an immediate acknowledgement only for the pending job', async () => {
+  const completion = createJobCompletion({});
+  const job = { localId: 'one' };
+  await completion.finish(job, { autoSave: true }, () => {
+    assert.equal(job.browserSavePending, true);
+    assert.equal(completion.acknowledge('other', 'other.mp4'), false);
+    assert.equal(completion.acknowledge('one', 'one.mp4'), true);
+  });
+  assert.equal(job.browserSavePending, false);
+  assert.equal(completion.acknowledge('one', 'duplicate.mp4'), false);
+  assert.equal(job.savedPath, 'one.mp4');
+});
+
+test('timeout and shutdown release browser save waits and ignore late notifications', async () => {
+  for (const shutdown of [false, true]) {
+    const completion = createJobCompletion({ timeoutMs: shutdown ? 60000 : 10 });
+    const job = { localId: 'one' };
+    const finish = () => completion.finish(job, { autoSave: true }, () => {});
+    const waiting = finish();
+    if (shutdown) completion.close();
+    await waiting;
+    assert.match(job.saveError, shutdown ? /終了/ : /確認できません/);
+    assert.equal(job.browserSavePending, false);
+    assert.equal(completion.acknowledge('one', 'late.png'), false);
+    if (shutdown) await assert.rejects(finish(), /終了/);
+  }
+});
 
 const deferred = () => {
   let resolve;
