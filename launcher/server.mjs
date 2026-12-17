@@ -30,7 +30,7 @@ import { startupFailure } from './errors.mjs';
 import { createCpuUsageReader, createGpuMemoryReader } from './memory.mjs';
 import { generationDefaults } from './generation-defaults.mjs';
 import { saveOutput } from './save-output.mjs';
-import { createSavedVideos } from './saved-videos.mjs';
+import { createSavedArtifacts } from './saved-videos.mjs';
 import { initializeUserData, readPresetFile, restoreBundledPresets } from './user-data.mjs';
 import {
   atomicJson,
@@ -68,7 +68,7 @@ export async function createLauncher(
   } = await initializeUserData(root, { log, checkConfig: validateConfig });
   const readCpuUsage = createCpuUsageReader();
   readCpuUsage();
-  const savedVideos = await createSavedVideos(userDir, log);
+  const savedArtifacts = await createSavedArtifacts(userDir, log);
   const catalog = createModelCatalog();
   const upscale = createUpscale(root, log, catalog);
   let config = validateConfig(stored, root);
@@ -104,14 +104,14 @@ export async function createLauncher(
   let updatingModels = false;
   const sameLibrary = (a, b) =>
     a.comfyModels === b.comfyModels && isDeepStrictEqual(a.folderSources, b.folderSources);
-  let directVideos = 0;
+  let directRequests = 0;
   let closing = false;
   const engine = createEngineLock();
   const llm = await createLlm(root, {
     log,
     modelRoot: () => storedConfig(config, root).comfyModels,
     async beforeRun(settings) {
-      if (closing || engine.busy || directVideos || queue.active())
+      if (closing || engine.busy || directRequests || queue.active())
         throw new InputError('動画処理中はLLMを実行できません');
       const health = await getHealth();
       if (health?.jobs_queued || health?.jobs_in_progress || ((child || health) && !health?.ready))
@@ -489,7 +489,7 @@ export async function createLauncher(
           options.embedMetadata,
           root,
         );
-        await savedVideos.register(job.localId, saved.savedPath);
+        await savedArtifacts.register(job.localId, saved.savedPath);
         job.savedPath = saved.savedPath;
       } else {
         // Give the connected browser time to save to its File System Access handle.
@@ -513,7 +513,7 @@ export async function createLauncher(
       }
     },
   });
-  const history = await createHistory(userDir, queue, savedVideos, log);
+  const history = await createHistory(userDir, queue, savedArtifacts, log);
   if (!(await portOpen(config.telaPort)))
     await manageCache(userDir, 'startup').catch((error) => log(error.message));
   const handleUserRoute = userRoutes({
@@ -521,7 +521,7 @@ export async function createLauncher(
     root,
     userDir,
     history,
-    savedVideos,
+    savedVideos: savedArtifacts,
     queue,
     nativeFetch,
     contentPath,
@@ -565,7 +565,7 @@ export async function createLauncher(
         const { scope } = await body(req, 1024);
         if (!['tmp', 'prompts', 'weights', 'all', 'references'].includes(scope))
           return json(res, 400, { error: 'Invalid cache scope' });
-        if (closing || child || engine.busy || directVideos || queue.active())
+        if (closing || child || engine.busy || directRequests || queue.active())
           return json(res, 409, {
             error: 'Stop tela and finish queued jobs first.',
           });
@@ -615,9 +615,9 @@ export async function createLauncher(
             },
           });
         if (method === 'POST' && route !== '/tela/free') {
-          directVideos++;
+          directRequests++;
           res.once('close', () => {
-            directVideos--;
+            directRequests--;
           });
           await llm.stop();
         }
@@ -731,7 +731,7 @@ export async function createLauncher(
               throw new InputError('telaPath は user/launcher.config.json でのみ変更できます');
             const next = validateConfig({ ...incoming, telaPath: config.telaPath }, root);
             const changesLibrary = !sameLibrary(config, next);
-            if (changesLibrary && (queue.active() || directVideos))
+            if (changesLibrary && (queue.active() || directRequests))
               throw new InputError(
                 'ジョブの待機・実行・保存中はモデルとフォルダの対応を変更できません',
               );

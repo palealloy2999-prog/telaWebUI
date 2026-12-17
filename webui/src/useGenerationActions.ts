@@ -1,11 +1,12 @@
-import { active, errorMessage } from './ui-utils';
+import { isPendingJob } from '../../shared/job-state.mjs';
+import { errorMessage } from './ui-utils';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useStore } from 'zustand';
 import { useJobs, initialParams, initialImageParams } from './store';
 import { tr } from './i18n.mjs';
 import { originalDraft } from './useGenerationWorkspace';
 import { upscaleProblem } from './Upscale';
-import type { AppSession } from './useAppSession';
+import type { GenerationContext } from './useAppSession';
 import type { GenerateParams, ImportedMetadata, JobRecord, RefItem } from './types';
 import { prepareRestore } from './restore.mjs';
 import { prepareSubmission, makeRecord } from './submission';
@@ -14,23 +15,24 @@ import { captureGeneration } from './persistence.mjs';
 import { promptContext, switchTemplate } from './request.mjs';
 
 export function useGenerationActions(
-  image: boolean,
-  session: AppSession,
+  context: GenerationContext,
   switching: boolean,
   notify: (s: string) => void,
 ) {
   const {
     workspace,
     status,
-    setStatus,
+    refreshStatus,
     health,
     loadPreset,
     inputLoaded,
     upscaleCatalog,
     autoSave,
     embedMetadata,
-    lifecycle: { jobs, submitting },
-  } = session;
+    jobs,
+    submitting,
+    image,
+  } = context;
   const {
     storedDraft,
     setDraft,
@@ -196,16 +198,16 @@ export function useGenerationActions(
       setSending(false);
     }
   }
-  const videoBusy = !!(
+  const generationBusy = !!(
     sending ||
     switching ||
     status?.busy ||
     health?.jobs_in_progress ||
     health?.jobs_queued ||
-    jobs.some((j) => active(j) || j.finishing)
+    jobs.some(isPendingJob)
   );
   async function executeLlm() {
-    if (!llmConfigured || llmBusy || videoBusy || !draft.original.trim()) return;
+    if (!llmConfigured || llmBusy || generationBusy || !draft.original.trim()) return;
     setExecuting(true);
     try {
       const { output } = await request<{ output: string }>('/launcher/llm/run', 'POST', {
@@ -221,17 +223,14 @@ export function useGenerationActions(
       notify(errorMessage(e));
     } finally {
       setExecuting(false);
-      void api
-        .status()
-        .then(setStatus)
-        .catch(() => {});
+      void refreshStatus().catch(() => {});
     }
   }
   async function stopLlm() {
     setStoppingLlm(true);
     try {
       await request('/launcher/llm/stop', 'POST', {});
-      setStatus(await api.status());
+      await refreshStatus();
     } catch (e) {
       notify(errorMessage(e));
     } finally {
@@ -247,18 +246,26 @@ export function useGenerationActions(
     restore,
     submit,
     sending,
-    refs,
     llmBusy,
-    videoBusy,
     stoppingLlm,
     executing,
-    executeLlm,
     stopLlm,
-    llmConfigured,
     llmContext,
-    promptArea,
-    draft,
-    setPrompt,
-    insert,
+    promptProps: {
+      draft,
+      setDraft,
+      setPrompt,
+      promptArea,
+      insert,
+      refs,
+      missing,
+      setMissing,
+      llmConfigured,
+      llmBusy,
+      generationBusy,
+      stoppingLlm,
+      executing,
+      executeLlm,
+    },
   };
 }

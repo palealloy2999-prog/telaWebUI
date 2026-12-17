@@ -53,3 +53,35 @@ export function restoreGenerationRefs(snapshot) {
     };
   });
 }
+
+// Preserve user order even when a large video finishes after a later image.
+export async function loadReferences(refs, fetchBlob) {
+  const loaded = new Array(refs.length);
+  let next = 0;
+  async function worker() {
+    while (next < refs.length) {
+      const index = next++;
+      const ref = refs[index];
+      try {
+        const file = await fetchBlob(ref);
+        loaded[index] = { ...ref, file };
+      } catch {
+        // Missing inputs stay visible to the user and require confirmation before Run.
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(3, refs.length) }, worker));
+  return {
+    refs: loaded.filter(Boolean),
+    missingRefs: refs
+      .filter((_, index) => !loaded[index])
+      .map((ref) => ({
+        id: ref.id,
+        kind: ref.kind,
+        name: ref.name,
+        enabled: ref.enabled,
+        bytes: ref.bytes ?? 0,
+        lastModified: ref.lastModified,
+      })),
+  };
+}

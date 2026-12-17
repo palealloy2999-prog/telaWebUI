@@ -20,24 +20,35 @@ export function useGenerationWorkspace(image: boolean) {
   const [directory, setDirectory] = useState<SaveDirectory>();
   const restoredInput = useRef(false),
     initializedPreset = useRef(false);
+  const restoreMedia = useCallback(
+    (saved: SavedGeneration) => {
+      if (recordKind(saved) !== (image ? 'image' : 'video')) return;
+      const items = restoreGenerationRefs(saved) as RefItem[];
+      const references = stores.references.getState();
+      // A job result may have been sent here before the first visit.
+      references.set([...items, ...references.items]);
+      setMissing(saved.missingRefs ?? []);
+    },
+    [image, stores],
+  );
   const restoreSaved = useCallback(
     (saved: SavedGeneration) => {
       if (recordKind(saved) !== (image ? 'image' : 'video')) return;
       const draft =
         saved.draft ??
         originalDraft(image || saved.prompt.trim() ? saved.prompt : sceneTemplate(saved.params));
-      const items = restoreGenerationRefs(saved) as RefItem[];
-      stores.references.getState().set(items);
+      restoreMedia(saved);
       stores.form.getState().setParams(saved.params);
       setDraft(draft);
       setGenerationPreset(saved.preset);
       restoredInput.current = true;
     },
-    [image, stores],
+    [image, stores, restoreMedia],
   );
   return {
     ...stores,
     restoreSaved,
+    restoreMedia,
     storedDraft,
     setDraft,
     generationPreset,

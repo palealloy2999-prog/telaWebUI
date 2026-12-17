@@ -1,6 +1,6 @@
 # telaWebUI の構成
 
-2026-12-16、v0.6.2 を基にした構成。変更理由は [DESIGN](DESIGN.md)、信頼境界は [SECURITY](../SECURITY.md)、作業手順は [AGENTS](../AGENTS.md) を参照。
+2026-12-17、v0.6.2 を基にした構成。変更理由は [DESIGN](DESIGN.md)、信頼境界は [SECURITY](../SECURITY.md)、作業手順は [AGENTS](../AGENTS.md) を参照。
 
 ## 実行時の経路
 
@@ -21,12 +21,15 @@ start-ui.cmd → Node.js ランチャー（127.0.0.1）
 | --- | --- |
 | `webui/src/App.tsx` | タブ、通知、画面間の連携。エンジン操作とログの表示は `EngineBar.tsx` |
 | `useAppSession.ts` | 初期復元、設定・プリセット、稼働状態。動画と画像の両ワークスペースを常に同じ順序で初期化し、購読するストアを選んで固定の `useStore` に渡す |
-| `useGenerationActions.ts` | 入力編集、META・履歴復元、Run、LLM操作。非同期結果は開始時の対象へ返す |
+| `useGenerationActions.ts` | 入力編集、META・履歴復元、Run、LLM操作。生成に必要な値と操作は `GenerationContext` に限定し、非同期結果は開始時の対象へ返す |
 | `useJobLifecycle.ts` | ジョブ監視、履歴、保存。タブを移動しても監視と自動保存を重複させないためアプリ全体で一つだけ使う |
 | `useGenerationWorkspace.ts`、`store.ts` | 種類ごとのフォーム、参照、下書き、選択プリセット、保存ハンドル。初回表示時の既定プリセット適用も種類別 |
 | `GenerationSettings.tsx`、`References.tsx`、`PromptPanel.tsx` | 入力・編集とユーザー操作。参照ドロップとMETA復元の対象は異なる |
-| `JobCard.tsx`、`HistoryPanel.tsx`、`JobVideo.tsx` | 進捗、保存、復元、履歴。一時結果と保存済みファイルを区別 |
+| `JobCard.tsx`、`HistoryPanel.tsx`、`JobMedia.tsx` | 進捗、保存、復元、履歴。一時結果と保存済みファイルを区別 |
 | `Settings.tsx` | セクションの配置、処理中・未保存状態の集約。実行環境、プリセット、履歴、LLM等は各セクションが編集・保存 |
+| `PresetSettings.tsx`、`usePresetEditor.ts` | 編集と保存をフックに集約。選択は `PresetSelector`、モデル・LoRAは `PresetModels`、フォーム既定値と起動フラグは `PresetDefaults` が表示する |
+| `useLauncherPolling.ts`、`polling.mjs` | ジョブ差分、稼働状態、開いているログを監視。各監視は前の処理が完了してから次を予約する |
+| `shared/job-state.mjs` | 実行中、待機中、保存中、キャンセル可否、履歴への掲載条件を共通判定する |
 | `shared/` | ブラウザとNode共通の種類判定、寸法、スケジュール、参照、履歴、META、ComfyUI変換。Reactや画面の翻訳辞書を読み込まない |
 | `launcher/server.mjs` | 認可の入口、ルーティング、プロセス管理、モデル切替、プロキシ |
 | `launcher/jobs.mjs`、`queue.mjs`、`native-submit.mjs` | 受付時検証、FIFO実行、telaの動画APIと画像APIへの変換 |

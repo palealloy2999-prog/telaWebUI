@@ -1,10 +1,11 @@
+import { isCancellableJob, isSavingJob } from '../../shared/job-state.mjs';
 import { errorMessage } from './ui-utils';
 import { tr, locale } from './i18n.mjs';
 import { api } from './api';
 import type { JobRecord } from './types';
 import { historyKind } from '../../shared/history.mjs';
 import { upscaleSize } from '../../shared/upscale.mjs';
-import { JobVideo } from './JobVideo';
+import { JobMedia } from './JobMedia';
 import {
   seedWarning,
   remainingSeconds,
@@ -27,13 +28,13 @@ type Props = {
   clock: number;
   directory?: SaveDirectory;
   busy?: boolean;
-  active: boolean;
+
   canRestore: boolean;
   canReplay: boolean;
   saving?: string;
   metadata: React.ReactNode;
   notify: (s: string) => void;
-  usePicture: (src: string, video: boolean, path?: string) => void;
+  onUsePicture: (src: string, video: boolean, path?: string) => void;
   restore: (job: JobRecord) => void;
   submit: (job: JobRecord) => void;
   save: (job: JobRecord) => void;
@@ -43,13 +44,12 @@ export function JobCard({
   clock,
   directory,
   busy,
-  active,
   canRestore,
   canReplay,
   saving,
   metadata,
   notify,
-  usePicture,
+  onUsePicture,
   restore,
   submit,
   save,
@@ -116,7 +116,7 @@ export function JobCard({
         )}
       </div>
       {job.status === 'completed' && job.telaJobId ? (
-        <JobVideo job={job} directory={directory} onUse={usePicture} />
+        <JobMedia job={job} directory={directory} onUse={onUsePicture} />
       ) : job.status === 'in_progress' ? (
         <div className="job-progress">
           {upscaling || still ? (
@@ -129,7 +129,7 @@ export function JobCard({
           )}
         </div>
       ) : null}
-      {job.finishing && <p className="hint">{tr('savingAuto')}</p>}
+      {isSavingJob(job) && <p className="hint">{tr('savingAuto')}</p>}
       {job.saveError && (
         <p className="inline-warning">
           {tr('saveFailed')} {job.saveError}
@@ -181,7 +181,7 @@ export function JobCard({
         {job.status === 'completed' && (
           <>
             <button
-              disabled={saving === job.localId || job.finishing}
+              disabled={saving === job.localId || isSavingJob(job)}
               onClick={() => void save(job)}
             >
               {saving === job.localId ? tr('saving') : tr('save')}
@@ -189,7 +189,7 @@ export function JobCard({
             {metadata}
           </>
         )}
-        {active && job.managed && (
+        {isCancellableJob(job) && (
           <button
             className="danger"
             onClick={() =>

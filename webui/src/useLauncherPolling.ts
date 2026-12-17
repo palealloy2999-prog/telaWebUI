@@ -1,31 +1,76 @@
-import { useEffect, useState, type RefObject } from 'react';
+import { startPolling } from './polling.mjs';
+import {
+  useCallback,
+  useRef,
+  useEffect,
+  useState,
+  type RefObject,
+  type SetStateAction,
+} from 'react';
+import type { LauncherStatus, Health } from './types';
+
 import { api } from './api';
 import { useJobs } from './store';
 import { tr } from './i18n.mjs';
-import { pendingJob } from '../../shared/history.mjs';
+import { isPendingJob } from '../../shared/job-state.mjs';
 import type { JobRecord } from './types';
+
+export function useEngineStatus() {
+  const [status, commitStatus] = useState<LauncherStatus>();
+  const [health, setHealth] = useState<Health>();
+  const revision = useRef(0);
+  const invalidate = useCallback(() => ++revision.current, []);
+  const setStatus = useCallback(
+    (value: SetStateAction<LauncherStatus | undefined>) => {
+      invalidate();
+      commitStatus(value);
+    },
+    [invalidate],
+  );
+  // Manual LLM refreshes share the polling request slot. Only the latest request can publish.
+  const pending = useRef<Promise<void> | null>(null);
+  const refreshStatus = useCallback(
+    async (signal?: AbortSignal) => {
+      if (signal && pending.current) return pending.current;
+      const ticket = invalidate();
+      await pending.current;
+      if (signal?.aborted || ticket !== revision.current) return;
+      const request = Promise.allSettled([api.status(), api.health()]).then(([current, engine]) => {
+        if (signal?.aborted || ticket !== revision.current) return;
+        if (current.status === 'fulfilled') commitStatus(current.value);
+        setHealth(engine.status === 'fulfilled' ? engine.value : undefined);
+      });
+      pending.current = request;
+      try {
+        await request;
+      } finally {
+        if (pending.current === request) pending.current = null;
+      }
+    },
+    [invalidate],
+  );
+  useEffect(() => {
+    const stop = startPolling(refreshStatus, 4000);
+    return () => {
+      invalidate();
+      stop();
+    };
+  }, [refreshStatus, invalidate]);
+  return { status, health, setStatus, refreshStatus };
+}
 
 export function useLauncherLogs(showLogs: boolean) {
   const [logs, setLogs] = useState<string[]>([]);
   useEffect(() => {
     if (!showLogs) return;
-    let live = true;
-    let timer: number;
-    const poll = async () => {
+    return startPolling(async (signal: AbortSignal) => {
       try {
         const { lines } = await api.logs();
-        if (live) setLogs(lines);
+        if (!signal.aborted) setLogs(lines);
       } catch {
         // Keep the last readable log during temporary disconnects.
-      } finally {
-        if (live) timer = window.setTimeout(poll, 4000);
       }
-    };
-    void poll();
-    return () => {
-      live = false;
-      window.clearTimeout(timer);
-    };
+    }, 4000);
   }, [showLogs]);
 
   return logs;
@@ -40,16 +85,13 @@ export function useJobPolling(
 ) {
   useEffect(() => {
     if (!loaded) return;
-    let live = true;
-    let polling = false;
+
     let cursor = '';
     let generation: number | null = null;
-    const poll = async () => {
-      if (polling) return;
-      polling = true;
+    return startPolling(async (signal: AbortSignal) => {
       try {
         const delta = await api.jobs(cursor);
-        if (!live || (cursor === delta.cursor && generation === delta.generation)) return;
+        if (signal.aborted || (cursor === delta.cursor && generation === delta.generation)) return;
         const store = useJobs.getState();
         const updated = new Map([...delta.records, ...delta.patches].map((j) => [j.localId, j]));
         const removed = new Set(delta.removed);
@@ -61,7 +103,7 @@ export function useJobPolling(
             const patch = updated.get(job.localId);
             if (!patch && (!job.managed || job === submitting.current)) return job;
             if (!patch && delta.reset) {
-              if (pendingJob(job))
+              if (isPendingJob(job))
                 return {
                   ...job,
                   status: 'failed' as const,
@@ -96,15 +138,7 @@ export function useJobPolling(
         }
       } catch {
         /* Retry after a temporary launcher disconnect. */
-      } finally {
-        polling = false;
       }
-    };
-    void poll();
-    const timer = setInterval(() => void poll(), 1000);
-    return () => {
-      live = false;
-      clearInterval(timer);
-    };
+    }, 1000);
   }, [loaded, save, submitting, restoredCompleted, browserSaving]);
 }

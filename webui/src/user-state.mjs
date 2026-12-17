@@ -1,4 +1,4 @@
-import { pendingJob } from '../../shared/history.mjs';
+import { isPendingJob } from '../../shared/job-state.mjs';
 import { tr } from './i18n.mjs';
 import { recordKind, generationModes } from '../../shared/workspace.mjs';
 import { restoreResolution } from './generation.mjs';
@@ -7,7 +7,7 @@ import { workspaceParams } from './request.mjs';
 // Only the launcher can confirm that a job or its temporary output is still live.
 export function restoreHistoryRecord(job) {
   const record = { ...job, temporaryAvailable: false };
-  if (job.managed || !pendingJob(job)) return record;
+  if (job.managed || !isPendingJob(job)) return record;
   record.finishing = false;
   record.browserSavePending = false;
   if (job.status !== 'completed') {

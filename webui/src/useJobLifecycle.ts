@@ -1,4 +1,5 @@
-import { active, errorMessage } from './ui-utils';
+import { isActiveJob, isPendingJob } from '../../shared/job-state.mjs';
+import { errorMessage } from './ui-utils';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { api } from './api';
 import { restoreHistoryRecord } from './user-state.mjs';
@@ -6,13 +7,14 @@ import { tr } from './i18n.mjs';
 import { useJobs } from './store';
 import { useJobPolling } from './useLauncherPolling';
 import { chooseDirectory, saveJob } from './storage';
-import { retainJobs, historyKind, pendingJob } from '../../shared/history.mjs';
+import { retainJobs, historyKind } from '../../shared/history.mjs';
 import type { Config, JobRecord, HistoryLimits } from './types';
 import type { Workspace } from './useGenerationWorkspace';
 
+type SaveTarget = Pick<Workspace, 'directory' | 'setDirectory'>;
 type SaveContext = {
-  videoState: Workspace;
-  imageState: Workspace;
+  videoState: SaveTarget;
+  imageState: SaveTarget;
   embedMetadata: boolean;
   config?: Config;
 };
@@ -38,7 +40,9 @@ export function useJobLifecycle(
   }, [hasRunningJob]);
   const loadHistory = useCallback((records: JobRecord[]) => {
     const history: JobRecord[] = records.map(restoreHistoryRecord);
-    restoredCompleted.current = new Set(history.filter((j) => !active(j)).map((j) => j.localId));
+    restoredCompleted.current = new Set(
+      history.filter((j) => !isActiveJob(j)).map((j) => j.localId),
+    );
     useJobs.getState().load(history);
     historyRestored.current = history.filter((j) => !j.managed);
   }, []);
@@ -56,7 +60,7 @@ export function useJobLifecycle(
     const current = useJobs.getState().items;
     const retained: JobRecord[] = retainJobs(current, limits, true);
     const kept = retained.map((j) =>
-      !j.historyExcluded && !pendingJob(j) && limits[historyKind(j)!] === 0
+      !j.historyExcluded && !isPendingJob(j) && limits[historyKind(j)!] === 0
         ? { ...j, historyExcluded: true }
         : j,
     );

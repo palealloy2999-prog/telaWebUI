@@ -1,3 +1,12 @@
+import {
+  isActiveJob,
+  isPendingJob,
+  isCancellableJob,
+  isHistoryJob,
+  isSavingJob,
+} from '../shared/job-state.mjs';
+import { loadReferences } from '../webui/src/persistence.mjs';
+import { startPolling } from '../webui/src/polling.mjs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -197,4 +206,90 @@ test('legacy history cannot resume a native job or trigger browser autosave', ()
   assert.equal(restored.savedPath, completed.savedPath);
   assert.equal(restored.prompt, completed.prompt);
   assert.equal(restoreHistoryRecord({ ...completed, managed: true }).browserSavePending, true);
+});
+
+test('saving blocks the next generation but does not allow cancellation or consume history slots', () => {
+  for (const status of ['queued', 'submitting', 'in_progress']) {
+    const job = { status, managed: true };
+    assert.ok(isActiveJob(job) && isCancellableJob(job) && isPendingJob(job));
+    assert.equal(isCancellableJob({ ...job, managed: false }), false);
+  }
+  const job = { status: 'completed', managed: true };
+  for (const flag of ['finishing', 'browserSavePending']) {
+    const saving = { ...job, [flag]: true };
+    assert.ok(isSavingJob(saving) && isPendingJob(saving));
+    assert.ok(!isActiveJob(saving) && !isCancellableJob(saving) && !isHistoryJob(saving));
+  }
+  assert.ok(isHistoryJob(job));
+  assert.ok(!isHistoryJob({ ...job, historyExcluded: true }));
+  assert.ok(!isPendingJob({ status: 'failed' }));
+});
+
+test('reference restoration bounds simultaneous reads, preserves order and isolates missing files', async () => {
+  const refs = Array.from({ length: 9 }, (_, i) => ({
+    name: String(i),
+    id: i,
+    kind: 'picture',
+    enabled: true,
+  }));
+  let active = 0,
+    peak = 0;
+  const loaded = await loadReferences(refs, async (ref) => {
+    peak = Math.max(peak, ++active);
+    await new Promise((resolve) => setTimeout(resolve, 9 - ref.id));
+    active--;
+    if (ref.id === 2 || ref.id === 6) throw Error('missing');
+    return new Blob([ref.name]);
+  });
+  assert.equal(peak, 3);
+  assert.deepEqual(
+    loaded.refs.map((r) => r.id),
+    [0, 1, 3, 4, 5, 7, 8],
+  );
+  assert.deepEqual(
+    loaded.missingRefs.map((r) => r.id),
+    [2, 6],
+  );
+  assert.deepEqual(await Promise.all(loaded.refs.map((r) => r.file.text())), [
+    '0',
+    '1',
+    '3',
+    '4',
+    '5',
+    '7',
+    '8',
+  ]);
+});
+
+test('a slow poll cannot overlap its successor and cleanup invalidates an outstanding result', async () => {
+  const pause = () => new Promise((r) => setTimeout(r, 15));
+  let calls = 0,
+    applied = 0;
+  const first = Promise.withResolvers(),
+    second = Promise.withResolvers(),
+    started = Promise.withResolvers();
+  const stop = startPolling(async (signal) => {
+    calls++;
+    if (calls === 1) await first.promise;
+    else {
+      started.resolve();
+      await second.promise;
+    }
+    if (!signal.aborted) applied++;
+  }, 1);
+  try {
+    await pause();
+    assert.equal(calls, 1);
+    first.resolve();
+    await started.promise;
+    stop();
+    second.resolve();
+    await pause();
+    assert.equal(calls, 2);
+    assert.equal(applied, 1);
+  } finally {
+    stop();
+    first.resolve();
+    second.resolve();
+  }
 });

@@ -1,4 +1,5 @@
-import { active, errorMessage } from './ui-utils';
+import { isActiveJob, isPendingJob, isHistoryJob } from '../../shared/job-state.mjs';
+import { errorMessage } from './ui-utils';
 import { JobCard } from './JobCard';
 import { GenerationSettings } from './GenerationSettings';
 import { PromptPanel } from './PromptPanel';
@@ -11,7 +12,7 @@ import { formDefaults } from './generation.mjs';
 
 import { useSyncExternalStore, useState, useRef, useCallback, useEffect } from 'react';
 import { tr, locale, subscribeLocale } from './i18n.mjs';
-import { historyKind, pendingJob } from '../../shared/history.mjs';
+import { historyKind } from '../../shared/history.mjs';
 import { EngineBar } from './EngineBar';
 import { workspaceStores } from './store';
 import { api } from './api';
@@ -45,15 +46,12 @@ export default function App() {
   const session = useAppSession(image, notify);
   const {
     config,
-    setConfig,
-    allPresets,
-    setPresets,
+    settings,
     presets,
     status,
     setStatus,
     health,
     limits,
-    setLimits,
     autoSave,
     setAutoSave,
     embedMetadata,
@@ -61,15 +59,14 @@ export default function App() {
     initError,
     inputLoaded,
     upscaleCatalog,
-    setUpscaleCatalog,
     loadPreset,
-    onPresetSaved,
-    videoState,
-    imageState,
-    workspace,
+    directories,
+    sessionLoaded,
+    directory,
+    setDirectory,
+    generationPreset,
     lifecycle: { jobs, loaded, clock, saving, save },
   } = session;
-  const { generationPreset, directory, setDirectory, missing, setMissing, setDraft } = workspace;
   const {
     params,
     patch,
@@ -78,20 +75,13 @@ export default function App() {
     restore,
     submit,
     sending,
-    refs,
     llmBusy,
-    videoBusy,
     stoppingLlm,
     executing,
-    executeLlm,
     stopLlm,
-    llmConfigured,
     llmContext,
-    promptArea,
-    draft,
-    setPrompt,
-    insert,
-  } = useGenerationActions(image, session, switching, notify);
+    promptProps,
+  } = useGenerationActions(session.generation, switching, notify);
   const saveDirectory = image ? config?.imageSaveDirectory : config?.saveDirectory;
   const configuredDefaults = formDefaults(generationPreset?.defaults);
   async function restart(preset: Preset) {
@@ -127,7 +117,7 @@ export default function App() {
   }
   const launchError = status?.lastError || initError;
   const engineState = status?.busy ? 'loading' : health?.ready ? 'online' : '';
-  const activeJobs = jobs.filter(active).reverse();
+  const activeJobs = jobs.filter(isActiveJob).reverse();
   const page = useRef({ image, tab });
   if (page.current.image !== image || page.current.tab !== tab) page.current = { image, tab };
   async function addPicture(src: string, video: boolean, savedPath?: string) {
@@ -163,9 +153,7 @@ export default function App() {
   const pageJobs = jobs.filter((j) => historyKind(j) === (image ? 'image' : 'video'));
   const currentJobs = activeJobs.length ? activeJobs : pageJobs.slice(0, 1);
   const limit = image ? limits.image : limits.video;
-  const historyJobs = pageJobs
-    .filter((job) => job.status === 'completed' && !job.historyExcluded && !pendingJob(job))
-    .slice(0, limit);
+  const historyJobs = pageJobs.filter(isHistoryJob).slice(0, limit);
   const renderJob = (job: JobRecord) => {
     const same = historyKind(job) === (image ? 'image' : 'video');
     return (
@@ -173,15 +161,15 @@ export default function App() {
         key={job.localId}
         job={job}
         clock={clock}
-        directory={historyKind(job) === 'image' ? imageState.directory : videoState.directory}
+        directory={historyKind(job) === 'image' ? directories.image : directories.video}
         busy={status?.busy}
-        active={active(job)}
-        canRestore={same && !executing}
+
+        canRestore={same && inputLoaded && !executing}
         canReplay={same && !sending && inputLoaded && !llmBusy}
         saving={saving}
         metadata={metadataCheckbox()}
         notify={notify}
-        usePicture={addPicture}
+        onUsePicture={addPicture}
         restore={restore}
         submit={submit}
         save={save}
@@ -200,7 +188,7 @@ export default function App() {
               {[false, true].map((isImage) => (
                 <button
                   key={String(isImage)}
-                  disabled={!inputLoaded || executing || sending}
+                  disabled={!sessionLoaded || executing || sending}
                   className={tab === 'generate' && image === isImage ? 'selected' : ''}
                   aria-current={tab === 'generate' && image === isImage ? 'page' : undefined}
                   onClick={() => {
@@ -269,29 +257,16 @@ export default function App() {
               key={String(image)}
               image={image}
               notify={notify}
-              active={tab === 'generate'}
+              active={tab === 'generate' && inputLoaded}
             />
             <PromptPanel
               image={image}
               params={params}
               patch={patch}
-              draft={draft}
-              setDraft={setDraft}
-              setPrompt={setPrompt}
-              promptArea={promptArea}
-              insert={insert}
-              refs={refs}
-              missing={missing}
-              setMissing={setMissing}
-              llmConfigured={llmConfigured}
-              llmBusy={llmBusy}
-              videoBusy={videoBusy}
-              stoppingLlm={stoppingLlm}
-              executing={executing}
-              executeLlm={executeLlm}
+              {...promptProps}
               sending={sending}
               ready={inputLoaded && !!generationPreset}
-              queuing={jobs.some((j) => active(j) || j.finishing)}
+              queuing={jobs.some(isPendingJob)}
               submit={submit}
               configuredDefaults={configuredDefaults}
             />
@@ -334,24 +309,15 @@ export default function App() {
         {config && (
           <div hidden={tab !== 'settings'}>
             <Settings
-              modelLocked={jobs.some(pendingJob) || sending}
+              modelLocked={jobs.some(isPendingJob) || sending}
               upscaleCatalog={upscaleCatalog}
-              onUpscaleSaved={setUpscaleCatalog}
+              {...settings}
               active={tab === 'settings'}
               llmContext={tab === 'settings' ? llmContext : undefined}
               config={config}
-              presets={allPresets}
+
               status={status}
-              onConfigSaved={setConfig}
-              onPresetsChange={setPresets}
-              onPresetSaved={onPresetSaved}
               limits={limits}
-              onLimitsSaved={setLimits}
-              onLlmSaved={(configured) =>
-                setStatus((current) =>
-                  current?.llm ? { ...current, llm: { ...current.llm, configured } } : current,
-                )
-              }
               notify={notify}
               dirtyChange={setDirty}
               importedPreset={importedPreset}

@@ -1,3 +1,4 @@
+import { loadReferences } from './persistence.mjs';
 import { recordKind } from '../../shared/workspace.mjs';
 import { uiFetch } from './session';
 import { readResponse, ResponseError } from './response.mjs';
@@ -116,14 +117,15 @@ export const api = {
     }
   },
   loadGeneration: async (snapshot: StoredGeneration): Promise<SavedGeneration> => {
-    const refs = await Promise.all(
-      snapshot.refs.map(async (ref) => {
+    const result = await loadReferences(
+      snapshot.refs,
+      async (ref: StoredGeneration['refs'][number]) => {
         const response = await uiFetch(`/launcher/references/${ref.storageKey}`);
         if (!response.ok) throw new Error(tr('refRestore', ref.name));
-        return { ...ref, file: await response.blob() };
-      }),
+        return response.blob();
+      },
     );
-    return { ...snapshot, refs };
+    return { ...snapshot, ...result };
   },
   saveOutput: (job: JobRecord, embedMetadata: boolean) =>
     request<{ savedPath: string }>('/launcher/save-output', 'POST', { job, embedMetadata }),

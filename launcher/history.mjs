@@ -1,3 +1,4 @@
+import { isPendingJob } from '../shared/job-state.mjs';
 import { InputError } from '../shared/input-error.mjs';
 import path from 'node:path';
 import { atomicJson } from './core.mjs';
@@ -7,7 +8,6 @@ import {
   historyLimits,
   historyKind,
   retainJobs,
-  pendingJob,
 } from '../shared/history.mjs';
 
 export function validateLegacyHistory(records, existing) {
@@ -54,7 +54,7 @@ export function validateLegacyHistory(records, existing) {
   }
 }
 
-export async function createHistory(userDir, queue, savedVideos, log) {
+export async function createHistory(userDir, queue, savedArtifacts, log) {
   const limitsFile = 'history-limits.json';
   const videoFile = 'history.json',
     imageFile = 'image-history.json';
@@ -106,10 +106,12 @@ export async function createHistory(userDir, queue, savedVideos, log) {
         const ids = new Set(live.map((j) => j.localId));
         // The current result remains saveable at zero, but raising the limit must not restore it.
         const excluded = new Set(
-          live.filter((j) => !pendingJob(j) && limits[historyKind(j)] === 0).map((j) => j.localId),
+          live
+            .filter((j) => !isPendingJob(j) && limits[historyKind(j)] === 0)
+            .map((j) => j.localId),
         );
         queue.retain(ids, excluded);
-        await savedVideos.retain(ids);
+        await savedArtifacts.retain(ids);
       });
     return writes;
   }
@@ -117,7 +119,7 @@ export async function createHistory(userDir, queue, savedVideos, log) {
   if (videos !== null || images !== null) {
     // A save in progress at shutdown cannot finish in a new launcher.
     for (const j of [...(videos ?? []), ...(images ?? [])]) {
-      if (j.status === 'completed' && pendingJob(j)) {
+      if (j.status === 'completed' && isPendingJob(j)) {
         j.finishing = false;
         j.browserSavePending = false;
         j.saveError = 'WebUIの終了により保存が中断されました';

@@ -1,3 +1,4 @@
+import { isActiveJob } from '../shared/job-state.mjs';
 import { InputError } from '../shared/input-error.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { jobUpdates } from './job-updates.mjs';
@@ -165,11 +166,7 @@ export function createQueue({
         }
       }
     },
-    active: () =>
-      pumping ||
-      [...entries.values()].some((e) =>
-        ['queued', 'submitting', 'in_progress'].includes(e.record.status),
-      ),
+    active: () => pumping || [...entries.values()].some((e) => isActiveJob(e.record)),
     add(record, preset, payload, options) {
       if (closed) throw new InputError('WebUIを終了中です');
       if (entries.has(record.localId)) return snapshot(entries.get(record.localId));
@@ -202,7 +199,7 @@ export function createQueue({
     cancel(id) {
       const entry = entries.get(id);
       if (!entry) throw new InputError('ジョブが見つかりません');
-      if (!['queued', 'submitting', 'in_progress'].includes(entry.record.status)) return;
+      if (!isActiveJob(entry.record)) return;
       entry.cancelled = true;
       entry.controller?.abort();
       if (entry.record.status === 'queued' && !entry.submissionStarted) {

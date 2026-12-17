@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mp4, metadataJob } from './fixtures/mp4.mjs';
 import { embedMetadata } from '../shared/mp4-metadata.mjs';
 import { createLauncher } from '../launcher/server.mjs';
@@ -36,6 +37,8 @@ p.textEncoder = '';
 await fs.writeFile(pf, JSON.stringify(p));
 await fs.mkdir(path.join(root, 'models', 'diffusion_models'), { recursive: true });
 await fs.writeFile(path.join(root, 'models', 'diffusion_models', p.checkpoint), 'stub');
+await fs.mkdir(path.join(root, 'models', 'loras'), { recursive: true });
+await fs.writeFile(path.join(root, 'models', 'loras', 'sample.safetensors'), 'stub');
 const video = { ...p, name: 'ref2va-int8', label: 'test', type: 'video' };
 await fs.writeFile(path.join(root, 'defaults/presets/ref2va-int8.json'), JSON.stringify(video));
 await fs.mkdir(path.join(root, 'user'), { recursive: true });
@@ -69,6 +72,13 @@ await fs.writeFile(
   path.join(root, 'user', 'preferences.json'),
   JSON.stringify({ autoSave: false, language: 'ja' }),
 );
+const picture = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  'base64',
+);
+const storageKey = createHash('sha256').update(picture).digest('hex');
+await fs.mkdir(path.join(root, 'user', 'references'));
+await fs.writeFile(path.join(root, 'user', 'references', storageKey + '.bin'), picture);
 await fs.writeFile(
   path.join(root, 'user', 'image-generation.json'),
   JSON.stringify({
@@ -90,7 +100,17 @@ await fs.writeFile(
       megapixels: 4,
     },
     preset: p,
-    refs: [],
+    refs: [
+      {
+        id: 'preview',
+        name: 'retained.png',
+        kind: 'picture',
+        type: 'image/png',
+        enabled: false,
+        lastModified: 1,
+        storageKey,
+      },
+    ],
   }),
 );
 // A migrated workspace with no remaining presets and more than five legacy jobs.
@@ -146,6 +166,10 @@ async function exerciseWorkspace() {
     await wait(() => find('動画生成'), 'load');
     if (!sessionStorage.test) {
       const real = window.fetch;
+      const referenceReads = () =>
+        performance
+          .getEntriesByType('resource')
+          .filter((e) => e.name.includes('/launcher/references/')).length;
       let logReads = 0;
       let polls = 0;
       let release,
@@ -176,6 +200,46 @@ async function exerciseWorkspace() {
       );
       restoreDefaults.click();
       await wait(() => !restoreDefaults.isConnected, 'bundled presets restored');
+      const panel = document.querySelector('.preset-settings section');
+      const button = (title) =>
+        [...panel.querySelectorAll('button')].find(
+          (b) => b.textContent.trim() === title && !b.disabled,
+        );
+      const combo = panel.querySelector('input[role=combobox]');
+      const source = combo.value;
+      const initialRows = panel.querySelectorAll('.lora-row').length;
+      (await wait(() => button('複製'), 'duplicate preset')).click();
+      await wait(
+        () => combo.value === source + 'のコピー' && document.activeElement === combo,
+        'duplicate name and focus',
+      );
+      const copyName = combo.value;
+      button('＋ LoRAを追加').click();
+      const row = await wait(() => panel.querySelectorAll('.lora-row')[initialRows], 'LoRA editor');
+      const select = row.querySelector('select');
+      await wait(
+        () => [...select.options].some((o) => o.value === 'sample.safetensors'),
+        'LoRA option',
+      );
+      select.value = 'sample.safetensors';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+      const strength = row.querySelector('input');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(
+        strength,
+        '0.75',
+      );
+      strength.dispatchEvent(new Event('input', { bubbles: true }));
+      const save = await wait(() => button('保存'), 'preset save');
+      save.click();
+      await wait(() => button('複製') && save.disabled, 'preset saved');
+      const presets = await (await real('/launcher/presets')).json();
+      const copy = presets.find((p) => p.label === copyName);
+      if (
+        copy?.loras[initialRows]?.file !== 'sample.safetensors' ||
+        copy.loras[initialRows].strength !== 0.75 ||
+        presets.find((p) => p.label === source).loras.length !== initialRows
+      )
+        throw Error('LoRA copy changed source or failed to persist');
       const folder = await wait(
         () => document.querySelector('input[aria-labelledby="upModels"]'),
         'upscale folder',
@@ -216,7 +280,9 @@ async function exerciseWorkspace() {
       if (find('画像生成')) throw Error('tab lock lost during submit');
       await tab('設定');
       release();
+      if (referenceReads()) throw Error('inactive image workspace fetched media');
       await tab('画像生成');
+      await wait(() => referenceReads() === 1, 'deferred image reference');
       const done = async (n) => {
         for (let i = 0; i < 180; i++) {
           const list = await jobs();
@@ -249,6 +315,7 @@ async function exerciseWorkspace() {
           throw Error('mixed ' + mode);
       }
       await wait(() => polls >= 4, 'job delta polling');
+      if (referenceReads() !== 1) throw Error('reloaded image media');
       if (logReads) throw Error('logs fetched while closed');
       const toggle = document.querySelector('footer button:last-of-type');
       toggle.click();

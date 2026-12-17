@@ -5,7 +5,7 @@ import { api } from './api';
 import type { JobRecord } from './types';
 import type { SaveDirectory } from './storage';
 
-export function JobVideo({
+export function JobMedia({
   job,
   directory,
   onUse,

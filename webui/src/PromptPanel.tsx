@@ -18,7 +18,7 @@ type Props = {
   setMissing: (value: JobRecord['refs']) => void;
   llmConfigured: boolean;
   llmBusy: boolean;
-  videoBusy: boolean;
+  generationBusy: boolean;
   stoppingLlm: boolean;
   executing: boolean;
   executeLlm: () => void;
@@ -42,7 +42,7 @@ export function PromptPanel({
   setMissing,
   llmConfigured,
   llmBusy,
-  videoBusy,
+  generationBusy,
   stoppingLlm,
   executing,
   executeLlm,
@@ -102,7 +102,7 @@ export function PromptPanel({
         <button
           className="llm-execute"
           title={llmHint}
-          disabled={!llmConfigured || llmBusy || videoBusy || !draft.original.trim()}
+          disabled={!llmConfigured || llmBusy || generationBusy || !draft.original.trim()}
           onClick={() => void executeLlm()}
         >
           {llmBusy ? (

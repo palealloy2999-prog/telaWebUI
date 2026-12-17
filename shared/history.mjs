@@ -1,11 +1,9 @@
+import { isPendingJob, isHistoryJob } from './job-state.mjs';
 import { InputError } from './input-error.mjs';
 export const defaultHistoryLimits = { video: 5, image: 5 };
 import { recordKind as historyKind } from './workspace.mjs';
 export { historyKind };
-export const pendingJob = (job) =>
-  job.finishing ||
-  job.browserSavePending ||
-  ['queued', 'submitting', 'in_progress'].includes(job.status);
+export { isPendingJob as pendingJob };
 
 export function historyLimits(value) {
   for (const key of ['video', 'image']) {
@@ -22,10 +20,10 @@ export function retainJobs(jobs, limits, live = false) {
   return jobs.filter((job) => {
     const key = historyKind(job);
     if (!key) return false;
-    if (pendingJob(job)) return live;
+    if (isPendingJob(job)) return live;
     const latest = !current.has(key);
     current.add(key);
-    if (job.status === 'completed' && !job.historyExcluded && remaining[key] > 0) {
+    if (isHistoryJob(job) && remaining[key] > 0) {
       remaining[key]--;
       return true;
     }

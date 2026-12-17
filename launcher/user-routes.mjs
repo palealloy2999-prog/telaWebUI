@@ -8,7 +8,7 @@ import path from 'node:path';
 import { atomicJson } from './core.mjs';
 import { readUserJson, storeReference, referenceFile, saveGeneration } from './user-data.mjs';
 import { resolveOutput } from './jobs.mjs';
-import { streamSavedVideo } from './saved-videos.mjs';
+import { streamSavedArtifact } from './saved-videos.mjs';
 import { saveOutput } from './save-output.mjs';
 
 // Called only after the launcher's common session and origin checks.
@@ -18,7 +18,7 @@ export function userRoutes({
   userDir,
   log,
   history,
-  savedVideos,
+  savedVideos: savedArtifacts,
   queue,
   nativeFetch,
   contentPath,
@@ -45,12 +45,12 @@ export function userRoutes({
       });
     }
     if (route.startsWith('/launcher/saved-videos/') && ['GET', 'HEAD'].includes(method)) {
-      const file = await savedVideos.resolve(
+      const file = await savedArtifacts.resolve(
         decodeURIComponent(route.slice('/launcher/saved-videos/'.length)),
         { saveDirectory: outputDirectory(), base: root },
       );
       if (!file) return json(res, 404, { error: '保存済み動画が見つかりません' });
-      await streamSavedVideo(req, res, file);
+      await streamSavedArtifact(req, res, file);
       return;
     }
     if (route === '/launcher/probe-audio' && method === 'POST') {
@@ -122,7 +122,7 @@ export function userRoutes({
         embedMetadata === true,
         root,
       );
-      await savedVideos.register(job.localId || job.telaJobId, saved.savedPath);
+      await savedArtifacts.register(job.localId || job.telaJobId, saved.savedPath);
       queue.saved(job.localId, saved.savedPath);
       return json(res, 200, saved);
     }

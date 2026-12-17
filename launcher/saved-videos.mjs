@@ -5,7 +5,7 @@ import { atomicJson, inside } from './core.mjs';
 import { readUserJson } from './user-data.mjs';
 
 const validId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(id);
-export async function createSavedVideos(userDir, log) {
+export async function createSavedArtifacts(userDir, log) {
   const records = Object.assign(
     Object.create(null),
     (await readUserJson(userDir, 'saved-videos.json', { log })) || {},
@@ -72,7 +72,7 @@ export async function createSavedVideos(userDir, log) {
   };
 }
 
-export async function streamSavedVideo(req, res, file) {
+export async function streamSavedArtifact(req, res, file) {
   const handle = await fs.open(file, 'r');
   let transferred = false;
   try {
@@ -125,3 +125,6 @@ export async function streamSavedVideo(req, res, file) {
     if (!transferred) await handle.close();
   }
 }
+
+// Preserve the module exports used by existing tools.
+export { createSavedArtifacts as createSavedVideos, streamSavedArtifact as streamSavedVideo };

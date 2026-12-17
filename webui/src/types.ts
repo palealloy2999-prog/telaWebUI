@@ -63,6 +63,7 @@ export interface PromptDraft {
   source?: string;
 }
 export interface SavedGeneration {
+  missingRefs?: RefMeta[];
   draft?: PromptDraft;
   version: number;
   preset?: Preset;
@@ -77,7 +78,7 @@ export interface ImportedMetadata {
   refs: RefMeta[];
   preset?: Preset;
 }
-export interface StoredGeneration extends Omit<SavedGeneration, 'refs'> {
+export interface StoredGeneration extends Omit<SavedGeneration, 'refs' | 'missingRefs'> {
   refs: (Omit<SavedGeneration['refs'][number], 'file'> & {
     storageKey: string;
     storedPath: string;
@@ -179,7 +180,7 @@ export interface ModelFile {
   root: string;
   path: string;
 }
-export interface TelaVideo {
+export interface TelaJobResult {
   id: string;
   status: 'queued' | 'in_progress' | 'completed' | 'failed';
   progress: number;
@@ -201,7 +202,7 @@ export interface JobRecord {
   saveError?: string;
   temporaryAvailable?: boolean;
   telaJobId?: string;
-  status: 'submitting' | TelaVideo['status'];
+  status: 'submitting' | TelaJobResult['status'];
   progress: number;
   elapsedS: number;
   createdAt: number;
@@ -214,7 +215,7 @@ export interface JobRecord {
   requestParameters?: Record<string, unknown>;
   preset?: Preset;
   version?: string;
-  result?: TelaVideo;
+  result?: TelaJobResult;
   error?: string;
   savedPath?: string;
   serverGeneration?: number;

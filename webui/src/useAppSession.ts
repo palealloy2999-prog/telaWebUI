@@ -1,3 +1,4 @@
+import { useEngineStatus } from './useLauncherPolling';
 import { errorMessage } from './ui-utils';
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { api, request } from './api';
@@ -10,10 +11,9 @@ import { readState, type SaveDirectory } from './storage';
 import type {
   Config,
   Preset,
-  LauncherStatus,
-  Health,
   UpscaleCatalog,
   SavedGeneration,
+  StoredGeneration,
   JobRecord,
 } from './types';
 import { isActivePreset, presetInputs } from './presets.mjs';
@@ -23,23 +23,24 @@ export function useAppSession(image: boolean, notify: (s: string) => void) {
   const videoState = useGenerationWorkspace(false),
     imageState = useGenerationWorkspace(true);
   const [config, setConfig] = useState<Config>(),
-    [allPresets, setPresets] = useState<Preset[]>([]),
-    [status, setStatus] = useState<LauncherStatus>();
+    [allPresets, setPresets] = useState<Preset[]>([]);
   const presets = useMemo(
     () => allPresets.filter((p) => (p.type === 'image') === image),
     [allPresets, image],
   );
-  const [health, setHealth] = useState<Health>();
+  const { status, health, setStatus, refreshStatus } = useEngineStatus();
   const [limits, setLimits] = useState(defaultHistoryLimits);
   const [autoSave, setAutoSave] = useState(true),
     [embedMetadata, setEmbedMetadata] = useState(true);
   const [initError, setInitError] = useState('');
-  const [inputLoaded, setInputLoaded] = useState(false);
+  const [sessionLoaded, setSessionLoaded] = useState(false);
+  const [imageSnapshot, setImageSnapshot] = useState<StoredGeneration>();
+  const inputLoaded = sessionLoaded && (!image || !imageSnapshot);
   const [upscaleCatalog, setUpscaleCatalog] = useState<UpscaleCatalog>();
 
   const lifecycle = useJobLifecycle(
     { videoState, imageState, config, embedMetadata },
-    inputLoaded ? limits : undefined,
+    sessionLoaded ? limits : undefined,
     notify,
   );
   const { loadHistory } = lifecycle;
@@ -51,6 +52,7 @@ export function useAppSession(image: boolean, notify: (s: string) => void) {
   const {
     setDirectory: setImageDirectory,
     restoreSaved: restoreImage,
+    restoreMedia: restoreImageMedia,
     setGenerationPreset: setImagePreset,
   } = imageState;
   const workspace = image ? imageState : videoState;
@@ -82,13 +84,14 @@ export function useAppSession(image: boolean, notify: (s: string) => void) {
         } catch (e) {
           notify(tr('inputRestore', errorMessage(e)));
         }
-        try {
-          if (value.imageGeneration) {
-            const savedImage = await api.loadGeneration(value.imageGeneration);
-            restoreImage(savedImage);
+        if (value.imageGeneration) {
+          try {
+            const snapshot = value.imageGeneration as StoredGeneration;
+            restoreImage({ ...snapshot, refs: [] });
+            if (snapshot.refs.length) setImageSnapshot(snapshot);
+          } catch (error) {
+            notify(tr('inputRestore', errorMessage(error)));
           }
-        } catch (e) {
-          notify(tr('inputRestore', errorMessage(e)));
         }
         loadHistory(records);
         if (saved)
@@ -98,14 +101,14 @@ export function useAppSession(image: boolean, notify: (s: string) => void) {
             notify(tr('inputRestore', errorMessage(e)));
           }
         if (value.errors.length) notify(tr('inputRestore', value.errors.join(' / ')));
-        setInputLoaded(true);
+        setSessionLoaded(true);
       })
       .catch((e) => {
         notify(tr('historyLoad', errorMessage(e)));
         setAutoSave(false);
         setEmbedMetadata(false);
         loadHistory([]);
-        setInputLoaded(true);
+        setSessionLoaded(true);
       });
   }, [
     refresh,
@@ -116,21 +119,30 @@ export function useAppSession(image: boolean, notify: (s: string) => void) {
     restoreVideo,
     restoreImage,
   ]);
+
+  // Start once on the first image visit. Changing tabs must not restart a transfer.
+  const [imageVisited, setImageVisited] = useState(false);
   useEffect(() => {
+    if (image) setImageVisited(true);
+  }, [image]);
+  useEffect(() => {
+    if (!imageVisited || !imageSnapshot) return;
     let live = true;
-    const poll = async () => {
-      const [s, h] = await Promise.allSettled([api.status(), api.health()]);
-      if (!live) return;
-      if (s.status === 'fulfilled') setStatus(s.value);
-      setHealth(h.status === 'fulfilled' ? h.value : undefined);
-    };
-    void poll();
-    const timer = setInterval(() => void poll(), 4000);
+    void api
+      .loadGeneration(imageSnapshot)
+      .then((saved) => {
+        if (live) restoreImageMedia(saved);
+      })
+      .catch((error) => {
+        if (live) notify(tr('inputRestore', errorMessage(error)));
+      })
+      .finally(() => {
+        if (live) setImageSnapshot(undefined);
+      });
     return () => {
       live = false;
-      clearInterval(timer);
     };
-  }, []);
+  }, [imageVisited, imageSnapshot, restoreImageMedia, notify]);
   const videoForm = videoState.form,
     imageForm = imageState.form;
   const loadPreset = useCallback(
@@ -170,20 +182,53 @@ export function useAppSession(image: boolean, notify: (s: string) => void) {
   ]);
 
   return {
+    generation: {
+      image,
+      workspace: {
+        storedDraft: workspace.storedDraft,
+        setDraft: workspace.setDraft,
+        generationPreset,
+        missing: workspace.missing,
+        setMissing: workspace.setMissing,
+        form: workspace.form,
+        references: workspace.references,
+        restoredInput,
+      },
+      status,
+      health,
+      refreshStatus,
+      loadPreset,
+      inputLoaded,
+      upscaleCatalog,
+      autoSave,
+      embedMetadata,
+      jobs: lifecycle.jobs,
+      submitting: lifecycle.submitting,
+    },
+    settings: {
+      presets: allPresets,
+      onPresetsChange: setPresets,
+      onConfigSaved: setConfig,
+      onLimitsSaved: setLimits,
+      onPresetSaved,
+      onUpscaleSaved: setUpscaleCatalog,
+      onLlmSaved: (configured: boolean) =>
+        setStatus((current) =>
+          current?.llm ? { ...current, llm: { ...current.llm, configured } } : current,
+        ),
+    },
     lifecycle,
-    workspace,
-    videoState,
-    imageState,
+    sessionLoaded,
+    directories: { video: videoState.directory, image: imageState.directory },
+    directory: workspace.directory,
+    setDirectory: workspace.setDirectory,
+    generationPreset,
     config,
-    setConfig,
-    allPresets,
-    setPresets,
     presets,
     status,
     setStatus,
     health,
     limits,
-    setLimits,
     autoSave,
     setAutoSave,
     embedMetadata,
@@ -191,9 +236,7 @@ export function useAppSession(image: boolean, notify: (s: string) => void) {
     initError,
     inputLoaded,
     upscaleCatalog,
-    setUpscaleCatalog,
     loadPreset,
-    onPresetSaved,
   };
 }
-export type AppSession = ReturnType<typeof useAppSession>;
+export type GenerationContext = ReturnType<typeof useAppSession>['generation'];

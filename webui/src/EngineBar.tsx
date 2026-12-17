@@ -1,4 +1,5 @@
-import { active, errorMessage } from './ui-utils';
+import { isActiveJob, isRunningJob, isPendingJob } from '../../shared/job-state.mjs';
+import { errorMessage } from './ui-utils';
 import { version as webuiVersion } from '../package.json';
 import { useState } from 'react';
 import { tr } from './i18n.mjs';
@@ -46,7 +47,7 @@ export function EngineBar({
           <span>{health?.gpu || 'tela engine'}</span>
           <span>
             Queue {jobs.filter((j) => j.status === 'queued').length} · Active{' '}
-            {jobs.filter((j) => j.status === 'in_progress' || j.status === 'submitting').length}
+            {jobs.filter(isRunningJob).length}
           </span>
           <span>
             {health?.version ? `tela v${health.version} / ` : ''}telaWebUI v{webuiVersion}
@@ -54,7 +55,7 @@ export function EngineBar({
         </div>
         <div className="toolbar">
           <button
-            disabled={!health?.ready || jobs.some(active) || llmBusy}
+            disabled={!health?.ready || jobs.some(isActiveJob) || llmBusy}
             onClick={() =>
               api
                 .free()
@@ -77,7 +78,7 @@ export function EngineBar({
               status?.busy ||
               switching ||
               (!status?.running && !canStart) ||
-              jobs.some((j) => active(j) || j.finishing)
+              jobs.some(isPendingJob)
             }
             onClick={() => {
               if (status?.running) {
