@@ -1,6 +1,8 @@
 {
   "runtime": "运行环境",
   "installed": "已安装",
+  "update": "更新",
+  "updateConfirm": "将 tela 从 v{0} 更新至 v{1}。请先关闭 WebUI 和 tela。旧版将移至 runtime/tela-v{0}-… 备份。",
   "add": "待安装",
   "imageOnly": "图像",
   "videoOnly": "视频",

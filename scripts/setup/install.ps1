@@ -32,6 +32,47 @@ function Get-PackagePath($key) {
 
 $runtimeHashes = Get-Content -Raw -Encoding UTF8 -LiteralPath "$PSScriptRoot\runtime-hashes.json" | ConvertFrom-Json
 $catalogCache = @{}
+$telaUpdates = @{}
+
+function Get-TelaVersion($key) {
+    if ($catalog.$key.url -notmatch '/releases/download/v([0-9.]+)/') { throw "Invalid tela URL: $key" }
+    return $Matches[1]
+}
+
+function Test-PreviousTela($key, $dir) {
+    if ($key -notin 'cu128','cu134') { return $false }
+    $old = $runtimeHashes.$key.previous
+    if (!$old.version -or !$old.files.'bin/tela.exe') { return $false }
+    foreach ($item in $old.files.PSObject.Properties) {
+        $path = Join-Path $dir $item.Name
+        Assert-SetupPath $path
+        if (![IO.File]::Exists($path) -or (Get-FileHash -LiteralPath $path).Hash -ne $item.Value) { return $false }
+    }
+    return $true
+}
+
+function Install-TelaUpdate($key, $source, $dest) {
+    Assert-SetupPath $source
+    Assert-SetupPath $dest
+    if ($state.upgrade -ne $key -or !(Test-PreviousTela $key $dest)) { throw 'Unconfirmed or changed tela installation' }
+    $backup = "${dest}-v$($runtimeHashes.$key.previous.version)-$([guid]::NewGuid())"
+    Assert-SetupPath $backup
+    Assert-SetupActive
+    $placed = $false
+    [IO.Directory]::Move($dest,$backup)
+    try {
+        [IO.Directory]::Move($source,$dest)
+        $placed = $true
+        if (!(Test-RuntimeFiles $key $dest)) { throw "Incomplete package: $key" }
+    } catch {
+        Assert-SetupPath $dest
+        if ($placed) {
+            [IO.Directory]::Move($dest,$source)
+        }
+        [IO.Directory]::Move($backup,$dest)
+        throw
+    }
+}
 
 # ProcessStartInfo.ArgumentList is unavailable on Windows PowerShell 5.1.
 function Join-WindowsArguments([string[]]$Values) {
@@ -117,12 +158,16 @@ function Test-Package($key) {
     if ($catalog.$key.entry) {
         # Only the GUI caches status. The installer uses a separate runspace.
         if ($displayCache -and $catalogCache.ContainsKey($key)) { return $catalogCache[$key] }
-        try { $valid = Test-RuntimeFiles $key (Join-Path $root "runtime\$($catalog.$key.to)") -Installed }
+        $telaUpdates.Remove($key)
+        $dir = Join-Path $root "runtime\$($catalog.$key.to)"
+        try { $valid = Test-RuntimeFiles $key $dir -Installed }
         catch {
-            if (!$displayCache) { throw }
-            # Show the conflict, but never allow this file to be reused.
             $valid = $false
-            $conflicts[$key] = $_.Exception.Message
+            if ($_.Exception.Message -like 'Runtime SHA-256 mismatch*' -and (Test-PreviousTela $key $dir)) {
+                $telaUpdates[$key] = $runtimeHashes.$key.previous.version
+            } elseif ($displayCache) {
+                $conflicts[$key] = $_.Exception.Message
+            } else { throw }
         }
         if ($displayCache) { $catalogCache[$key] = $valid }
         return $valid
@@ -306,7 +351,10 @@ function Install-Zip($key, $archive) {
         Assert-SetupActive
         Assert-SetupPath $dest
         [void][IO.Directory]::CreateDirectory((Split-Path $dest))
-        if ($key -ne 'ff' -and !(Test-Path -LiteralPath $dest)) {
+        if ($telaUpdates.ContainsKey($key)) {
+            Install-TelaUpdate $key $source $dest
+            $telaUpdates.Remove($key)
+        } elseif ($key -ne 'ff' -and !(Test-Path -LiteralPath $dest)) {
             [IO.Directory]::Move($source,$dest)
         } else {
             # Preflight all shared files before adding anything. Never overwrite.
@@ -344,6 +392,9 @@ function Invoke-Setup($keys, $cuda, $folder, $state, $guide=$false) {
     $lock = [IO.File]::Open("$work\install.lock",'OpenOrCreate','ReadWrite','None')
     try {
         $plan = Get-Plan $keys $cuda
+        foreach ($key in $plan.pending) {
+            if ($telaUpdates.ContainsKey($key) -and $state.upgrade -ne $key) { throw 'Confirm tela update first' }
+        }
         $state.total = $plan.bytes
         if (([IO.DriveInfo]::new([IO.Path]::GetPathRoot($root))).AvailableFreeSpace -lt $plan.space) { throw 'Insufficient space' }
         if ($folder -and !(Test-Path -LiteralPath $folder -PathType Container)) { throw "Missing folder: $folder" }

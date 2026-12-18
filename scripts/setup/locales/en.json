@@ -1,6 +1,8 @@
 {
   "runtime": "Runtime",
   "installed": "Installed",
+  "update": "Update",
+  "updateConfirm": "Upgrade tela v{0} to v{1}. Close the WebUI and tela first. Backup location: runtime/tela-v{0}-…",
   "add": "To install",
   "imageOnly": "Image",
   "videoOnly": "Video",

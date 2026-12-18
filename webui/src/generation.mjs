@@ -57,7 +57,7 @@ export function isUpscaling({ status, progress, params }) {
   return !!params.upscale || (!!legacy && !/^(off|none)$/i.test(legacy));
 }
 
-// tela v0.5.19 serve/http.cpp relay_progress reports integer percentages only.
+// tela v0.5.24 serve/http.cpp relay_progress reports integer percentages only.
 export function generationStage(progress, steps) {
   if (!Number.isFinite(progress) || progress < 1) return tr('generating');
   if (progress < 5) return tr('preparing');

@@ -25,7 +25,9 @@ Write your prompt, generate a video and upscale it, all on one screen, right on 
 - A compatible checkpoint, text encoder, VAEs and any other files your preset requires. Check each model’s license and memory requirements.
 - Chrome or another Chromium-based browser
 
-The tested setup used tela **v0.5.19 / Windows cu134** and Node.js **v24.16.0**. The repository does not bundle the runtimes, tools or models. Personal settings stay on your machine.
+Setup installs tela **v0.5.24** (Windows cu128 / cu134) for MiniMax H3 and H3 Image, plus Node.js **v24.16.0**. Runtimes, models and personal settings are excluded from this repository.
+
+To upgrade from v0.5.19, close the WebUI and tela and run `setup.cmd`. Verified installations show “Update”. After confirmation, setup checks the new package and moves the old directory to `runtime/tela-v0.5.19-…`. If verification of the old installation fails, move `runtime/tela` to a safe location manually and retry.
 
 ## Installation and setup
 
@@ -139,7 +141,7 @@ Enter a prompt, configure generation and click **Run**. During generation the bu
 Selecting a preset applies its models, LoRAs, Steps, CFG and Sampler. It preserves the seed, resolution, aspect ratio, prompt, reference media and mode.
 
 - The queue holds up to 16 jobs including jobs running or saving. The total payload limit is 512 MiB, with a maximum of 256 MiB per request.
-- Use a positive integer for the seed. tela v0.5.19 replaces 0 with a random value, so older history entries and metadata with seed 0 cannot reproduce the original seed.
+- Use a positive integer for the seed. tela v0.5.24 replaces 0 with a random value, so older history entries and metadata with seed 0 cannot reproduce the original seed.
 - The `knots` field in Advanced Parameters takes precedence. If blank, the WebUI uses Form Defaults or `--knots` in Extra Flags. Enter descending values between 0 and 1. For example, `1,0.6,0` defines two intervals and therefore two steps. The WebUI omits the regular steps parameter when using knots.
 
 To paste clipboard media, click the drop zone inside the reference panel and press **Ctrl+V**. Only that drop zone accepts pasted references.
@@ -226,4 +228,4 @@ Run `scripts/check.cmd` to check the code and `scripts/doctor.cmd` to diagnose t
 
 The WebUI and launcher use the **[MIT License](LICENSE)**.
 
-tela is a separate product governed by its [upstream license](https://github.com/sfumato-ai/tela/blob/v0.5.19/LICENSE). Node.js, FFmpeg, npm dependencies and models each have their own licenses. This repository does not redistribute those binaries or models. See [THIRD_PARTY_NOTICES.md](docs/licenses/THIRD_PARTY_NOTICES.md).
+tela is a separate product governed by its [upstream license](https://github.com/sfumato-ai/tela/blob/v0.5.24/LICENSE). Node.js, FFmpeg, npm dependencies and models each have their own licenses. This repository does not redistribute those binaries or models. See [THIRD_PARTY_NOTICES.md](docs/licenses/THIRD_PARTY_NOTICES.md).

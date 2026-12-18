@@ -3,8 +3,8 @@
 ## 基準
 
 - 参照仕様: `tela_webui_spec_2026-12-11.md`。添付文書は製品仕様として参照し、実機レビュー・生成確認は人間側とする記載に従って構築した。
-- 導入エンジン: sfumato-ai/tela v0.5.19 / commit `1210246`。公式Windows x86_64 cu134 ZIP。
-- ZIP SHA-256: `1c328d872eb660052d00bacc461a8aa99a33a66af8dccd65aa86fc667d748f50`。公式SHA256SUMS.txtと照合済み。
+- 対応基準は sfumato-ai/tela v0.5.24（`5fd228e`）のMiniMax H3とH3 Image。Windows cu128・cu134のZIPを公式リリースのSHA-256と照合。配布物と展開後の検証値は `scripts/setup/manifest.json` と `runtime-hashes.json` を参照。
+- `native/src/engine/options.cpp` の `parse_with_auto_preset` は標準チェックポイントと同名の場合にも既定プリセットを適用し得る。`--lora none` を先に渡して自動適用を抑え、選択済みLoRAを順番に追加する。管理下のプロセスには `TELA_OFFLINE=1` を渡し、モデル取得はセットアップ側で行う。
 - 添付で言及された別ファイル `tela_serve_api_contract_2026-12-11.md` は未提供。代わりに同バージョンの `native/apps/tela/serve/{routes,jobs,http}.cpp`、`render_spec.cpp`、`core/parse.h`、`engine/options.cpp`、`models/h3/options.cpp` の実装を確認。
 - 上流telaは改変せず、`tela/` に参照用ソースを保持。独自WebUI・ランチャーはルートに分離。
 
@@ -15,12 +15,12 @@
 - 既存モデルの配置に応じ、区分ごとのディレクトリジャンクションを `user/model-view` に置き、それをCOMFYUI_MODELSに設定。モデルルートはuser/launcher.config.jsonに保持する。起動用モデルはランチャーで実在・一意性を確認して絶対パスに解決する。
 - モデル書き込み領域はuser内に分離。`--models` は使わない。参照ジャンクションを消すときもリンク自体だけを解除し、モデルフォルダを再帰削除しない。
 - LoRAは初期値なし。存在しないPikaアダプターのダウンロードや既存ファイルの量子化は実行しない。Steps・CFG・Samplerのフォーム既定値はプリセットのdefaultsで設定し、設定画面の専用欄から編集する。未設定時のSamplerはlcm。一覧はnativeヘッダーのsampler_namesからprebuild/predevで生成する。
-- quant列挙はv0.5.19に合わせ、ditは `bf16/int8/w4a4/w4a8/nvfp4/nvfp4a8`、textは `auto/bf16/int8/int4/w4a8/nvfp4/nvfp4a8`、vae-video-decは `int8/int8:bf16/int4`。チェックポイントとの組み合わせによる実行可否はtelaが最終検証する。
+- WebUIのquant選択肢は従来の範囲を維持。ditは `bf16/int8/w4a4/w4a8/nvfp4/nvfp4a8`、textは `auto/bf16/int8/int4/w4a8/nvfp4/nvfp4a8`、vae-video-decは `int8/int8:bf16/int4`。チェックポイントとの組み合わせによる実行可否はtelaが最終検証する。
 - WebUIでは各quantの既定値をautoとし、dit/textはヘッダーの対象レイヤーのdtype・量子化テンソル構造から解決する（ファイル名は使用しない）。vae-video-decのautoはCLIフラグを省略してtela既定値を使う。手動指定は自動判別より優先し、そのまま渡す。
 - NVFP4 textにint8を指定したことによる起動失敗を実ログで確認し、設定を修正してReadyを確認。起動時のエラーは一般的な「起動失敗」だけでなく、エンジンが出した診断を画面に表示するよう修正した。
 - 時間入力は24fps固定で、ユーザー指定の5 modulo 17の式によりフレーム数へ変換する。解像度は指定の比率9種とMpx16種から算出し、幅・高さをそれぞれ32の倍数へ丸める。旧履歴のsize/framesは復元・再実行時にそのまま使う。sheet/guide megapixelsは空欄が初期値。
 - seedモードは生成ボタン押下時に適用し、ジョブには確定したseedを保存する。履歴の再実行はモードを再適用しない。自動保存の初期値はONで、保存済みの明示設定は保持する。
-- `/launcher/defaults` はtela 0.5.19の実装とモデルヘッダー・起動引数からSteps/CFG/Samplerの既定値を返す。解決できない形式・外部起動では未知として返す。表示しただけの既定値をHTTP生成リクエストへ追加しない。
+- `/launcher/defaults` はtela 0.5.24の実装とモデルヘッダー・起動引数からSteps/CFG/Samplerの既定値を返す。解決できない形式・外部起動では未知として返す。表示しただけの既定値をHTTP生成リクエストへ追加しない。
 - 後続のUI変更により、生成画面は上記サーバ既定値APIを使わず、ユーザーが設定したフォーム既定値を使う。API自体は互換性のため保持する。
 - 生成前に直近入力をuser/generation.jsonへ原子的に保存する。参照本体はSHA-256をキーとしてuser/references配下へ保存し、復元時はFileとobject URLを作り直す。初回の設定取得が復元済み入力を上書きしないよう初期化を制御する。保存に失敗した場合は生成を送信せず理由を表示する。旧IndexedDBの保存内容はディスク側にデータがない場合だけ取り込む。
 - 保存先フルパスはuser/launcher.config.jsonのsaveDirectoryに保存する。POST /launcher/save-outputは設定済み保存先だけを使い、本文から保存先パスを受け付けない。ジョブID・seed・日時を検証してファイル名を生成し、telaのMP4をストリーム保存する。排他作成で上書きを防ぎ、失敗時には自分で作成した途中ファイルだけを削除する。空欄の場合は既存のブラウザ保存へ戻る。

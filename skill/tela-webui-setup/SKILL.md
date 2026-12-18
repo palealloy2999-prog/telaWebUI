@@ -12,7 +12,7 @@ description: WindowsでtelaWebUIを導入するときに使用する。実行フ
 ## ライセンス
 
 - telaWebUI: [MIT](../../LICENSE)
-- tela v0.5.19: [BUSL-1.1](https://github.com/sfumato-ai/tela/blob/v0.5.19/LICENSE)
+- tela v0.5.24: [BUSL-1.1](https://github.com/sfumato-ai/tela/blob/v0.5.24/LICENSE)
 - MiniMax-H3: [MiniMax-H3 Community License Agreement](https://huggingface.co/Comfy-Org/MiniMax-H3)
 - pi-H3: [MiniMax-H3 Community License Agreement](https://huggingface.co/Lakonik/pi-H3)
 - その他の実行ファイル・モデル: [外部コンポーネント一覧](../../docs/licenses/THIRD_PARTY_NOTICES.md)および各配布元のライセンス表記
@@ -36,7 +36,7 @@ telaWebUI/
   runtime/
     node/             # Node.js v24.16.0 Windows x64 ZIPの中身一式
     tela/
-      bin/tela.exe    # tela v0.5.19の配布物一式
+      bin/tela.exe    # tela v0.5.24の配布物一式
       assets/
       ...
     tools/
@@ -142,7 +142,7 @@ Video VAEの選択はエンコード・デコード共通で使用する。VAE�
 
 ### 付属のRef2VAプリセット
 
-新規環境の初期選択は **Ref2VA - Pika H3 Flex** です。tela v0.5.19の[標準プリセット](https://github.com/sfumato-ai/tela/blob/v0.5.19/native/presets/default.txt)、[AnyFlow用プリセット](https://github.com/sfumato-ai/tela/blob/v0.5.19/native/presets/anyflow2-ref2va.txt)、[CLIの推奨設定](https://github.com/sfumato-ai/tela/blob/v0.5.19/docs/cli.md#official-turbo--distiller-knots)を基にしています。Baseは推奨CFG 4.5～5.0から5.0を採用したWebUI用の設定例です。3構成とも実モデルでの生成は未検証です。
+新規環境の初期選択は **Ref2VA - Pika H3 Flex** です。tela v0.5.24の[標準プリセット](https://github.com/sfumato-ai/tela/blob/v0.5.24/native/presets/default.txt)、[AnyFlow用プリセット](https://github.com/sfumato-ai/tela/blob/v0.5.24/native/presets/anyflow2-ref2va.txt)、[CLIの推奨設定](https://github.com/sfumato-ai/tela/blob/v0.5.24/docs/cli.md#official-turbo--distiller-knots)を基にしています。Baseは推奨CFG 4.5～5.0から5.0を採用したWebUI用の設定例です。3構成とも実モデルでの生成は未検証です。
 
 | PRESET | Checkpoint | LoRA | Sampler | CFG | Steps・スケジュール |
 |---|---|---|---|---|---|
@@ -184,6 +184,8 @@ PikaのknotsはプリセットのForm Defaultsにあります。AnyFlowとBase�
 
 ## 更新・接続先
 
+- v0.5.24へ更新するときはWebUIとtelaを終了する。`setup.cmd` は選択中のCUDA版に一致する検証済みv0.5.19を認識し、確認後に旧版を `runtime/tela-v0.5.19-…` へ退避する。手動更新でも旧版への上書き展開や実行ファイル単体の差し替えは避ける。配布ZIPのサイズ・SHA-256は `scripts/setup/manifest.json`、展開後のDLLなどは `scripts/setup/runtime-hashes.json` と照合する。起動前に `runtime/tela/bin/tela.exe --version` で版を確認する。
+
 - `setup.cmd` で取得したモデルは `user/tela-data/models/` に置かれる。既存のモデルルートが外部の場合は、必要な参照先をWebUIで設定する。中断した取得は同じ項目を選び直せば `user/setup/` の部分ファイルから再開できる。ログも同じ場所に保存される。再実行時も依存関係を導入してビルドする。設定と既存ファイルは上書きしない。
 
 - 更新はリポジトリのルートで`git pull`後、手順3のビルドコマンドを実行する。`user/`内の個人設定は保持する。
@@ -220,6 +222,6 @@ Pikaで始める場合は、Singularity、Pika LoRA、テキストエンコー�
 
 ### 実行ファイル
 
-- tela: [v0.5.19リリース](https://github.com/sfumato-ai/tela/releases/tag/v0.5.19)
+- tela: [v0.5.24リリース](https://github.com/sfumato-ai/tela/releases/tag/v0.5.24)
 - Node.js: [v24.16.0 Windows x64 ZIP](https://nodejs.org/dist/v24.16.0/)
 - FFmpeg / ffprobe: [FFmpegダウンロード案内](https://ffmpeg.org/download.html)のWindows配布元

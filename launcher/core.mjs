@@ -41,7 +41,7 @@ export function inside(root, target) {
     (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative))
   );
 }
-// tela v0.5.19 cli.h, plan/make.cpp and h3/options.cpp. All take one value.
+// tela v0.5.24 cli.h, plan/make.cpp and h3/options.cpp. All take one value.
 const extraOptions = new Set([
   'steps',
   'cfg',
@@ -284,7 +284,6 @@ export async function commandFor(config, root, raw, upscaleSpec, catalog = creat
   if (p.type === 'image') {
     argv.push('--image-vae', p.imageVae ? await resolve('vae', p.imageVae) : 'auto');
     if (p.videoVae) argv.push('--video-vae', await resolve('vae', p.videoVae));
-    if (!p.loras.length) argv.push('--lora', 'none');
   } else if (p.videoVae) {
     const videoVae = await resolve('vae', p.videoVae);
     argv.push('--video-vae', videoVae, '--video-vae-decode', videoVae);
@@ -309,6 +308,9 @@ export async function commandFor(config, root, raw, upscaleSpec, catalog = creat
     }
     argv.push('--quant', `${part}=${quant}`);
   }
+  // v0.5.24 can apply default.txt even with an explicit checkpoint. Opt out
+  // before appending WebUI adapters so neither LoRA nor schedule is inherited.
+  argv.push('--lora', 'none');
   for (const lora of p.loras)
     argv.push(
       '--lora',
@@ -326,6 +328,7 @@ export async function commandFor(config, root, raw, upscaleSpec, catalog = creat
     env: {
       COMFYUI_MODELS: path.join(root, 'user', 'model-view'),
       TELA_MODELS: path.resolve(root, config.comfyModels),
+      TELA_OFFLINE: '1',
       TELA_CACHE: path.join(root, 'user', 'cache'),
       TELA_OUTPUT_DIR: path.join(root, 'user', 'outputs'),
       TEMP: path.join(root, 'user', 'tmp'),

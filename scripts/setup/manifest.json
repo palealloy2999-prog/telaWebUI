@@ -14,16 +14,16 @@
     "entry": "ffmpeg.exe"
   },
   "cu128": {
-    "url": "https://github.com/sfumato-ai/tela/releases/download/v0.5.19/tela-windows-x86_64-cu128.zip",
-    "size": 656427967,
-    "hash": "2620c9c69f18b633b248833857f22a7d0c571acc4429e194a728ef8bfcaa9ae4",
+    "url": "https://github.com/sfumato-ai/tela/releases/download/v0.5.24/tela-windows-x86_64-cu128.zip",
+    "size": 607097359,
+    "hash": "2557e2071f15cd4b0e1dcfe14bc4ec0d6e13e3043b6d9a5dda48baae12d92d47",
     "to": "tela",
     "entry": "bin/tela.exe"
   },
   "cu134": {
-    "url": "https://github.com/sfumato-ai/tela/releases/download/v0.5.19/tela-windows-x86_64-cu134.zip",
-    "size": 523669918,
-    "hash": "1c328d872eb660052d00bacc461a8aa99a33a66af8dccd65aa86fc667d748f50",
+    "url": "https://github.com/sfumato-ai/tela/releases/download/v0.5.24/tela-windows-x86_64-cu134.zip",
+    "size": 482147891,
+    "hash": "8c8008e7267b978d956362c5cfcb4966105e156c35b4635bcc6db49d7a5ca5ba",
     "to": "tela",
     "entry": "bin/tela.exe"
   },

@@ -39,6 +39,7 @@ foreach ($prop in $catalog.PSObject.Properties) {
         $p.to -match '\.\.|:|^[/\\]') { throw "Invalid manifest entry: $($prop.Name)" }
 }
 $displayCache=$false
+$telaUpdates.Clear()
 $root = Join-Path ([IO.Path]::GetTempPath()) ('tela setup '+[char]0x65e5+[char]0x672c+' '+[guid]::NewGuid())
 $work = Join-Path $root 'user\setup'
 $configPath = Join-Path $root 'user\launcher.config.json'
@@ -129,6 +130,33 @@ try {
     [IO.File]::WriteAllText($dll,'changed')
     try { Test-Package fixture; throw 'Reused damaged DLL' } catch { if ($_.Exception.Message -notlike '*mismatch*') { throw } }
     if ([IO.File]::ReadAllText($dll) -ne 'changed') { throw 'Overwrote DLL' }
+    # Simulate a verified previous release without touching the installed engine.
+    $dest = "$root\runtime\tela"
+    $stage = "$work\new-tela"
+    foreach ($dir in $dest,$stage) { [void][IO.Directory]::CreateDirectory("$dir\bin") }
+    [IO.File]::WriteAllText("$dest\bin\tela.exe",'old')
+    [IO.File]::WriteAllText("$dest\custom.txt",'preserved')
+    [IO.File]::WriteAllText("$stage\bin\tela.exe",'new')
+    $runtimeHashes.cu134.previous.files = [pscustomobject]@{'bin/tela.exe'=(Get-FileHash "$dest\bin\tela.exe").Hash}
+    $runtimeHashes.cu134.files = [pscustomobject]@{'bin/tela.exe'=(Get-FileHash "$stage\bin\tela.exe").Hash}
+    if ((Test-Package cu134) -or !$telaUpdates.cu134) { throw 'Missed upgrade' }
+    try { Install-TelaUpdate cu134 $stage $dest; throw 'Missing confirmation' }
+    catch { if ($_.Exception.Message -notlike 'Unconfirmed*') { throw } }
+    $state.upgrade = 'cu134'
+    [IO.File]::WriteAllText("$dest\bin\tela.exe",'changed')
+    try { Install-TelaUpdate cu134 $stage $dest; throw 'Changed runtime accepted' }
+    catch { if ($_.Exception.Message -notlike 'Unconfirmed*') { throw } }
+    [IO.File]::WriteAllText("$dest\bin\tela.exe",'old')
+    [IO.File]::WriteAllText("$stage\bin\tela.exe",'damaged')
+    try { Install-TelaUpdate cu134 $stage $dest; throw 'Missing rollback' }
+    catch { if ($_.Exception.Message -notlike '*mismatch*') { throw } }
+    if (!(Test-PreviousTela cu134 $dest)) { throw 'Old runtime not restored' }
+    [IO.File]::WriteAllText("$stage\bin\tela.exe",'new')
+    Install-TelaUpdate cu134 $stage $dest
+    $backups = @(Get-ChildItem "$root\runtime" -Directory -Filter 'tela-v*')
+    if ($backups.Count -ne 1 -or !(Test-PreviousTela cu134 $backups[0].FullName) -or
+        !(Test-Path (Join-Path $backups[0].FullName 'custom.txt')) -or
+        (Test-Path "$dest\custom.txt") -or !(Test-Package cu134)) { throw 'Unsafe update' }
     Copy-Item -LiteralPath "$PSScriptRoot\..\defaults\presets" -Destination "$root\defaults\presets" -Recurse
     Add-ImagePreset $imageSet
     $lightFile = "$root\user\presets\minimax-h3-image-int8-int4.json"

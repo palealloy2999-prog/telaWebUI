@@ -25,7 +25,9 @@ MiniMax-H3向けのローカルWebUIとWindows用ランチャーです。[tela](
 - telaの対応モデル一式（チェックポイント、テキストエンコーダー、VAEなど）。モデルごとの利用条件と必要メモリを確認してください。
 - ChromeまたはChromium系ブラウザ
 
-確認に使用した組み合わせはtela **v0.5.19 / Windows cu134**、Node.js **v24.16.0**です。このリポジトリにはtela本体、Node.js、FFmpeg、モデル、個人設定を含みません。
+セットアップはMiniMax H3・H3 Image向けにtela **v0.5.24**（Windows cu128 / cu134）とNode.js **v24.16.0**を導入します。このリポジトリにはランタイム、モデル、個人設定を含みません。
+
+v0.5.19から更新する場合はWebUIとtelaを終了し、`setup.cmd` を実行してください。旧版の検証に成功すると「更新」と表示されます。確認後に新版を検証し、旧フォルダ全体を `runtime/tela-v0.5.19-…` に退避します。配布版と一致しない場合は、`runtime/tela` を手動で退避してから再実行してください。
 
 ## インストールと環境構築
 
@@ -135,7 +137,7 @@ PLaMo Translateでは地の文を英訳し、各節の見出し、ショット�
 プロンプトと生成設定を入力して「Run」を押します。実行中はボタンが「Add to Queue」に変わります。各ジョブは追加時の設定で順番に実行され、モデルやLoRAの設定が異なる場合は自動でtelaを再起動します。プリセットの選択変更では各モデル・LoRAとSteps・CFG・Samplerを反映し、Seed・解像度・比率・プロンプト・参照素材は維持します。Modeもそのまま引き継ぎます。
 
 - キューは実行中・保存中を含めて16件、送信データの合計は512 MiBまでです。各リクエストは256 MiB以内にしてください。
-- Seedは正の整数です。tela v0.5.19は0を乱数に置き換えるため、旧履歴やMETAでSeedが0の場合、同じSeedでの再実行はできません。
+- Seedは正の整数です。tela v0.5.24は0を乱数に置き換えるため、旧履歴やMETAでSeedが0の場合、同じSeedでの再実行はできません。
 - Advanced Parametersの `knots` が最優先です。空欄ならプリセットのForm DefaultsまたはExtra Flagsの `--knots` を使います。0～1の値を降順で指定します。たとえば `1,0.6,0` なら2区間が2 stepsです。knots使用時は通常のstepsを送信しません。
 
 クリップボードの画像などは、参照メディア内のドロップエリアをクリックしてアクティブにしてからCtrl+Vで追加できます。他の場所がアクティブなときは参照として取り込みません。
@@ -224,4 +226,4 @@ telaWebUI/
 
 このWebUI・ランチャーは **[MIT License](LICENSE)** を適用します。
 
-tela本体は別製品で、[上流のライセンス](https://github.com/sfumato-ai/tela/blob/v0.5.19/LICENSE)に従います。Node.js、FFmpeg、npm依存パッケージ、モデルにもそれぞれのライセンスが適用されます。これらのバイナリとモデルを本リポジトリから再配布しません。[THIRD_PARTY_NOTICES.md](docs/licenses/THIRD_PARTY_NOTICES.md)も参照してください。
+tela本体は別製品で、[上流のライセンス](https://github.com/sfumato-ai/tela/blob/v0.5.24/LICENSE)に従います。Node.js、FFmpeg、npm依存パッケージ、モデルにもそれぞれのライセンスが適用されます。これらのバイナリとモデルを本リポジトリから再配布しません。[THIRD_PARTY_NOTICES.md](docs/licenses/THIRD_PARTY_NOTICES.md)も参照してください。

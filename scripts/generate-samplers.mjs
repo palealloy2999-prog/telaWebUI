@@ -26,7 +26,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       names.some((name) => typeof name !== 'string')
     )
       throw new Error('生成済みSampler一覧が不正です');
-    console.log('Using committed sampler names from tela v0.5.19.');
+    console.log('Using committed sampler names from tela v0.5.24.');
     process.exit(0);
   }
   const value = JSON.stringify(parseSamplerNames(source), null, 2) + '\n';

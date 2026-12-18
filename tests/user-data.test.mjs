@@ -166,9 +166,10 @@ test('a new installation uses a portable model root for both reads and writes', 
       );
     else await fs.writeFile(path.join(config.comfyModels, 'loras', lora), '');
     const { argv } = await commandFor(config, root, p);
-    assert.equal(argv.includes('--lora'), !!lora);
-    if (lora)
-      assert.ok(argv[argv.indexOf('--lora') + 1].endsWith(lora + (shift ? ':1:fold' : ':1')));
+    const adapters = argv.flatMap((arg, i) => (arg === '--lora' ? [argv[i + 1]] : []));
+    assert.equal(adapters[0], 'none');
+    assert.equal(adapters.length, lora ? 2 : 1);
+    if (lora) assert.ok(adapters[1].endsWith(lora + (shift ? ':1:fold' : ':1')));
     assert.equal(argv.includes('--shift'), !!shift);
     if (shift) assert.equal(argv[argv.indexOf('--shift') + 1], shift);
     const params = { ...p.defaults, size: '1024x576', frames: 124, seed: 1, advanced: {} };

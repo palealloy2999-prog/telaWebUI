@@ -228,7 +228,12 @@ test('50 LoRAs and shared VAE paths scan once across job phases, refresh on expi
   const run = () => commandFor(config, root, p, undefined, catalog);
   const commands = await Promise.all([run(), run()]);
   assert.deepEqual(commands[0], await run());
-  assert.equal(commands[0].argv.filter((x) => x === '--lora').length, 50);
+  assert.equal(commands[0].env.TELA_OFFLINE, '1');
+  const adapters = commands[0].argv.flatMap((arg, i, args) =>
+    arg === '--lora' ? [args[i + 1]] : [],
+  );
+  assert.equal(adapters[0], 'none');
+  assert.equal(adapters.slice(1).length, 50);
   assert.equal(reads.mock.callCount(), 2);
   clock += 3001;
   await run();

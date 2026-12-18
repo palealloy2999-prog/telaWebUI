@@ -1,6 +1,8 @@
 {
   "runtime": "実行環境",
   "installed": "導入済み",
+  "update": "更新",
+  "updateConfirm": "tela v{0} → v{1} に更新します。WebUIとtelaを終了してください。旧版は runtime/tela-v{0}-… に退避します。",
   "add": "インストール予定",
   "imageOnly": "画像",
   "videoOnly": "動画",

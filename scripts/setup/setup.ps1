@@ -3,6 +3,8 @@ param([switch]$SelfTest)
 Add-Type -AssemblyName PresentationFramework, System.Windows.Forms
 [xml]$markup = Get-Content -Raw -Encoding UTF8 -LiteralPath "$PSScriptRoot\window.xaml"
 $win = [Windows.Markup.XamlReader]::Load([Xml.XmlNodeReader]::new($markup))
+$webVersion = (Get-Content -Raw -Encoding UTF8 -LiteralPath "$root\webui\package.json" | ConvertFrom-Json).version
+$win.Title = "telaWebUI v$webVersion Setup"
 $win.MaxHeight = [Windows.SystemParameters]::WorkArea.Height
 $ui = @{}
 foreach ($element in $markup.SelectNodes('//*[@Name]')) { $ui[$element.Name] = $win.FindName($element.Name) }
@@ -92,11 +94,13 @@ function Set-Language($code) {
     $ui.Packages.Children.Clear()
     foreach ($key in Get-Selection @() $cuda) {
         $entry = New-Object Windows.Controls.TextBlock
-        $title = switch ($key) { 'node' {'Node.js v24.16.0'} 'ff' {'FFmpeg / ffprobe'} default {"tela v0.5.19 ($key)"} }
+        $title = switch ($key) { 'node' {'Node.js v24.16.0'} 'ff' {'FFmpeg / ffprobe'} default {"tela v$(Get-TelaVersion $key) ($key)"} }
         $entry.Text = $title + [Environment]::NewLine
         if (Test-Package $key) {
             $entry.Text += $tr.installed
             $entry.Foreground = $green
+        } elseif ($telaUpdates.ContainsKey($key)) {
+            $entry.Text += $tr.update + '  ' + (Format-GB $catalog.$key.size)
         } else { $entry.Text += $tr.add + '  ' + (Format-GB $catalog.$key.size) }
         [void]$ui.Packages.Children.Add($entry)
     }
@@ -232,11 +236,11 @@ function Stop-Setup {
 }
 $ui.Reset.Add_Click({ if ($busy) { Stop-Setup } else { Reset-Options } })
 $win.Add_Closing({ if ($busy) { $_.Cancel = $true; Stop-Setup } })
-function Start-Worker {
+function Start-Worker($upgrade) {
     $script:busy = $true
     $ui.Start.IsEnabled = $ui.Options.IsEnabled = $ui.Language.IsEnabled = $false
     $ui.Reset.Content = $tr.cancel
-    $script:state = [hashtable]::Synchronized(@{cancel=$false;stage='verify';item='';rate=0;total=0;done=0})
+    $script:state = [hashtable]::Synchronized(@{cancel=$false;stage='verify';item='';rate=0;total=0;done=0;upgrade=$upgrade})
     $script:worker = [PowerShell]::Create()
     $folder = if ($mode -eq 'existing') { $ui.Folder.Text } else { '' }
     [void]$worker.AddScript({
@@ -256,7 +260,12 @@ $ui.Start.Add_Click({
         $win.Close()
         return
     }
-    if ([Windows.MessageBox]::Show($win,($tr.confirm + [Environment]::NewLine + $ui.SizeValue.Text),$win.Title,'YesNo','Question','No') -eq 'Yes') { Start-Worker }
+    $message = $tr.confirm + [Environment]::NewLine + $ui.SizeValue.Text
+    $upgrade = $telaUpdates.Keys | Select-Object -First 1
+    if ($upgrade) {
+        $message += [Environment]::NewLine + ($tr.updateConfirm -f $telaUpdates[$upgrade],(Get-TelaVersion $upgrade))
+    }
+    if ([Windows.MessageBox]::Show($win,$message,$win.Title,'YesNo','Question','No') -eq 'Yes') { Start-Worker $upgrade }
 })
 $timer.Add_Tick({
     if (!$job.IsCompleted) {
@@ -274,6 +283,7 @@ $timer.Add_Tick({
     }
     $timer.Stop()
     $catalogCache.Clear()
+    $telaUpdates.Clear()
     $conflicts.Clear()
     $failure = $null
     try {
