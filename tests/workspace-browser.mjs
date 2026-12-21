@@ -5,7 +5,7 @@ import { createLauncher } from '../launcher/server.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import http from 'node:http';
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tela-image-ui-'));
@@ -172,12 +172,20 @@ async function exerciseWorkspace() {
           .filter((e) => e.name.includes('/launcher/references/')).length;
       let logReads = 0;
       let polls = 0;
+      let previewReads = 0;
+      let releasePreview;
+      const oldPreview = new Promise((resolve) => (releasePreview = resolve));
       let release,
         received = false;
       const hold = new Promise((resolve) => (release = resolve));
       window.fetch = async (...args) => {
         if (String(args[0]).includes('/launcher/logs')) logReads++;
         if (String(args[0]).includes('/launcher/jobs?since=')) polls++;
+        if (String(args[0]).endsWith('/t2vacase/preview') && ++previewReads === 1) {
+          // Force a stale 404 to arrive after a tab round-trip and a successful GET.
+          await oldPreview;
+          return new Response(null, { status: 404 });
+        }
         const response = await real(...args);
         if (String(args[0]).endsWith('/launcher/jobs') && args[1]?.method === 'POST') {
           received = true;
@@ -293,7 +301,98 @@ async function exerciseWorkspace() {
         }
         throw Error('jobs timeout');
       };
+      if (document.querySelector('.video-preview')) throw Error('image workspace preview');
+      await tab('動画生成');
+      await wait(() => previewReads === 1, 'first preview');
+      const stage = () => document.querySelector('.current-jobs .video-stage');
+      const height = stage().offsetHeight;
+      if (!height || !stage().querySelector('.video-placeholder')?.offsetWidth)
+        throw Error('missing video placeholder');
+      await tab('画像生成');
+      if (document.querySelector('.video-preview')) throw Error('preview leaked into image');
+      await tab('動画生成');
+      await wait(
+        () => document.querySelector('.video-preview small')?.textContent.endsWith('linear)'),
+        'linear preview',
+      );
+      releasePreview();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const strip = document.querySelector('.video-preview img');
+      if (!strip || strip.style.width !== '200%') throw Error('stale preview replaced the strip');
+      if (
+        stage().offsetHeight !== height ||
+        stage().querySelector('.video-placeholder').offsetWidth
+      )
+        throw Error('preview resized video area');
+      const animation = strip.getAnimations()[0];
+      if (animation.effect.getTiming().duration !== 2000) throw Error('linear fps');
+      animation.pause();
+      animation.currentTime = 1100;
+      const dx = new DOMMatrix(getComputedStyle(strip).transform).m41;
+      if (Math.abs(dx + strip.parentElement.clientWidth) > 1) throw Error('second frame offset');
+      await wait(
+        () => document.querySelector('.video-preview small')?.textContent === 'VAE',
+        'VAE preview',
+      );
+      const stack = await wait(
+        () => document.querySelector('.preview-sequence'),
+        'official preview',
+      );
+      if (stack.textContent.trim() || stack.getAnimations({ subtree: true }).length)
+        throw Error('unexpected step label or single PNG animation');
+      await wait(() => stack.querySelectorAll('img').length === 2, 'two buffered PNGs');
+      const images = [...stack.querySelectorAll('img')];
+      const urls = images.map((img) => img.src);
+      const loops = images.map((img) => img.getAnimations()[0]);
+      for (const loop of loops) {
+        if (!loop || loop.effect.getTiming().duration !== 500) throw Error('preview loop speed');
+        loop.pause();
+      }
+      for (const time of [0, 249, 250, 499, 500]) {
+        loops.forEach((loop) => {
+          loop.currentTime = time;
+        });
+        images.forEach((img, index) => {
+          const style = getComputedStyle(img);
+          const rect = img.getBoundingClientRect();
+          const box = stage().getBoundingClientRect();
+          if (
+            style.transform !== 'none' ||
+            rect.left !== box.left ||
+            rect.top !== box.top ||
+            rect.width !== box.width ||
+            rect.height !== box.height
+          )
+            throw Error('preview shifted');
+          if (Number(style.opacity) !== Number(index === Math.floor(time / 250) % 2))
+            throw Error('preview visibility');
+        });
+      }
       await done(1);
+      if (previewReads !== 5) throw Error('preview revision count ' + previewReads);
+      await wait(
+        () =>
+          !document.querySelector('.video-preview') &&
+          document.querySelector('.current-jobs video'),
+        'MP4 switch',
+      );
+      if (loops.some((loop) => loop.playState !== 'idle'))
+        throw Error('preview animation still active');
+      for (const url of urls) {
+        if (await real(url).catch(() => null)) throw Error('preview URL retained after completion');
+      }
+      if (stage().offsetHeight !== height || !stage().querySelector('video'))
+        throw Error('MP4 resized video area');
+      await tab('設定');
+      const previewToggle = document.querySelector('.runtime-settings #video-preview');
+      if (
+        !previewToggle.offsetWidth ||
+        document.querySelector('#preview-heading')?.textContent !== 'プレビュー'
+      )
+        throw Error('runtime preview setting');
+      if (!previewToggle.checked) throw Error('preview default');
+      previewToggle.click();
+      await tab('画像生成');
       await tab('Run');
       await tab('動画生成');
       const list = await done(2);
@@ -307,6 +406,7 @@ async function exerciseWorkspace() {
           j.params.seed !== seed ||
           j.params.megapixels !== mp ||
           j.prompt !== prompt ||
+          j.requestParameters.preview !== undefined ||
           j.requestParameters.seed !== seed ||
           j.requestParameters.cfg !== (mode === 'Image' ? 1 : 5) ||
           j.requestParameters.steps !== (mode === 'Image' ? undefined : 8) ||
@@ -329,6 +429,30 @@ async function exerciseWorkspace() {
     }
     const has = (s) => [...document.querySelectorAll('textarea')].some((e) => e.value === s);
     await wait(() => has('t2vacase'), 'reload video');
+    if (document.querySelector('.runtime-settings #video-preview').checked)
+      throw Error('preview preference');
+    await tab('設定');
+    document.querySelector('.runtime-settings #video-preview').click();
+    await tab('動画生成');
+    const replay = [...document.querySelectorAll('.job-card button')].find(
+      (button) => button.offsetWidth && button.textContent.trim() === '同じ条件で再実行',
+    );
+    if (!replay) throw Error('missing replay');
+    replay.click();
+    await wait(
+      () => document.querySelectorAll('.preview-sequence img').length === 2,
+      'second run previews',
+    );
+    const buffered = [...document.querySelectorAll('.preview-sequence img')].map((img) => img.src);
+    const cancel = [...document.querySelectorAll('.current-jobs button')].find(
+      (button) => button.textContent.trim() === 'ジョブを中止',
+    );
+    if (!cancel) throw Error('missing abort');
+    cancel.click();
+    await wait(() => !document.querySelector('.video-preview'), 'preview after abort');
+    for (const url of buffered) {
+      if (await fetch(url).catch(() => null)) throw Error('preview URL retained after abort');
+    }
     await tab('画像生成');
     await wait(() => has('imagecase'), 'reload image');
     await tab('動画生成');
@@ -392,11 +516,19 @@ async function exerciseWorkspace() {
   }
 }
 await fs.writeFile(path.join(dist, 'smoke.js'), '(' + exerciseWorkspace.toString() + ')()');
+// The metadata fixture has no playable tracks. Give Chrome a real MP4 for the player transition.
+const clip = path.join(root, 'result.mp4');
+execFileSync(
+  path.resolve('runtime/tools/ffmpeg.exe'),
+  ['-loglevel', 'error', '-f', 'lavfi', '-i', 'color=s=64x64:d=0.5', '-c:v', 'libx264', clip],
+  { windowsHide: true },
+);
 const launcher = await createLauncher(root, {
   readGpuMemory: async () => null,
   spawnEngine(exe, args, options) {
     return spawn(exe, [path.resolve('tests/fixtures/tela-queue-engine.mjs'), ...args.slice(1)], {
       ...options,
+      env: { ...options.env, TEST_CLIP: clip },
       windowsHide: true,
     });
   },
@@ -426,7 +558,7 @@ try {
   const result = await Promise.race([
     once(chrome, 'error').then(([error]) => String(error)),
     verdict,
-    new Promise((resolve) => setTimeout(() => resolve('timeout'), 52000).unref()),
+    new Promise((resolve) => setTimeout(() => resolve('timeout'), 68000).unref()),
   ]);
   console.log(result);
   process.exitCode = result === 'PASS' ? 0 : 1;

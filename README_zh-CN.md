@@ -25,9 +25,9 @@ telaWebUI 是面向 MiniMax-H3 的本地 Web 界面和 Windows 启动器，使�
 - 兼容的主模型（checkpoint）、文本编码器、VAE 及预设所需的其他文件。请确认各模型的授权条款和内存需求。
 - Chrome 或其他基于 Chromium 的浏览器。
 
-安装程序为 MiniMax H3 和 H3 Image 安装 tela **v0.5.24**（Windows cu128 / cu134）和 Node.js **v24.16.0**。仓库不包含运行环境、模型或个人设置。
+安装程序为 MiniMax H3 和 H3 Image 安装 tela **v0.5.26**（Windows cu128 / cu134）和 Node.js **v24.16.0**。仓库不包含运行环境、模型或个人设置。
 
-从 v0.5.19 升级时，请关闭 WebUI 和 tela，再运行 `setup.cmd`。旧版验证通过后会显示“更新”。确认后，安装程序会验证新版并将旧目录移至 `runtime/tela-v0.5.19-…` 备份。若旧版验证失败，请手动移走 `runtime/tela` 并妥善保存后重试。
+从 v0.5.19 或 v0.5.24 升级时，请关闭 WebUI 和 tela，再运行 `setup.cmd`。旧版验证通过后会显示“更新”。确认后，安装程序会验证新版并将旧目录移至 `runtime/tela-v<version>-…` 备份。若旧版验证失败，请手动移走 `runtime/tela` 并妥善保存后重试。
 
 ## 安装和环境配置
 
@@ -136,12 +136,14 @@ PLaMo Translate 将叙述文字译为英语，保留各节标题、镜头编号�
 
 ### 生成和队列
 
+「设置」→「运行环境」→「预览」中的视频预览默认开启，设置会保存并应用于新提交的视频任务。浏览器从收到第 2 张静态图开始，以每秒 4 帧循环播放 v0.5.26 的采样过程。预览展示生成进度，与成片动作不同。最多暂存最近 8 张 PNG（合计 8 MiB），任务结束或离开页面时释放。推荐的视频模型包含 TAEH3。使用外部模型时，请将 `taeh3_decoder_int8.safetensors` 放入 VAE 文件夹。
+
 输入提示词，调整生成设置，点击 **Run**。生成期间按钮会显示 **Add to Queue**。任务按提交顺序使用各自的设置快照运行。更改模型或 LoRA 配置后，启动器会按需自动重启 tela。
 
 选择预设会应用其中的模型、LoRA、Steps、CFG 和 Sampler。种子、分辨率、宽高比、提示词、参考素材和模式保持不变。
 
 - 队列最多容纳 16 个任务，包括正在运行或保存的任务。总容量上限为 512 MiB，单次请求上限为 256 MiB。
-- 种子请使用正整数。tela v0.5.24 会将 0 换成随机值，所以种子为 0 的旧历史记录和元数据无法复现原始种子。
+- 种子请使用正整数。tela v0.5.26 会将 0 换成随机值，所以种子为 0 的旧历史记录和元数据无法复现原始种子。
 - 优先使用 Advanced Parameters 中的 `knots`。留空时使用 Form Defaults 或 Extra Flags 中的 `--knots`。请按降序输入 0 到 1 之间的数值。例如 `1,0.6,0` 分成两个区间，对应两步。使用 knots 时不会发送常规步数参数。
 
 要粘贴剪贴板中的素材，请点击参考素材面板内的拖放区，再按 **Ctrl+V**。只有该区域接受粘贴的素材。
@@ -228,4 +230,4 @@ telaWebUI/
 
 WebUI 和启动器采用 **[MIT 许可证](LICENSE)**。
 
-tela 是独立产品，适用其[上游授权条款](https://github.com/sfumato-ai/tela/blob/v0.5.24/LICENSE)。Node.js、FFmpeg、npm 依赖项和模型各有自己的授权条款。本仓库不再分发这些二进制文件或模型。详见 [THIRD_PARTY_NOTICES.md](docs/licenses/THIRD_PARTY_NOTICES.md)。
+tela 是独立产品，适用其[上游授权条款](https://github.com/sfumato-ai/tela/blob/v0.5.26/LICENSE)。Node.js、FFmpeg、npm 依赖项和模型各有自己的授权条款。本仓库不再分发这些二进制文件或模型。详见 [THIRD_PARTY_NOTICES.md](docs/licenses/THIRD_PARTY_NOTICES.md)。

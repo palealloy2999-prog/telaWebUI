@@ -31,6 +31,7 @@ export function useAppSession(image: boolean, notify: (s: string) => void) {
   const { status, health, setStatus, refreshStatus } = useEngineStatus();
   const [limits, setLimits] = useState(defaultHistoryLimits);
   const [autoSave, setAutoSave] = useState(true),
+    [videoPreview, setVideoPreview] = useState(true),
     [embedMetadata, setEmbedMetadata] = useState(true);
   const [initError, setInitError] = useState('');
   const [sessionLoaded, setSessionLoaded] = useState(false);
@@ -77,6 +78,7 @@ export function useAppSession(image: boolean, notify: (s: string) => void) {
           saved = value.saved as SavedGeneration | undefined;
         setLimits(value.limits ?? defaultHistoryLimits);
         setAutoSave(auto);
+        setVideoPreview(value.videoPreview);
         setEmbedMetadata(value.embed);
         setVideoDirectory(dir);
         try {
@@ -200,12 +202,23 @@ export function useAppSession(image: boolean, notify: (s: string) => void) {
       loadPreset,
       inputLoaded,
       upscaleCatalog,
+      videoPreview,
       autoSave,
       embedMetadata,
       jobs: lifecycle.jobs,
       submitting: lifecycle.submitting,
     },
     settings: {
+      preview: {
+        enabled: videoPreview,
+        ready: sessionLoaded,
+        change(enabled: boolean) {
+          setVideoPreview(enabled);
+          api
+            .savePreferences({ autoSave, videoPreview: enabled })
+            .catch((error) => notify(errorMessage(error)));
+        },
+      },
       presets: allPresets,
       onPresetsChange: setPresets,
       onConfigSaved: setConfig,
@@ -231,6 +244,7 @@ export function useAppSession(image: boolean, notify: (s: string) => void) {
     limits,
     autoSave,
     setAutoSave,
+    videoPreview,
     embedMetadata,
     setEmbedMetadata,
     initError,

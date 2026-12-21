@@ -12,7 +12,14 @@ const pathExamples = {
 };
 
 const json = (v: unknown) => JSON.stringify(v, null, 2);
+export type PreviewPreference = {
+  enabled: boolean;
+  ready: boolean;
+  change: (enabled: boolean) => void;
+};
+
 export function RuntimeSettings({
+  preview,
   modelLocked,
   config,
   presets,
@@ -27,6 +34,7 @@ export function RuntimeSettings({
   working: boolean;
   run: (task: () => Promise<void>) => Promise<void>;
   notify: (s: string) => void;
+  preview: PreviewPreference;
   modelLocked: boolean;
   config: Config;
   presets: Preset[];
@@ -161,6 +169,22 @@ export function RuntimeSettings({
         </div>
       </div>
       <p className="hint">{tr('portHint')}</p>
+      <div>
+        <FieldHeading id="preview-heading" topic="preview">
+          {tr('preview')}
+        </FieldHeading>
+        <label className="check">
+          <input
+            id="video-preview"
+            type="checkbox"
+            checked={preview.enabled}
+            disabled={!preview.ready}
+            onChange={(event) => preview.change(event.target.checked)}
+          />
+          {tr('videoPreview')}
+        </label>
+        <p className="hint">{tr('previewHint')}</p>
+      </div>
       <div className="toolbar actions">
         <button
           className="primary"

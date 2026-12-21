@@ -98,10 +98,15 @@ export function userRoutes({
         throw new InputError('Invalid display language');
       if (value.embedMetadata !== undefined && typeof value.embedMetadata !== 'boolean')
         throw new InputError('META設定の形式が不正です');
+      if (value.videoPreview !== undefined && typeof value.videoPreview !== 'boolean')
+        throw new InputError('Invalid video preview preference');
       const previous = await readUserJson(userDir, 'preferences.json', { log });
       await atomicJson(path.join(userDir, 'preferences.json'), {
         autoSave: value.autoSave ?? previous?.autoSave ?? true,
         embedMetadata: value.embedMetadata ?? previous?.embedMetadata ?? true,
+        ...(value.videoPreview !== undefined || previous?.videoPreview !== undefined
+          ? { videoPreview: value.videoPreview ?? previous.videoPreview }
+          : {}),
         language: value.language ?? previous?.language ?? 'ja',
       });
       return json(res, 200, { ok: true });

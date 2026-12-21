@@ -10,6 +10,7 @@ export function requestPreview(payload, omitted = '…') {
       }),
     }),
   );
+  delete preview.preview;
   if (payload.output_format === 'png') {
     if (preview.refs.length) preview.image = preview.refs;
     delete preview.refs;

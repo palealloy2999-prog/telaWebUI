@@ -179,6 +179,12 @@
     "negative": "负面提示词",
     "cfgHint": "CFG 小于或等于 1 时，负面提示词不起作用。",
     "use": "使用中",
+    "preview": "预览",
+    "previewHint": "更改会自动保存，从下一个提交的视频任务开始生效。",
+    "videoPlaceholder": "视频将在这里显示",
+    "videoPreview": "视频预览",
+    "previewVae": "VAE",
+    "previewLinear": "线性 (linear)",
     "jobs": "任务",
     "loading": "正在加载…",
     "emptyJobs": "任务将显示在这里。",
@@ -271,6 +277,7 @@
     "reloadPicture": "重新加载图片"
   },
   "help": {
+    "preview": "在任务栏显示生成中的视频。需要支持预览的 tela 版本。",
     "cacheTmp": "临时视频和磁盘暂存文件（spill）。启动、手动停止和退出时清理已结束进程留下的文件。",
     "cachePrompts": "提示词和参考素材的编码结果。手动停止 tela 或退出启动器时删除，切换模型时保留。",
     "cacheWeights": "转换后的 Qwen3-VL NVFP4 权重会一直保留，直到手动清除。重建可能需要一些时间。",

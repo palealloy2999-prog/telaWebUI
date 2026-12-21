@@ -8,10 +8,11 @@ import type { promptContext } from './request.mjs';
 import './settings.css';
 import type { Config, LauncherStatus, Preset } from './types';
 
-import { RuntimeSettings } from './RuntimeSettings';
+import { RuntimeSettings, type PreviewPreference } from './RuntimeSettings';
 import { PresetSettings } from './PresetSettings';
 import { HistorySettings } from './HistorySettings';
 export function Settings({
+  preview,
   modelLocked,
   upscaleCatalog,
   onUpscaleSaved,
@@ -30,6 +31,7 @@ export function Settings({
   dirtyChange,
   importedPreset,
 }: {
+  preview: PreviewPreference;
   modelLocked: boolean;
   llmContext?: ReturnType<typeof promptContext>;
   active: boolean;
@@ -73,6 +75,7 @@ export function Settings({
     <div className="settings-grid">
       <div className="runtime-settings">
         <RuntimeSettings
+          preview={preview}
           modelLocked={modelLocked}
           {...common}
           config={config}

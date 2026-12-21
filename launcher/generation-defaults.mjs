@@ -1,7 +1,7 @@
 import { readModelHeader } from './model-format.mjs';
 import { resolveAsset } from './core.mjs';
 
-// Pinned tela 0.5.24: engine/options.h, h3/options.h, h3/pipeline.cpp.
+// Pinned tela 0.5.26: engine/options.h, h3/options.h, h3/pipeline.cpp.
 export function inferGenerationDefaults(header, flags = []) {
   const keys = Object.keys(header);
   const h3 = keys.some((key) => /blocks\.0\.attn\.qkv_proj\.(weight|q_weight)$/.test(key));

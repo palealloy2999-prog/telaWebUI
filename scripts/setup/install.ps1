@@ -4,10 +4,10 @@ $catalog = Get-Content -Raw -Encoding UTF8 -LiteralPath "$PSScriptRoot\manifest.
 $work = Join-Path $root 'user\setup'
 $generators = @('ref','base','fl','image')
 $adapters = @('pika','any')
-$vaes = @('video','imageVae','audio')
+$vaes = @('video','imageVae','audio','taeh3')
 $encoders = @('text','text4')
 $modelKeys = $generators + $adapters + $vaes + $encoders
-$videoSet = @('ref','pika','text','video','audio')
+$videoSet = @('ref','pika','text','video','audio','taeh3')
 $imageSet = @('image','text4','video')
 $assist = @('plamo','gemma','qwen')
 $upscale = @('seed','relay2','relay4')
@@ -39,23 +39,29 @@ function Get-TelaVersion($key) {
     return $Matches[1]
 }
 
-function Test-PreviousTela($key, $dir) {
-    if ($key -notin 'cu128','cu134') { return $false }
-    $old = $runtimeHashes.$key.previous
-    if (!$old.version -or !$old.files.'bin/tela.exe') { return $false }
-    foreach ($item in $old.files.PSObject.Properties) {
-        $path = Join-Path $dir $item.Name
-        Assert-SetupPath $path
-        if (![IO.File]::Exists($path) -or (Get-FileHash -LiteralPath $path).Hash -ne $item.Value) { return $false }
+function Get-PreviousTelaVersion($key, $dir) {
+    if ($key -notin 'cu128','cu134') { return }
+    foreach ($old in $runtimeHashes.$key.previous) {
+        if (!$old.version -or !$old.files.'bin/tela.exe') { continue }
+        $valid = $true
+        foreach ($item in $old.files.PSObject.Properties) {
+            $path = Join-Path $dir $item.Name
+            Assert-SetupPath $path
+            if (![IO.File]::Exists($path) -or (Get-FileHash -LiteralPath $path).Hash -ne $item.Value) {
+                $valid = $false
+                break
+            }
+        }
+        if ($valid) { return $old.version }
     }
-    return $true
 }
 
 function Install-TelaUpdate($key, $source, $dest) {
     Assert-SetupPath $source
     Assert-SetupPath $dest
-    if ($state.upgrade -ne $key -or !(Test-PreviousTela $key $dest)) { throw 'Unconfirmed or changed tela installation' }
-    $backup = "${dest}-v$($runtimeHashes.$key.previous.version)-$([guid]::NewGuid())"
+    $previous = Get-PreviousTelaVersion $key $dest
+    if ($state.upgrade -ne $key -or !$previous -or $previous -ne $telaUpdates[$key]) { throw 'Unconfirmed or changed tela installation' }
+    $backup = "${dest}-v$previous-$([guid]::NewGuid())"
     Assert-SetupPath $backup
     Assert-SetupActive
     $placed = $false
@@ -163,8 +169,11 @@ function Test-Package($key) {
         try { $valid = Test-RuntimeFiles $key $dir -Installed }
         catch {
             $valid = $false
-            if ($_.Exception.Message -like 'Runtime SHA-256 mismatch*' -and (Test-PreviousTela $key $dir)) {
-                $telaUpdates[$key] = $runtimeHashes.$key.previous.version
+            $previous = if ($_.Exception.Message -like 'Runtime SHA-256 mismatch*') {
+                Get-PreviousTelaVersion $key $dir
+            }
+            if ($previous) {
+                $telaUpdates[$key] = $previous
             } elseif ($displayCache) {
                 $conflicts[$key] = $_.Exception.Message
             } else { throw }

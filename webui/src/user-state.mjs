@@ -108,6 +108,7 @@ export async function initializeUserState(service, readLegacy) {
     embed,
     saved,
     dir: directory,
+    videoPreview: state.preferences?.videoPreview !== false,
     language: state.preferences?.language ?? 'ja',
     locales: state.locales ?? [],
   };

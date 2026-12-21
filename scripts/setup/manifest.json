@@ -14,16 +14,16 @@
     "entry": "ffmpeg.exe"
   },
   "cu128": {
-    "url": "https://github.com/sfumato-ai/tela/releases/download/v0.5.24/tela-windows-x86_64-cu128.zip",
-    "size": 607097359,
-    "hash": "2557e2071f15cd4b0e1dcfe14bc4ec0d6e13e3043b6d9a5dda48baae12d92d47",
+    "url": "https://github.com/sfumato-ai/tela/releases/download/v0.5.26/tela-windows-x86_64-cu128.zip",
+    "size": 610860259,
+    "hash": "f951161e9a1dea9ba27caf9b4a82908fda457a89844a6ff51af9736aeae5a25b",
     "to": "tela",
     "entry": "bin/tela.exe"
   },
   "cu134": {
-    "url": "https://github.com/sfumato-ai/tela/releases/download/v0.5.24/tela-windows-x86_64-cu134.zip",
-    "size": 482147891,
-    "hash": "8c8008e7267b978d956362c5cfcb4966105e156c35b4635bcc6db49d7a5ca5ba",
+    "url": "https://github.com/sfumato-ai/tela/releases/download/v0.5.26/tela-windows-x86_64-cu134.zip",
+    "size": 485257715,
+    "hash": "2c7bd3c4231fe8b67dcc29606f2ab6118b900084d6b5ede31d9263126f03fd8e",
     "to": "tela",
     "entry": "bin/tela.exe"
   },
@@ -96,6 +96,13 @@
     "size": 2811065184,
     "hash": "52a2c8c73583c86e4f41cdcce3a6ad0ea562987bc0bf3d60a0cef5f5c8e60c0e",
     "to": "vae/minimax_h3_video_vae_int8_convrot.safetensors"
+  },
+  "taeh3": {
+    "label": "TAEH3 Preview INT8",
+    "url": "https://huggingface.co/sfumato-ai/TAEH3/resolve/1325c1f372f703224086073c3b1596985d0d172b/taeh3_decoder_int8.safetensors",
+    "size": 9902232,
+    "hash": "47d3537c5185220f9b47f779ab83ef0b5ac38ab0e65aa782aaf83bb46bb826ab",
+    "to": "vae/taeh3_decoder_int8.safetensors"
   },
   "audio": {
     "label": "Audio VAE FP32",

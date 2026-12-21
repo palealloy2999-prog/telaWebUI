@@ -1,4 +1,5 @@
 // Managed fake engine for queue tests. No models or GPU are loaded.
+import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import { mp4 } from './mp4.mjs';
 const port = Number(process.argv[process.argv.indexOf('--listen') + 1].split(':')[1]);
@@ -25,6 +26,7 @@ const server = http.createServer(async (req, res) => {
     for await (const chunk of req) chunks.push(chunk);
     const p = JSON.parse(Buffer.concat(chunks));
     if (
+      p.preview !== undefined ||
       p.steps !== undefined ||
       p.frames !== undefined ||
       p.audio !== undefined ||
@@ -61,18 +63,59 @@ const server = http.createServer(async (req, res) => {
       return res.end(JSON.stringify({ error: 'Unexpected schedule or seed' }));
     }
     const job = { id: payload.prompt, status: 'in_progress', progress: 10, elapsed_s: 0 };
+    if (job.id === 't2vacase' && payload.preview === 'vae:fps=6') {
+      job.preview = {
+        available: true,
+        revision: 1,
+        frame_count: 2,
+        frame_width: 1,
+        frame_height: 2,
+        source: 'linear',
+        step: 3,
+        steps: 8,
+        fps: 0,
+      };
+    }
+    if (job.preview)
+      setTimeout(() => {
+        job.preview = { ...job.preview, revision: 2, step: 4, source: 'vae', fps: 6 };
+      }, 4200);
+    if (job.preview)
+      setTimeout(() => {
+        delete job.preview;
+        Object.assign(job, { preview_available: true, preview_seq: 3, progress: 70 });
+      }, 6600);
+    if (job.preview) setTimeout(() => Object.assign(job, { preview_seq: 4, progress: 80 }), 8800);
     jobs.set(job.id, job);
     setTimeout(
       () => {
         if (jobs.has(job.id))
           Object.assign(job, { status: 'completed', progress: 100, elapsed_s: 0.05 });
       },
-      payload.prompt === 'slow' ? 10000 : 50,
+      job.preview ? 11600 : payload.prompt === 'slow' ? 10000 : 50,
     );
     res.end(JSON.stringify(job));
+  } else if (route === '/v1/videos/t2vacase/preview') {
+    const seq = jobs.get('t2vacase')?.preview_seq;
+    if (seq) {
+      res.setHeader('X-Tela-Preview-Seq', String(seq));
+      res.setHeader('X-Tela-Preview-Step', String(seq + 1));
+      res.setHeader('X-Tela-Preview-Steps', '8');
+    }
+    res.setHeader('Content-Type', 'image/png');
+    res.end(
+      Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        'base64',
+      ),
+    );
   } else if (route.endsWith('/content')) {
     res.setHeader('Content-Type', 'video/mp4');
-    res.end(Buffer.from(await mp4().arrayBuffer()));
+    res.end(
+      process.env.TEST_CLIP
+        ? await readFile(process.env.TEST_CLIP)
+        : Buffer.from(await mp4().arrayBuffer()),
+    );
   } else {
     const id = decodeURIComponent(route.split('/').at(-1));
     const job = jobs.get(id);

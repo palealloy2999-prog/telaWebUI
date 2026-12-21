@@ -307,7 +307,10 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
     localized.locales.find((c) => c.locale === 'fr'),
     extra,
   );
+  assert.equal((await preferences({ autoSave: true, videoPreview: 'off' })).ok, false);
+  assert.ok((await preferences({ autoSave: true, videoPreview: false })).ok);
   assert.ok((await preferences({ language: 'fr' })).ok);
+  assert.equal((await readPrefs()).videoPreview, false);
   assert.equal((await readPrefs()).language, 'fr');
   assert.equal(userState.history[0].localId, 'private-job');
   assert.equal(

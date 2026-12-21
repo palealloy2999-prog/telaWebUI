@@ -179,6 +179,12 @@
     "negative": "Negative prompt",
     "cfgHint": "Negative prompts have no effect at CFG 1 or below.",
     "use": "Using",
+    "preview": "Preview",
+    "previewHint": "Changes are saved automatically and apply to new video jobs.",
+    "videoPlaceholder": "Video will appear here",
+    "videoPreview": "Video preview",
+    "previewVae": "VAE",
+    "previewLinear": "Linear",
     "jobs": "Jobs",
     "loading": "Loading…",
     "emptyJobs": "Your jobs will appear here.",
@@ -271,6 +277,7 @@
     "reloadPicture": "Reload image"
   },
   "help": {
+    "preview": "Show a preview in Jobs while generating a video. Requires a compatible tela version.",
     "cacheTmp": "Temporary videos and spill files. Leftovers from exited processes are cleaned at launcher startup, manual stop and shutdown.",
     "cachePrompts": "Encoded prompts and references. Cleared on manual tela stop and launcher shutdown, kept across model changes.",
     "cacheWeights": "Converted Qwen3-VL NVFP4 weights. These are kept until you clear them. Rebuilding them can take time.",

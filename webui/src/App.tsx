@@ -54,6 +54,7 @@ export default function App() {
     limits,
     autoSave,
     setAutoSave,
+    videoPreview,
     embedMetadata,
     setEmbedMetadata,
     initError,
@@ -154,12 +155,14 @@ export default function App() {
   const currentJobs = activeJobs.length ? activeJobs : pageJobs.slice(0, 1);
   const limit = image ? limits.image : limits.video;
   const historyJobs = pageJobs.filter(isHistoryJob).slice(0, limit);
-  const renderJob = (job: JobRecord) => {
+  const renderJob = (job: JobRecord, primary = false) => {
     const same = historyKind(job) === (image ? 'image' : 'video');
     return (
       <JobCard
         key={job.localId}
         job={job}
+        videoStage={primary && !image && same}
+        showPreview={tab === 'generate' && videoPreview}
         clock={clock}
         directory={historyKind(job) === 'image' ? directories.image : directories.video}
         busy={status?.busy}
@@ -280,9 +283,11 @@ export default function App() {
               {!loaded ? (
                 <p className="hint">{tr('loading')}</p>
               ) : currentJobs.length ? (
-                <div className="current-job-list">{currentJobs.map(renderJob)}</div>
+                <div className="current-job-list">
+                  {currentJobs.map((job, index) => renderJob(job, index === 0))}
+                </div>
               ) : (
-                <div className="empty-state">
+                <div className={image ? 'empty-state' : 'video-stage empty-state'}>
                   <span>◇</span>
                   <p>{tr('emptyJobs')}</p>
                 </div>
@@ -293,7 +298,7 @@ export default function App() {
             image={image}
             historyJobs={historyJobs}
             limit={limit}
-            renderJob={renderJob}
+            renderJob={(job) => renderJob(job)}
             loaded={loaded}
             saveDirectory={saveDirectory}
             directory={directory}

@@ -25,9 +25,9 @@ telaWebUI 是專為 MiniMax-H3 設計的本機 Web 介面與 Windows 啟動器�
 - 相容的主模型（checkpoint）、文字編碼器、VAE 及預設所需的其他檔案。請確認各模型的授權條款和記憶體需求。
 - Chrome 或其他以 Chromium 為基礎的瀏覽器。
 
-安裝程式會為 MiniMax H3 和 H3 Image 安裝 tela **v0.5.24**（Windows cu128 / cu134）及 Node.js **v24.16.0**。儲存庫不包含執行環境、模型或個人設定。
+安裝程式會為 MiniMax H3 和 H3 Image 安裝 tela **v0.5.26**（Windows cu128 / cu134）及 Node.js **v24.16.0**。儲存庫不包含執行環境、模型或個人設定。
 
-從 v0.5.19 升級時，請關閉 WebUI 和 tela，再執行 `setup.cmd`。舊版驗證通過後會顯示「更新」。確認後，安裝程式會驗證新版並將舊目錄移至 `runtime/tela-v0.5.19-…` 備份。若舊版驗證失敗，請手動移走 `runtime/tela` 並妥善保存後重試。
+從 v0.5.19 或 v0.5.24 升級時，請關閉 WebUI 和 tela，再執行 `setup.cmd`。舊版驗證通過後會顯示「更新」。確認後，安裝程式會驗證新版並將舊目錄移至 `runtime/tela-v<version>-…` 備份。若舊版驗證失敗，請手動移走 `runtime/tela` 並妥善保存後重試。
 
 ## 安裝和環境組態
 
@@ -136,12 +136,14 @@ PLaMo Translate 將敘述文字譯為英文，保留各節標題、鏡頭編號�
 
 ### 生成和佇列
 
+「設定」→「執行環境」→「預覽」中的影片預覽預設開啟，設定會儲存並套用至新提交的影片工作。瀏覽器從收到第 2 張靜態圖開始，以每秒 4 格循環播放 v0.5.26 的取樣過程。預覽呈現生成進度，與成片動作不同。最多暫存最近 8 張 PNG（合計 8 MiB），工作結束或離開頁面時釋放。推薦的影片模型包含 TAEH3。使用外部模型時，請將 `taeh3_decoder_int8.safetensors` 放入 VAE 資料夾。
+
 輸入提示詞，調整生成設定，按一下 **Run**。生成期間按鈕會顯示 **Add to Queue**。工作按送出順序使用各自的設定快照執行。更改模型或 LoRA 組態後，啟動器會按需自動重新啟動 tela。
 
 選擇預設會套用其中的模型、LoRA、Steps、CFG 和 Sampler。種子碼、解析度、寬高比、提示詞、參考素材和模式保持不變。
 
 - 佇列最多容納 16 個工作，包括正在執行或儲存的工作。總容量上限為 512 MiB，單次要求上限為 256 MiB。
-- 種子碼請使用正整數。tela v0.5.24 會將 0 換成隨機值，所以種子碼為 0 的舊歷程記錄和中繼資料無法重現原始種子碼。
+- 種子碼請使用正整數。tela v0.5.26 會將 0 換成隨機值，所以種子碼為 0 的舊歷程記錄和中繼資料無法重現原始種子碼。
 - 優先使用 Advanced Parameters 中的 `knots`。留空時使用 Form Defaults 或 Extra Flags 中的 `--knots`。請按遞減順序輸入 0 到 1 之間的數值。例如 `1,0.6,0` 分成兩個區間，對應兩步。使用 knots 時不會傳送常規步數參數。
 
 要貼上剪貼簿中的素材，請按一下參考素材面板內的拖放區，再按 **Ctrl+V**。只有該區域接受貼上的素材。
@@ -228,4 +230,4 @@ telaWebUI/
 
 WebUI 和啟動器採用 **[MIT 授權條款](LICENSE)**。
 
-tela 是獨立產品，適用其[上游授權條款](https://github.com/sfumato-ai/tela/blob/v0.5.24/LICENSE)。Node.js、FFmpeg、npm 相依套件和模型各有自己的授權條款。本儲存庫不會散布這些二進位檔案或模型。詳見 [THIRD_PARTY_NOTICES.md](docs/licenses/THIRD_PARTY_NOTICES.md)。
+tela 是獨立產品，適用其[上游授權條款](https://github.com/sfumato-ai/tela/blob/v0.5.26/LICENSE)。Node.js、FFmpeg、npm 相依套件和模型各有自己的授權條款。本儲存庫不會散布這些二進位檔案或模型。詳見 [THIRD_PARTY_NOTICES.md](docs/licenses/THIRD_PARTY_NOTICES.md)。

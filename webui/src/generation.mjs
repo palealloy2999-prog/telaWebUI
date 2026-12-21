@@ -50,24 +50,34 @@ export function remainingSeconds(elapsed, progress) {
     : undefined;
 }
 
-// relay_progress only forwards increases. The base render reaches 99 before upscale.
-export function isUpscaling({ status, progress, params }) {
-  if (status !== 'in_progress' || progress !== 99) return false;
-  const legacy = params.advanced?.upscaler?.trim();
-  return !!params.upscale || (!!legacy && !/^(off|none)$/i.test(legacy));
+function weightedProgress(version) {
+  return /^v?0\.5\.(25|26)\b/.test(version);
 }
 
-// tela v0.5.24 serve/http.cpp relay_progress reports integer percentages only.
-export function generationStage(progress, steps) {
+function hasUpscale(params) {
+  const legacy = params?.advanced?.upscaler?.trim();
+  return !!params?.upscale || (!!legacy && !/^(off|none)$/i.test(legacy));
+}
+
+// 0.5.25/26 split 18..85 between render and upscale in a 3:1 ratio.
+// 68 is shared by the end of pass one and the start of pass two.
+export function isUpscaling({ status, progress, params, version = '' }) {
+  if (status !== 'in_progress' || !hasUpscale(params)) return false;
+  return weightedProgress(version) ? progress > 68 && progress < 86 : progress === 99;
+}
+
+export function generationStage(progress, steps, job = {}) {
   if (!Number.isFinite(progress) || progress < 1) return tr('generating');
   if (progress < 5) return tr('preparing');
   if (progress < 15) return tr('encoding');
   if (progress < 18) return tr('beforeSample');
   if (progress < 86) {
     if (!Number.isSafeInteger(steps) || steps < 1) return tr('sampling');
-    // Invert floor(67 * fraction), advancing at each rounded-down boundary.
-    const step =
-      progress === 18 ? 1 : Math.min(steps, Math.ceil(((progress - 18 + 1) * steps) / 67));
+    const weighted = weightedProgress(job?.version);
+    const range = weighted && hasUpscale(job?.params) ? 67 * 0.75 : 67;
+    // ProgressRelay rounds to the nearest integer. Older servers truncate.
+    const fraction = (progress - 18 + (weighted ? 0.5 : 1)) / range;
+    const step = progress === 18 ? 1 : Math.min(steps, Math.ceil(fraction * steps));
     return `${tr('sampling')} Step ${step} / ${steps}`;
   }
   if (progress < 95) return tr('decoding');

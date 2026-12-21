@@ -90,7 +90,12 @@ export interface UserState {
   imageGeneration?: StoredGeneration | null;
   generation: StoredGeneration | null;
   history: JobRecord[] | null;
-  preferences: { autoSave: boolean; embedMetadata?: boolean; language?: string } | null;
+  preferences: {
+    autoSave: boolean;
+    videoPreview?: boolean;
+    embedMetadata?: boolean;
+    language?: string;
+  } | null;
   locales?: {
     locale: string;
     name: string;
@@ -180,6 +185,18 @@ export interface ModelFile {
   root: string;
   path: string;
 }
+export interface VideoPreviewMeta {
+  available: boolean;
+  revision: number;
+  single?: boolean;
+  frame_width: number;
+  frame_height: number;
+  frame_count: number;
+  fps: number;
+  step: number;
+  steps: number;
+  source?: string;
+}
 export interface TelaJobResult {
   id: string;
   status: 'queued' | 'in_progress' | 'completed' | 'failed';
@@ -201,6 +218,7 @@ export interface JobRecord {
   embedMetadata?: boolean;
   saveError?: string;
   temporaryAvailable?: boolean;
+  livePreview?: VideoPreviewMeta | null;
   telaJobId?: string;
   status: 'submitting' | TelaJobResult['status'];
   progress: number;

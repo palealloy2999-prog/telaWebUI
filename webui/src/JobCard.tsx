@@ -5,6 +5,7 @@ import { api } from './api';
 import type { JobRecord } from './types';
 import { historyKind } from '../../shared/history.mjs';
 import { upscaleSize } from '../../shared/upscale.mjs';
+import { VideoPreview } from './VideoPreview';
 import { JobMedia } from './JobMedia';
 import {
   seedWarning,
@@ -25,6 +26,8 @@ const statusNames = () => ({
 
 type Props = {
   job: JobRecord;
+  videoStage: boolean;
+  showPreview: boolean;
   clock: number;
   directory?: SaveDirectory;
   busy?: boolean;
@@ -41,6 +44,8 @@ type Props = {
 };
 export function JobCard({
   job,
+  videoStage,
+  showPreview,
   clock,
   directory,
   busy,
@@ -68,8 +73,28 @@ export function JobCard({
           : undefined;
   if (job.status === 'in_progress' && job.elapsedUpdatedAt)
     elapsed = job.elapsedS + Math.max(0, (clock - job.elapsedUpdatedAt) / 1000);
+  const media =
+    job.status === 'completed' && job.telaJobId ? (
+      <JobMedia job={job} directory={directory} onUse={onUsePicture} />
+    ) : null;
   return (
     <article className="panel job-card">
+      {videoStage && (
+        <div className="video-stage">
+          {media}
+          {showPreview &&
+            job.status === 'in_progress' &&
+            job.telaJobId &&
+            job.livePreview?.available === true && (
+              <VideoPreview
+                key={job.localId + '/' + job.telaJobId}
+                id={job.telaJobId}
+                meta={job.livePreview}
+              />
+            )}
+          <span className="video-placeholder">{tr('videoPlaceholder')}</span>
+        </div>
+      )}
       <div className="section-title">
         <span className={`job-status ${job.status}`}>
           {upscaling
@@ -77,7 +102,7 @@ export function JobCard({
             : job.status === 'in_progress'
               ? still
                 ? tr('generating')
-                : generationStage(job.progress, job.params.steps)
+                : generationStage(job.progress, job.params.steps, job)
               : statusNames()[job.status]}
         </span>
         <small>{new Date(job.createdAt).toLocaleString(locale())}</small>
@@ -115,11 +140,10 @@ export function JobCard({
           <span>{tr('waitingJob')}</span>
         )}
       </div>
-      {job.status === 'completed' && job.telaJobId ? (
-        <JobMedia job={job} directory={directory} onUse={onUsePicture} />
-      ) : job.status === 'in_progress' ? (
+      {!videoStage && media}
+      {job.status === 'in_progress' && (
         <div className="job-progress">
-          {upscaling || still ? (
+          {(upscaling && job.progress === 99) || still ? (
             <progress aria-label={tr(still ? 'generating' : 'upscaling')} />
           ) : (
             <>
@@ -128,7 +152,7 @@ export function JobCard({
             </>
           )}
         </div>
-      ) : null}
+      )}
       {isSavingJob(job) && <p className="hint">{tr('savingAuto')}</p>}
       {job.saveError && (
         <p className="inline-warning">

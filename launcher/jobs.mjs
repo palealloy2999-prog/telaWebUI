@@ -43,6 +43,11 @@ export function validateJob(b) {
   } else if (b.record.params?.mode === 'Image') throw new InputError('Image preset required');
   if (!b.payload || typeof b.payload.prompt !== 'string')
     throw new InputError('生成リクエストが不正です');
+  if (
+    b.payload.preview !== undefined &&
+    (preset.type === 'image' || !['vae:fps=6', 'off'].includes(b.payload.preview))
+  )
+    throw new InputError('Invalid video preview');
   validSeed(b.payload.seed);
   if (b.payload.seed !== b.record.params?.seed)
     throw new InputError('送信Seedと履歴のSeedが一致しません');

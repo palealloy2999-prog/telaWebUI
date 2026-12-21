@@ -155,6 +155,16 @@ test('job stages follow tela progress boundaries and the submitted schedule', ()
   assert.equal(generationStage(51, params.steps), 'サンプリング中 Step 2 / 2');
 });
 
+test('v0.5.26 weights upscale progress and reserves 99% for finalization', () => {
+  const job = { version: '0.5.26', status: 'in_progress', params: { upscale: { scale: 2 } } };
+  for (const progress of [18, 68, 86, 95, 99])
+    assert.equal(isUpscaling({ ...job, progress }), false);
+  for (const progress of [69, 77, 85]) assert.equal(isUpscaling({ ...job, progress }), true);
+  assert.equal(isUpscaling({ ...job, progress: 77, params: {} }), false);
+  assert.equal(generationStage(50, 6, job), 'サンプリング中 Step 4 / 6');
+  assert.equal(generationStage(50, 6, { ...job, params: {} }), 'サンプリング中 Step 3 / 6');
+});
+
 test('only active upscale jobs at the 99% plateau use indeterminate progress', () => {
   const job = { status: 'in_progress', progress: 99, params: { upscale: { scale: 2 } } };
   assert.equal(isUpscaling(job), true);

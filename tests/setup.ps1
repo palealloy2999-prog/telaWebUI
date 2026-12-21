@@ -18,7 +18,7 @@ foreach ($key in ($modelKeys + $assist + $upscale)) {
 $images = @(Get-Selection @(Get-Keys) ([version]'13.0'))
 if (($images | Sort-Object) -join ',' -ne 'cu134,ff,image,node,text4,video') { throw "Image selection: $images" }
 if ($labels.video.Text -notlike "*($($tr.both))" -or $labels.audio.Text -notlike "*($($tr.videoOnly))") { throw 'Usage labels' }
-if (($vaes -join ',') -ne 'video,imageVae,audio') { throw 'VAE choices' }
+if (($vaes -join ',') -ne 'video,imageVae,audio,taeh3') { throw 'VAE choices' }
 if (($encoders -join ',') -ne 'text,text4') { throw 'Encoder choices' }
 foreach ($key in 'image4','videoFp','sol','solFp','textNv','textBf') {
     if ($checks[$key] -or $catalog.$key) { throw "Removed model still available: $key" }
@@ -31,7 +31,7 @@ Set-Mode 'skip'
 if (@(Get-Keys | Where-Object { $_ -in $modelKeys }).Count) { throw 'Skipped models selected' }
 Set-Mode 'download'
 Set-ModelSelection $videoSet
-if ((@(Get-Keys) | Sort-Object) -join ',' -ne 'audio,pika,ref,text,video') { throw 'Video selection' }
+if ((@(Get-Keys) | Sort-Object) -join ',' -ne 'audio,pika,ref,taeh3,text,video') { throw 'Video selection' }
 foreach ($prop in $catalog.PSObject.Properties) {
     $p = $prop.Value
     if ($p.url -notmatch '^https://(nodejs\.org|github\.com|huggingface\.co)/[A-Za-z0-9._/-]+$' -or
@@ -137,24 +137,27 @@ try {
     [IO.File]::WriteAllText("$dest\bin\tela.exe",'old')
     [IO.File]::WriteAllText("$dest\custom.txt",'preserved')
     [IO.File]::WriteAllText("$stage\bin\tela.exe",'new')
-    $runtimeHashes.cu134.previous.files = [pscustomobject]@{'bin/tela.exe'=(Get-FileHash "$dest\bin\tela.exe").Hash}
+    $runtimeHashes.cu134.previous[1].files = [pscustomobject]@{'bin/tela.exe'=(Get-FileHash "$dest\bin\tela.exe").Hash}
+    if ((Test-Package cu134) -or $telaUpdates.cu134 -ne '0.5.19') { throw 'Missed older upgrade' }
+    [IO.File]::WriteAllText("$dest\bin\tela.exe",'old24')
+    $runtimeHashes.cu134.previous[0].files = [pscustomobject]@{'bin/tela.exe'=(Get-FileHash "$dest\bin\tela.exe").Hash}
     $runtimeHashes.cu134.files = [pscustomobject]@{'bin/tela.exe'=(Get-FileHash "$stage\bin\tela.exe").Hash}
-    if ((Test-Package cu134) -or !$telaUpdates.cu134) { throw 'Missed upgrade' }
+    if ((Test-Package cu134) -or $telaUpdates.cu134 -ne '0.5.24') { throw 'Missed upgrade' }
     try { Install-TelaUpdate cu134 $stage $dest; throw 'Missing confirmation' }
     catch { if ($_.Exception.Message -notlike 'Unconfirmed*') { throw } }
     $state.upgrade = 'cu134'
     [IO.File]::WriteAllText("$dest\bin\tela.exe",'changed')
     try { Install-TelaUpdate cu134 $stage $dest; throw 'Changed runtime accepted' }
     catch { if ($_.Exception.Message -notlike 'Unconfirmed*') { throw } }
-    [IO.File]::WriteAllText("$dest\bin\tela.exe",'old')
+    [IO.File]::WriteAllText("$dest\bin\tela.exe",'old24')
     [IO.File]::WriteAllText("$stage\bin\tela.exe",'damaged')
     try { Install-TelaUpdate cu134 $stage $dest; throw 'Missing rollback' }
     catch { if ($_.Exception.Message -notlike '*mismatch*') { throw } }
-    if (!(Test-PreviousTela cu134 $dest)) { throw 'Old runtime not restored' }
+    if (!(Get-PreviousTelaVersion cu134 $dest)) { throw 'Old runtime not restored' }
     [IO.File]::WriteAllText("$stage\bin\tela.exe",'new')
     Install-TelaUpdate cu134 $stage $dest
     $backups = @(Get-ChildItem "$root\runtime" -Directory -Filter 'tela-v*')
-    if ($backups.Count -ne 1 -or !(Test-PreviousTela cu134 $backups[0].FullName) -or
+    if ($backups.Count -ne 1 -or !(Get-PreviousTelaVersion cu134 $backups[0].FullName) -or
         !(Test-Path (Join-Path $backups[0].FullName 'custom.txt')) -or
         (Test-Path "$dest\custom.txt") -or !(Test-Package cu134)) { throw 'Unsafe update' }
     Copy-Item -LiteralPath "$PSScriptRoot\..\defaults\presets" -Destination "$root\defaults\presets" -Recurse

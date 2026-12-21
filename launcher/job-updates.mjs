@@ -21,9 +21,13 @@ export function jobUpdates(entries) {
     for (const id of changed) {
       const entry = entries.get(id);
       if (!entry) removed.push(id);
-      else if (reset || entry.createdRevision > since) records.push(structuredClone(entry.record));
-      else {
+      else if (reset || entry.createdRevision > since) {
+        const record = structuredClone(entry.record);
+        if (entry.preview) record.livePreview = structuredClone(entry.preview);
+        records.push(record);
+      } else {
         const patch = { ...entry.record };
+        if (entry.preview !== undefined) patch.livePreview = entry.preview;
         for (const key of ['preset', 'params', 'prompt', 'draft', 'refs', 'requestParameters'])
           delete patch[key];
         patches.push(structuredClone(patch));

@@ -25,6 +25,7 @@ export function createQueue({
     heldBytes -= entry.bytes;
     heldJobs--;
     entry.payload = null;
+    if (entry.preview) entry.preview = null;
     touch(entry);
   }
   let pumping = false;
@@ -46,6 +47,9 @@ export function createQueue({
           touch(entry);
           entry.submissionStarted = true;
           const image = entry.preset.type === 'image';
+          // Legacy 0.5.24 and earlier servers cannot parse the preview field.
+          const legacy = /^v?0\.5\.(\d+)\b/.exec(prepared?.version);
+          if (legacy && Number(legacy[1]) < 25) delete entry.payload.preview;
           if (image) {
             entry.controller = new AbortController();
             Object.assign(entry.record, { status: 'in_progress', elapsedUpdatedAt: Date.now() });
@@ -65,14 +69,29 @@ export function createQueue({
               break;
             }
             const changed = entry.lastStatus !== result.status;
-            if (!isDeepStrictEqual(entry.record.result, result)) {
+            // Preview metadata travels only in polling deltas, never in saved records.
+            const { preview, preview_available, preview_seq, ...persisted } = result;
+            let live;
+            if (!image && entry.payload.preview === 'vae:fps=6') {
+              live = null;
+              if (result.status === 'in_progress') {
+                if (preview?.available === true) live = preview;
+                else if (preview_available === true)
+                  live = { available: true, revision: preview_seq, single: true };
+              }
+            }
+            if (
+              !isDeepStrictEqual(entry.preview, live) ||
+              !isDeepStrictEqual(entry.record.result, persisted)
+            ) {
+              entry.preview = live;
               touch(entry);
               Object.assign(entry.record, {
                 status: result.status,
                 progress: result.progress,
                 elapsedS: result.elapsed_s,
                 elapsedUpdatedAt: Date.now(),
-                result,
+                result: persisted,
                 error: result.error?.message,
               });
             }

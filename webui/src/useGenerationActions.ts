@@ -10,6 +10,7 @@ import type { GenerationContext } from './useAppSession';
 import type { GenerateParams, ImportedMetadata, JobRecord, RefItem } from './types';
 import { prepareRestore } from './restore.mjs';
 import { prepareSubmission, makeRecord } from './submission';
+import { withVideoPreview } from './video-preview.mjs';
 import { api, request } from './api';
 import { captureGeneration } from './persistence.mjs';
 import { promptContext, switchTemplate } from './request.mjs';
@@ -27,6 +28,7 @@ export function useGenerationActions(
     loadPreset,
     inputLoaded,
     upscaleCatalog,
+    videoPreview,
     autoSave,
     embedMetadata,
     jobs,
@@ -179,7 +181,15 @@ export function useGenerationActions(
       );
       submitting.current = record;
       useJobs.getState().add(record);
-      const queued = await api.enqueue(record, preset, payload, autoSave, embedMetadata, kind);
+      const requestPayload = withVideoPreview(payload, kind, videoPreview);
+      const queued = await api.enqueue(
+        record,
+        preset,
+        requestPayload,
+        autoSave,
+        embedMetadata,
+        kind,
+      );
       if (!job) {
         const latest = form.getState().params;
         if (latest.seed === params.seed && latest.seedMode === params.seedMode)

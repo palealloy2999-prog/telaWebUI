@@ -46,6 +46,9 @@ export function createNativeClient(endpoint) {
           'etag',
           'last-modified',
           'content-disposition',
+          'x-tela-preview-seq',
+          'x-tela-preview-step',
+          'x-tela-preview-steps',
         ])
           if (reply.headers[name] !== undefined) safe[name] = reply.headers[name];
         res.writeHead(reply.statusCode, {

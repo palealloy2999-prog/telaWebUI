@@ -110,7 +110,7 @@ function Set-Language($code) {
         } else { $catalog.$key.label }
         if ($key -in $modelKeys) {
             $usage = if ($key -in 'image','imageVae') { $imageLabel }
-                elseif ($key -in $adapters -or $key -eq 'audio') { $videoLabel }
+                elseif ($key -in $adapters -or $key -in 'audio','taeh3') { $videoLabel }
                 else { $bothLabel }
             $label += " ($usage)"
         }

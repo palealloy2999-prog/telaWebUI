@@ -85,7 +85,8 @@ export const api = {
     return historyWrites;
   },
   savePreferences: (
-    preferences: { autoSave: boolean; embedMetadata?: boolean } | { language: string },
+    preferences:
+      { autoSave: boolean; videoPreview?: boolean; embedMetadata?: boolean } | { language: string },
   ) => {
     preferenceWrites = preferenceWrites
       .catch(() => undefined)
