@@ -1,9 +1,11 @@
 // Managed fake engine for queue tests. No models or GPU are loaded.
-import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { mkdir, copyFile, readFile } from 'node:fs/promises';
 import http from 'node:http';
 import { mp4 } from './mp4.mjs';
 const port = Number(process.argv[process.argv.indexOf('--listen') + 1].split(':')[1]);
 const jobs = new Map();
+const previewId = 'vid_00000001_abcdef01';
 const server = http.createServer(async (req, res) => {
   res.setHeader('Content-Type', 'application/json');
   if (!process.env.TELA_API_KEY || req.headers['x-api-key'] !== process.env.TELA_API_KEY) {
@@ -64,6 +66,7 @@ const server = http.createServer(async (req, res) => {
     }
     const job = { id: payload.prompt, status: 'in_progress', progress: 10, elapsed_s: 0 };
     if (job.id === 't2vacase' && payload.preview === 'vae:fps=6') {
+      job.id = previewId;
       job.preview = {
         available: true,
         revision: 1,
@@ -86,6 +89,11 @@ const server = http.createServer(async (req, res) => {
         Object.assign(job, { preview_available: true, preview_seq: 3, progress: 70 });
       }, 6600);
     if (job.preview) setTimeout(() => Object.assign(job, { preview_seq: 4, progress: 80 }), 8800);
+    if (job.preview && process.env.TEST_CLIP) {
+      const dir = path.join(process.env.TMP, 'tela_serve_' + process.pid + '_123');
+      await mkdir(dir, { recursive: true });
+      await copyFile(process.env.TEST_CLIP, path.join(dir, job.id + '.mp4'));
+    }
     jobs.set(job.id, job);
     setTimeout(
       () => {
@@ -95,8 +103,8 @@ const server = http.createServer(async (req, res) => {
       job.preview ? 11600 : payload.prompt === 'slow' ? 10000 : 50,
     );
     res.end(JSON.stringify(job));
-  } else if (route === '/v1/videos/t2vacase/preview') {
-    const seq = jobs.get('t2vacase')?.preview_seq;
+  } else if (route === '/v1/videos/' + previewId + '/preview') {
+    const seq = jobs.get(previewId)?.preview_seq;
     if (seq) {
       res.setHeader('X-Tela-Preview-Seq', String(seq));
       res.setHeader('X-Tela-Preview-Step', String(seq + 1));

@@ -85,6 +85,7 @@ export async function createLauncher(
     webPort,
     log,
     spawnEngine,
+    retainedVideos: () => history.retainedVideos(),
     readCpuUsage,
     engineLock,
     runtime,
@@ -110,7 +111,9 @@ export async function createLauncher(
   });
   const history = await createHistory(userDir, queue, savedArtifacts, log);
   if (!(await portOpen(runtime.current.telaPort)))
-    await manageCache(userDir, 'startup').catch((error) => log(error.message));
+    await manageCache(userDir, 'startup', history.retainedVideos()).catch((error) =>
+      log(error.message),
+    );
   const handleUserRoute = userRoutes({
     log,
     root,

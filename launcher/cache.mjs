@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { historyKind } from '../shared/history.mjs';
 
 const prompts = /^[a-f0-9]{64}\.blob(?:\.tmp\.(\d+)\.\d+)?$/i;
 const weights = /_nvfp4_v1_\d+_-?\d+_(?:vis|txt)_(?:pre|nopre)\.bin(?:\.tmp\.(\d+))?$/;
@@ -32,7 +33,42 @@ async function entries(dir) {
   return fs.readdir(dir, { withFileTypes: true });
 }
 
-export async function manageCache(user, action = 'inspect') {
+function videoName(job) {
+  return job?.managed === true &&
+    job.status === 'completed' &&
+    historyKind(job) === 'video' &&
+    typeof job.telaJobId === 'string' &&
+    /^vid_[0-9]{8,20}_[0-9a-f]{8}$/i.test(job.telaJobId)
+    ? job.telaJobId + '.mp4'
+    : null;
+}
+
+// Resolve only a server-owned record. Never accept a file name or directory from the request.
+export async function temporaryVideo(user, job) {
+  const name = videoName(job);
+  if (!name || !(await statIfPresent(user))?.isDirectory()) return null;
+  const tmp = path.join(user, 'tmp');
+  let match = null;
+  for (const run of await entries(tmp)) {
+    if (!run.isDirectory() || !work.test(run.name)) continue;
+    const dir = path.join(tmp, run.name);
+    if (!(await statIfPresent(dir))?.isDirectory()) continue;
+    const file = path.join(dir, name);
+    const stat = await statIfPresent(file);
+    if (!stat?.isFile() || !stat.size || stat.nlink !== 1) continue;
+    if (match) return null;
+    match = file;
+  }
+  return match;
+}
+
+export async function manageCache(user, action = 'inspect', videos = []) {
+  const keep = new Set(
+    videos
+      .filter((job) => !job.savedPath)
+      .map(videoName)
+      .filter(Boolean),
+  );
   const sizes = { tmp: 0, prompts: 0, weights: 0 };
   if (!['inspect', 'startup', 'shutdown', 'all', ...Object.keys(sizes)].includes(action))
     throw new Error('Invalid cache action');
@@ -68,7 +104,11 @@ export async function manageCache(user, action = 'inspect') {
       const inactive = gone(match[1]);
       for (const file of await entries(dir)) {
         if (pattern === spill && !/^shard_\d+\.spill$/.test(file.name)) continue;
-        await visit(dir, file, 'tmp', inactive);
+        const retained =
+          pattern === work &&
+          keep.has(file.name) &&
+          (action === 'startup' || action === 'shutdown');
+        await visit(dir, file, 'tmp', inactive && !retained);
       }
       if (inactive && clearing('tmp')) {
         try {

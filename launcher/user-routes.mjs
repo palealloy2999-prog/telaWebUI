@@ -8,6 +8,7 @@ import path from 'node:path';
 import { atomicJson } from './core.mjs';
 import { readUserJson, storeReference, referenceFile, saveGeneration } from './user-data.mjs';
 import { resolveOutput } from './jobs.mjs';
+import { temporaryVideo } from './cache.mjs';
 import { streamSavedArtifact } from './saved-videos.mjs';
 import { body, json } from './http.mjs';
 
@@ -40,6 +41,14 @@ export function userRoutes({
         preferences,
         ...(url.searchParams.get('locales') === '1' ? { locales: await readCatalogs(root) } : {}),
       });
+    }
+    const temporary = /^\/launcher\/temporary-videos\/([a-zA-Z0-9_-]{1,128})$/.exec(route);
+    if (temporary && ['GET', 'HEAD'].includes(method)) {
+      const job = history.list()?.find((record) => record.localId === temporary[1]);
+      const file = await temporaryVideo(userDir, job);
+      if (!file) return json(res, 404, { error: '一時動画が見つかりません' });
+      await streamSavedArtifact(req, res, file);
+      return;
     }
     if (route.startsWith('/launcher/saved-videos/') && ['GET', 'HEAD'].includes(method)) {
       const file = await savedArtifacts.resolve(

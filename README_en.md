@@ -191,6 +191,7 @@ Open **Settings → Cache management** to see how much space tela uses for tempo
 
 - On startup, the launcher removes work files and incomplete cache writes left by exited tela processes. It skips cleanup if the tela port is in use.
 - Stopping tela manually or closing the launcher normally clears the prompt cache and removes temporary videos and spill files from exited processes. Automatic model switches keep the prompt cache. Closing the browser alone leaves the launcher running.
+- Unsaved videos play directly from MP4 files in `user/tmp/tela_serve_*` as soon as generation finishes. Automatic cleanup keeps unsaved videos in history. Save important videos before manual cleanup or expiration in tela.
 - Converted Qwen3-VL NVFP4 weights stay on disk until you clear them. Rebuilding them takes extra time on the next use.
 
 **Clear all** covers only recognized files in these categories under `user/tmp/` and `user/cache/`. Saved videos, reference media, original models and `user/npm-cache/` are excluded.

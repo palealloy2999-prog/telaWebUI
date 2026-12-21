@@ -181,7 +181,7 @@ async function exerciseWorkspace() {
       window.fetch = async (...args) => {
         if (String(args[0]).includes('/launcher/logs')) logReads++;
         if (String(args[0]).includes('/launcher/jobs?since=')) polls++;
-        if (String(args[0]).endsWith('/t2vacase/preview') && ++previewReads === 1) {
+        if (String(args[0]).endsWith('/vid_00000001_abcdef01/preview') && ++previewReads === 1) {
           // Force a stale 404 to arrive after a tab round-trip and a successful GET.
           await oldPreview;
           return new Response(null, { status: 404 });
@@ -376,6 +376,14 @@ async function exerciseWorkspace() {
           document.querySelector('.current-jobs video'),
         'MP4 switch',
       );
+      const player = stage().querySelector('video');
+      await wait(() => player.readyState >= 1, 'temporary video metadata');
+      if (!player.currentSrc.includes('/launcher/temporary-videos/'))
+        throw Error('wrong playback source');
+      const partial = await real(player.currentSrc, { headers: { Range: 'bytes=0-3' } });
+      if (partial.status !== 206 || (await partial.arrayBuffer()).byteLength !== 4)
+        throw Error('temporary range');
+      sessionStorage.temporary = player.currentSrc;
       if (loops.some((loop) => loop.playState !== 'idle'))
         throw Error('preview animation still active');
       for (const url of urls) {
@@ -429,6 +437,13 @@ async function exerciseWorkspace() {
     }
     const has = (s) => [...document.querySelectorAll('textarea')].some((e) => e.value === s);
     await wait(() => has('t2vacase'), 'reload video');
+    await wait(
+      () =>
+        [...document.querySelectorAll('.history video')].some(
+          (video) => video.currentSrc === sessionStorage.temporary && video.readyState >= 1,
+        ),
+      'restored temporary video',
+    );
     if (document.querySelector('.runtime-settings #video-preview').checked)
       throw Error('preview preference');
     await tab('設定');

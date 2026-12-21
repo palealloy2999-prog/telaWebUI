@@ -173,5 +173,6 @@ export const api = {
   free: () => request('/tela/free', 'POST', {}),
   content: (id: string, image = false) =>
     `/tela/v1/${image ? 'images' : 'videos'}/${encodeURIComponent(id)}/content`,
+  temporaryVideo: (id: string) => `/launcher/temporary-videos/${encodeURIComponent(id)}`,
   savedContent: (id: string) => `/launcher/saved-videos/${encodeURIComponent(id)}`,
 };

@@ -41,6 +41,7 @@ export function createEngineManager({
   webPort,
   log,
   spawnEngine,
+  retainedVideos = () => [],
   readCpuUsage,
   engineLock,
   runtime,
@@ -119,7 +120,7 @@ export function createEngineManager({
   }
   async function cleanupAfterStop() {
     if (child || (await portInUse())) return;
-    await manageCache(userDir, 'shutdown').catch((error) => log(error.message));
+    await manageCache(userDir, 'shutdown', retainedVideos()).catch((error) => log(error.message));
   }
   function stop(force = false) {
     return manual(async () => {

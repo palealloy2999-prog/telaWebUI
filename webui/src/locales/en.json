@@ -278,7 +278,7 @@
   },
   "help": {
     "preview": "Show a preview in Jobs while generating a video. Requires a compatible tela version.",
-    "cacheTmp": "Temporary videos and spill files. Leftovers from exited processes are cleaned at launcher startup, manual stop and shutdown.",
+    "cacheTmp": "Temporary videos and spill files. Automatic cleanup keeps unsaved videos in history. Manual cleanup removes them too.",
     "cachePrompts": "Encoded prompts and references. Cleared on manual tela stop and launcher shutdown, kept across model changes.",
     "cacheWeights": "Converted Qwen3-VL NVFP4 weights. These are kept until you clear them. Rebuilding them can take time.",
     "generation": "Choose a preset and generation settings. Drop an MP4 with metadata here to restore its settings.",

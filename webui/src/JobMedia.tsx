@@ -15,8 +15,8 @@ export function JobMedia({
   onUse: (src: string, video: boolean, savedPath?: string) => void;
 }) {
   const image = recordKind(job) === 'image';
-  const temporary =
-    job.telaJobId && job.temporaryAvailable ? api.content(job.telaJobId, image) : '';
+  const native = job.telaJobId && job.temporaryAvailable ? api.content(job.telaJobId, image) : '';
+  const temporary = !image && job.managed ? api.temporaryVideo(job.localId) : native;
   const [src, setSrc] = useState(temporary);
   const [unavailable, setUnavailable] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -77,7 +77,8 @@ export function JobMedia({
           preload="metadata"
           src={src || undefined}
           onError={() => {
-            if (temporary && src !== temporary) setSrc(temporary);
+            if (temporary && src !== temporary && src !== native) setSrc(temporary);
+            else if (native && src !== native) setSrc(native);
             else setUnavailable(true);
           }}
         />

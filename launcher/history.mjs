@@ -131,6 +131,7 @@ export async function createHistory(userDir, queue, savedArtifacts, log) {
     write,
     flush: () => writes,
     limits: () => limits,
+    retainedVideos: () => videos ?? [],
     list: () =>
       videos === null && images === null && !queue.list().length
         ? null

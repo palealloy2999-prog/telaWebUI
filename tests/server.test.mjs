@@ -12,8 +12,48 @@ import os from 'node:os';
 import path from 'node:path';
 import { once } from 'node:events';
 import { createLauncher } from '../launcher/server.mjs';
-import { manageCache } from '../launcher/cache.mjs';
+import { manageCache, temporaryVideo } from '../launcher/cache.mjs';
 import { metadataJob } from './fixtures/mp4.mjs';
+
+test('temporary playback is limited to completed managed video files retained by history', async (t) => {
+  const user = await fs.mkdtemp(path.join(os.tmpdir(), 'tela-動画 test-'));
+  t.after(() => fs.rm(user, { recursive: true, force: true }));
+  const tmp = path.join(user, 'tmp');
+  const dir = path.join(tmp, 'tela_serve_2147483646_1');
+  await fs.mkdir(dir, { recursive: true });
+  const job = {
+    managed: true,
+    status: 'completed',
+    telaJobId: 'vid_00000061_12abcdef',
+    params: { mode: 'T2VA' },
+  };
+  const name = job.telaJobId + '.mp4';
+  const file = path.join(dir, name);
+  await fs.writeFile(file, 'movie');
+  for (const patch of [
+    { managed: false },
+    { status: 'failed' },
+    { status: 'in_progress' },
+    { params: { mode: 'Image' } },
+    { telaJobId: '../other' },
+  ])
+    assert.equal(await temporaryVideo(user, { ...job, ...patch }), null);
+  for (const action of ['shutdown', 'startup']) {
+    await manageCache(user, action, [job]);
+    assert.equal(await temporaryVideo(user, job), file);
+  }
+  const duplicate = path.join(tmp, 'tela_serve_2147483646_2');
+  await fs.mkdir(duplicate);
+  await fs.copyFile(file, path.join(duplicate, name));
+  assert.equal(await temporaryVideo(user, job), null);
+  await manageCache(user, 'tmp', [job]);
+  assert.equal(await temporaryVideo(user, job), null);
+  const outside = path.join(user, 'outside');
+  await fs.mkdir(outside);
+  await fs.writeFile(path.join(outside, name), 'private');
+  await fs.symlink(outside, dir, 'junction');
+  assert.equal(await temporaryVideo(user, job), null);
+});
 
 test('cache cleanup respects live owners, unrelated files, links and explicit weight removal', async (t) => {
   const user = await fs.mkdtemp(path.join(os.tmpdir(), 'tela-cache-'));
