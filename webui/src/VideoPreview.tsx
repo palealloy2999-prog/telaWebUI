@@ -1,4 +1,4 @@
-import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import type { VideoPreviewMeta } from './types';
 import { tr } from './i18n.mjs';
 import { createPreviewBuffer, fetchPreview, stripAnimation } from './video-preview.mjs';
@@ -36,7 +36,15 @@ function PreviewSequence({ items, onError }: { items: PreviewImage[]; onError: (
   );
 }
 
-export function VideoPreview({ id, meta }: { id: string; meta: VideoPreviewMeta }) {
+export function VideoPreview({
+  id,
+  meta,
+  totalFrames,
+}: {
+  id: string;
+  meta: VideoPreviewMeta;
+  totalFrames: number;
+}) {
   const [buffer] = useState(createPreviewBuffer);
   const [items, setItems] = useState<PreviewImage[]>([]);
   const current = items.at(-1);
@@ -47,7 +55,7 @@ export function VideoPreview({ id, meta }: { id: string; meta: VideoPreviewMeta 
     },
     [buffer],
   );
-  const image = useRef<HTMLImageElement>(null);
+  const player = useRef<HTMLDivElement>(null);
   const { revision } = meta;
   const readMeta = useEffectEvent(() => meta);
   useLayoutEffect(() => {
@@ -65,16 +73,22 @@ export function VideoPreview({ id, meta }: { id: string; meta: VideoPreviewMeta 
   const count = current?.frame.frame_count;
   const fps = current?.frame.fps;
   useLayoutEffect(() => {
-    if (!image.current || !count || count < 2) return;
-    const { frames, duration } = stripAnimation(count, fps);
-    const animation = image.current.animate(frames, { duration, iterations: Infinity });
+    if (!player.current || !count || count < 2) return;
+    const { frames, duration } = stripAnimation(count, fps, totalFrames);
+    const animation = player.current.animate(frames, { duration, iterations: Infinity });
     return () => animation.cancel();
-  }, [count, fps]);
+  }, [count, fps, totalFrames]);
   if (!current) return null;
   const { frame } = current;
   if (frame.single) return <PreviewSequence items={items} onError={clear} />;
   return (
-    <div className="video-preview">
+    <div
+      ref={player}
+      className="video-preview preview-strip"
+      style={
+        { '--preview-count': frame.frame_count, '--output-count': totalFrames } as CSSProperties
+      }
+    >
       <div
         style={{
           overflow: 'hidden',
@@ -83,14 +97,21 @@ export function VideoPreview({ id, meta }: { id: string; meta: VideoPreviewMeta 
         }}
       >
         <img
-          ref={image}
           src={current.url}
           alt={tr('videoPreview')}
           style={{ display: 'block', maxWidth: 'none', width: frame.frame_count * 100 + '%' }}
           onError={clear}
         />
       </div>
-      {frame.source && <small>{tr(frame.source === 'vae' ? 'previewVae' : 'previewLinear')}</small>}
+      {frame.source === 'linear' && <small>{tr('previewLinear')}</small>}
+      {frame.frame_count > 1 && (
+        <>
+          <small className="preview-position" aria-hidden="true">
+            <span /> / {totalFrames} f
+          </small>
+          <div className="preview-timeline" aria-hidden="true" />
+        </>
+      )}
     </div>
   );
 }

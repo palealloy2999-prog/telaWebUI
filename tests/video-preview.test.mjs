@@ -62,14 +62,20 @@ test('per-job preview buffers evict by count and bytes and revoke every URL on t
   buffer.clear();
 });
 
-test('strip offsets and effective frame rate', () => {
+test('strip frame numbers and effective frame rate', () => {
   for (const n of [1, 2, 6]) {
     const { frames, duration } = stripAnimation(n, 6);
     assert.equal(duration, (1000 * n) / 6);
-    for (let i = 0; i < n; i++)
-      assert.equal(frames[i].transform, 'translateX(' + -i * (100 / n) + '%)');
+    for (let i = 0; i < n; i++) assert.equal(frames[i]['--preview-frame'], String(i + 1));
+    assert.equal(frames.at(-1)['--preview-frame'], '1');
   }
   assert.equal(stripAnimation(2, 0).duration, 2000);
+  const output = (n) =>
+    stripAnimation(n, 6, 124).frames.map((frame) => Number(frame['--output-frame']));
+  assert.deepEqual(output(1), [1, 1]);
+  assert.deepEqual(output(2), [1, 124, 1]);
+  assert.deepEqual(output(6), [1, 26, 50, 75, 99, 124, 1]);
+  assert.equal(output(31)[15], 63);
 });
 test('not ready, unavailable and obsolete preview responses stay silent', async () => {
   const controller = new AbortController();

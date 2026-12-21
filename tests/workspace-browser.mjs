@@ -324,20 +324,40 @@ async function exerciseWorkspace() {
         stage().querySelector('.video-placeholder').offsetWidth
       )
         throw Error('preview resized video area');
-      const animation = strip.getAnimations()[0];
+      const previewPlayer = stage().querySelector('.preview-strip');
+      const animation = previewPlayer.getAnimations()[0];
       if (animation.effect.getTiming().duration !== 2000) throw Error('linear fps');
       animation.pause();
-      animation.currentTime = 1100;
-      const dx = new DOMMatrix(getComputedStyle(strip).transform).m41;
-      if (Math.abs(dx + strip.parentElement.clientWidth) > 1) throw Error('second frame offset');
-      await wait(
-        () => document.querySelector('.video-preview small')?.textContent === 'VAE',
-        'VAE preview',
-      );
+      const checkFrame = (motion, time, index, count) => {
+        motion.pause();
+        motion.currentTime = time;
+        const dx = new DOMMatrix(getComputedStyle(strip).transform).m41;
+        if (Math.abs(dx + (index - 1) * strip.parentElement.getBoundingClientRect().width) > 1)
+          throw Error('preview frame offset');
+        const label = previewPlayer.querySelector('.preview-position');
+        const counter = getComputedStyle(label.querySelector('span'), '::before').counterReset;
+        const frame = 1 + Math.round(((index - 1) * 123) / (count - 1));
+        if (label.textContent.trim() !== '/ 124 f' || counter !== 'preview-frame ' + frame)
+          throw Error('preview counter ' + counter);
+        const bar = getComputedStyle(previewPlayer.querySelector('.preview-timeline'), '::before');
+        if (Math.abs(new DOMMatrix(bar.transform).m11 - frame / 124) > 0.001)
+          throw Error('preview timeline');
+      };
+      checkFrame(animation, 0, 1, 2);
+      checkFrame(animation, 1100, 2, 2);
+      checkFrame(animation, 2000, 1, 2);
+      await wait(() => strip.style.width === '600%', 'VAE preview');
+      if (previewPlayer.querySelector('small:not(.preview-position)')) throw Error('VAE label');
+      const vae = previewPlayer.getAnimations()[0];
+      const count = 6;
+      for (let i = 0; i < count; i++)
+        checkFrame(vae, ((i + 0.5) * vae.effect.getTiming().duration) / count, i + 1, count);
       const stack = await wait(
         () => document.querySelector('.preview-sequence'),
         'official preview',
       );
+      if (stage().querySelector('.preview-timeline, .preview-position'))
+        throw Error('stale timeline');
       if (stack.textContent.trim() || stack.getAnimations({ subtree: true }).length)
         throw Error('unexpected step label or single PNG animation');
       await wait(() => stack.querySelectorAll('img').length === 2, 'two buffered PNGs');

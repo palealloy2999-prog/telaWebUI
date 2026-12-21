@@ -90,6 +90,7 @@ export function JobCard({
                 key={job.localId + '/' + job.telaJobId}
                 id={job.telaJobId}
                 meta={job.livePreview}
+                totalFrames={job.result?.frames || job.params.frames}
               />
             )}
           <span className="video-placeholder">{tr('videoPlaceholder')}</span>

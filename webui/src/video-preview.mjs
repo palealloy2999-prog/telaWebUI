@@ -28,13 +28,16 @@ export function createPreviewBuffer() {
   return { append, clear };
 }
 
-export function stripAnimation(count, fps) {
+// Map the first and last preview samples to the endpoints of the output clip.
+export function stripAnimation(count, fps, totalFrames = count) {
+  const frames = Array.from({ length: count }, (_, index) => ({
+    offset: index / count,
+    '--preview-frame': String(index + 1),
+    '--output-frame': String(1 + Math.round((index * (totalFrames - 1)) / Math.max(1, count - 1))),
+    easing: 'steps(1, end)',
+  }));
   return {
-    frames: Array.from({ length: count }, (_, index) => ({
-      offset: index / count,
-      transform: 'translateX(' + -index * (100 / count) + '%)',
-      easing: 'steps(1, end)',
-    })).concat({ offset: 1, transform: 'translateX(0%)', easing: 'linear' }),
+    frames: frames.concat({ ...frames[0], offset: 1, easing: 'linear' }),
     duration: (1000 * count) / (fps || 1),
   };
 }

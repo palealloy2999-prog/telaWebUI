@@ -81,7 +81,14 @@ const server = http.createServer(async (req, res) => {
     }
     if (job.preview)
       setTimeout(() => {
-        job.preview = { ...job.preview, revision: 2, step: 4, source: 'vae', fps: 6 };
+        job.preview = {
+          ...job.preview,
+          revision: 2,
+          step: 4,
+          source: 'vae',
+          fps: 6,
+          frame_count: 6,
+        };
       }, 4200);
     if (job.preview)
       setTimeout(() => {

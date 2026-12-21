@@ -887,6 +887,44 @@ nav button.selected {
   color: white;
 }
 
+.preview-strip {
+  --preview-frame: 1;
+  --output-frame: 1;
+}
+
+.preview-strip img {
+  transform: translateX(calc((1 - var(--preview-frame)) * 100% / var(--preview-count)));
+}
+
+.video-preview .preview-position {
+  right: 8px;
+  left: auto;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.preview-position span::before {
+  counter-reset: preview-frame var(--output-frame);
+  content: counter(preview-frame);
+}
+
+.preview-timeline {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: #0009;
+  pointer-events: none;
+}
+
+.preview-timeline::before {
+  content: '';
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  transform: scaleX(calc(var(--output-frame) / var(--output-count)));
+}
+
 .preview-sequence img {
   position: absolute;
   inset: 0;
