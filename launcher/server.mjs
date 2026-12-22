@@ -39,6 +39,7 @@ export async function createLauncher(
     start = false,
     build = false,
     browser = false,
+    telaFork = false,
   } = {},
 ) {
   const logs = [];
@@ -72,6 +73,7 @@ export async function createLauncher(
       readGpuMemory,
       spawnEngine,
       development,
+      telaFork,
       logs,
       log,
     });
@@ -90,6 +92,7 @@ async function assemble({
   readGpuMemory,
   spawnEngine,
   development,
+  telaFork,
   logs,
   log,
 }) {
@@ -105,7 +108,15 @@ async function assemble({
   // These callbacks are only invoked after assembly, once the server accepts requests.
   const queueActive = () => queue.active();
   const hasWork = () => queueActive() || engineApi.hasRequests();
-  const runtime = createRuntimeConfig({ root, configFile, stored, engineLock, isClosing, hasWork });
+  const runtime = createRuntimeConfig({
+    root,
+    configFile,
+    stored,
+    engineLock,
+    isClosing,
+    hasWork,
+    telaFork,
+  });
   const webPort = runtime.current.webPort;
   const authorize = uiSession(webPort, development);
   const outputDirectory = (job) =>
@@ -154,7 +165,7 @@ async function assemble({
     log,
     running: () => tela.running,
     submit: (payload, signal, kind) =>
-      submitNative({ nativeRequest, nativeFetch, userDir }, payload, signal, kind),
+      submitNative({ nativeRequest, nativeFetch, userDir, telaFork }, payload, signal, kind),
     video: (id) => nativeRequest(`/v1/videos/${encodeURIComponent(id)}`),
     cancel: (id) => nativeRequest(`/v1/videos/${encodeURIComponent(id)}`, 'DELETE'),
     recover: tela.recover,
@@ -301,6 +312,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     const launcher = await createLauncher(ROOT, {
       development: process.argv.includes('--dev'),
+      telaFork: process.argv.includes('--tela-fork'),
       start: true,
       build: process.argv.includes('--ensure-build'),
       browser: process.argv.includes('--open-browser'),

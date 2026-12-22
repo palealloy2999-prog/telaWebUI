@@ -54,6 +54,14 @@ To upgrade from v0.5.19 or v0.5.24, close the WebUI and tela and run `setup.cmd`
 
 To add models later, close the WebUI before running `setup.cmd` again. See [download sources and SHA-256 hashes](scripts/setup/manifest.json).
 
+### Optional fork
+
+This fork of tela extends video previews. The official version returns one still image per generation step. The fork plays up to six frames from the same step, spanning the beginning to the end of the shot, so you can **see how the shot moves during generation**.
+
+Close WebUI and tela, then run `setup-fork.cmd`. It runs the standard setup, verifies the [pinned fork source](scripts/setup/fork.json) with SHA-256 and builds into `runtime/tela-fork`. The first build requires Visual Studio 2022 C++ Build Tools, CMake, Ninja and CUDA Toolkit (set `CUDA_PATH` to 13.x for cu134 or 12.8–12.x for cu128). See `user/setup/fork-build.log`.
+
+Use `start-ui-fork.cmd` for subsequent launches. Exit and run `start-ui.cmd` to switch back. Both share settings, models and history. The local fork build omits codec_gazer for CodecOPSD.
+
 ### Agent-assisted setup
 
 Point your agent to the [setup skill](skill/tela-webui-setup/SKILL.md) (Japanese) for download selection, manual placement, first launch and verification.

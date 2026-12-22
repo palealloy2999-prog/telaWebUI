@@ -35,6 +35,8 @@
   "canceled": "中止しました。再実行すると途中から再開します。",
   "verify": "SHA-256 照合中",
   "install": "展開・配置中",
+  "forkBuild": "フォーク版をビルド中",
+  "forkTools": "初回ビルドには VS 2022 C++、CMake、Ninja、CUDA Toolkit が必要です。",
   "build": "WebUI 構築中",
   "finished": "セットアップ完了",
   "launch": "WebUIを起動",

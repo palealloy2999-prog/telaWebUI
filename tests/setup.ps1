@@ -183,6 +183,27 @@ try {
     $runtimeHashes.ff.files.'ffprobe.exe' = (Get-FileHash "$tools\ffprobe.exe").Hash
     try { Test-Package ff; throw 'Accepted mixed FFmpeg versions' }
     catch { if ($_.Exception.Message -notlike '*mismatch*') { throw } }
+    . "$PSScriptRoot\..\scripts\setup\fork.ps1"
+    $state = @{}
+    $stage = "$root\fork-test"
+    $dest = "$root\runtime\tela-fork"
+    [void][IO.Directory]::CreateDirectory("$stage\build")
+    $badSource = "$root\invalid-source.zip"
+    [IO.File]::WriteAllText($badSource,'wrong archive')
+    try { Build-TelaFork $badSource "$root\unverified" @{}; throw 'Accepted wrong source' }
+    catch { if ($_.Exception.Message -notlike '*Unverified fork source*') { throw } }
+    if (Test-Path -LiteralPath "$root\unverified") { throw 'Extracted unverified archive' }
+    [IO.File]::WriteAllText("$stage\build\tela.exe",'dummy fork')
+    $dll = "$root\runtime\tela\bin\cudart64_13.dll"
+    [void][IO.Directory]::CreateDirectory((Split-Path $dll))
+    [IO.File]::WriteAllText($dll,'dummy DLL')
+    $runtimeHashes.cu134.files = [pscustomobject]@{'bin/cudart64_13.dll'=(Get-FileHash -LiteralPath $dll).Hash}
+    if (Test-ForkInstall $dest cu134) { throw 'Unexpected fork' }
+    Publish-TelaFork $stage cu134 $dest
+    if (!(Test-ForkInstall $dest cu134)) { throw 'Missing fork' }
+    [IO.File]::WriteAllText("$dest\bin\tela.exe",'changed')
+    try { Test-ForkInstall $dest cu134; throw 'Accepted changed fork' }
+    catch { if ($_.Exception.Message -notlike '*Unexpected fork build*') { throw } }
     'Setup checks passed'
 } finally {
     if ([IO.Directory]::Exists($root)) { [IO.Directory]::Delete($root,$true) }

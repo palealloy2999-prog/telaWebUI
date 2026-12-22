@@ -54,6 +54,14 @@ telaWebUI 是專為 MiniMax-H3 設計的本機 Web 介面與 Windows 啟動器�
 
 如需新增模型，請先關閉 WebUI，再執行 `setup.cmd`。可查閱[下載來源和 SHA-256 雜湊值](scripts/setup/manifest.json)。
 
+### 選用分支版本
+
+這個 tela 分支擴充了影片預覽功能。官方版每個生成步驟會傳回一張靜態圖片。分支版可連續播放同一步驟中從影片開頭到結尾選取的最多 6 幀，讓你**在生成過程中查看整段影片的動態變化**。
+
+關閉 WebUI 和 tela，執行 `setup-fork.cmd`。除標準安裝外，安裝程式會用 SHA-256 驗證[固定版本原始碼](scripts/setup/fork.json)，並建置到 `runtime/tela-fork`。首次建置需要 Visual Studio 2022 C++ 建置工具、CMake、Ninja 和 CUDA Toolkit（cu134 使用 13.x，cu128 使用 12.8 以上的 12.x，請設定 `CUDA_PATH`）。記錄位於 `user/setup/fork-build.log`。
+
+之後使用 `start-ui-fork.cmd` 啟動。退出後使用 `start-ui.cmd` 切回標準版。兩者共用設定、模型和歷史記錄。本機建置不包含 CodecOPSD 所需的 codec_gazer。
+
 ### 使用 AI 代理程式輔助安裝
 
 將[安裝技能（SKILL，日文）](skill/tela-webui-setup/SKILL.md)提供給 AI 代理程式，按說明選擇下載內容、手動放置檔案、首次啟動並驗證。

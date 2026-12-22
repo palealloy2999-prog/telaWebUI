@@ -586,28 +586,44 @@ execFileSync(
   ['-loglevel', 'error', '-f', 'lavfi', '-i', 'color=s=64x64:d=0.5', '-c:v', 'libx264', clip],
   { windowsHide: true },
 );
-// Only the first fake-engine request opts into the fork extension. Replay uses stock tela.
+// Exercise both response formats. In fork mode the launcher supplies the strip request.
+const telaFork = process.argv.includes('--tela-fork');
+const forkExe = path.join(root, 'runtime/tela-fork/bin/tela.exe');
+if (telaFork) {
+  await fs.mkdir(path.dirname(forkExe), { recursive: true });
+  await fs.writeFile(forkExe, 'stub');
+}
 const nativeFetch = globalThis.fetch;
 let optedIn = false;
 globalThis.fetch = (url, init) => {
   if (url === 'http://127.0.0.1:' + config.telaPort + '/v1/videos' && init?.method === 'POST') {
     const body = JSON.parse(init.body);
-    if ('preview_frames' in body) throw Error('unexpected production preview_frames');
-    if (body.preview && !optedIn) {
+    if (body.preview_frames !== (telaFork && body.preview ? 6 : undefined))
+      throw Error('unexpected preview_frames');
+    if (body.preview) {
+      // The second response simulates single-PNG fallback.
+      if (optedIn) delete body.preview_frames;
+      else body.preview_frames = 6;
       optedIn = true;
-      init = { ...init, body: JSON.stringify({ ...body, preview_frames: 6 }) };
+      init = { ...init, body: JSON.stringify(body) };
     }
   }
   return nativeFetch(url, init);
 };
 const launcher = await createLauncher(root, {
+  telaFork,
   readGpuMemory: async () => null,
   spawnEngine(exe, args, options) {
-    return spawn(exe, [path.resolve('tests/fixtures/tela-queue-engine.mjs'), ...args.slice(1)], {
-      ...options,
-      env: { ...options.env, TEST_CLIP: clip },
-      windowsHide: true,
-    });
+    if (exe !== (telaFork ? forkExe : process.execPath)) throw Error('wrong tela path');
+    return spawn(
+      process.execPath,
+      [path.resolve('tests/fixtures/tela-queue-engine.mjs'), ...args.slice(1)],
+      {
+        ...options,
+        env: { ...options.env, TEST_CLIP: clip },
+        windowsHide: true,
+      },
+    );
   },
 });
 let finish;

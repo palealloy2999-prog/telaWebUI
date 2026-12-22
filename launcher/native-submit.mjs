@@ -1,7 +1,14 @@
 import { referenceBody } from './reference-body.mjs';
 
-export async function submitNative({ nativeRequest, nativeFetch, userDir }, payload, signal, kind) {
+export async function submitNative(
+  { nativeRequest, nativeFetch, userDir, telaFork },
+  payload,
+  signal,
+  kind,
+) {
   const video = kind === 'video';
+  if (telaFork && video && payload.preview === 'vae:fps=6')
+    payload = { ...payload, preview_frames: 6 };
   const edit = payload.refs.length > 0;
   if (video && !edit) return nativeRequest('/v1/videos', 'POST', payload);
   const start = Date.now();

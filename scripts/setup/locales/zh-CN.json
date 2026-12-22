@@ -35,6 +35,8 @@
   "canceled": "已取消。再次运行安装程序即可继续。",
   "verify": "正在验证 SHA-256",
   "install": "正在安装",
+  "forkBuild": "正在构建 tela 分支",
+  "forkTools": "首次构建需要 VS 2022 C++、CMake、Ninja 和 CUDA Toolkit。",
   "build": "正在构建 WebUI",
   "finished": "安装完成",
   "launch": "启动 WebUI",

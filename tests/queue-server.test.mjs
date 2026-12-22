@@ -1,3 +1,5 @@
+import { submitNative } from '../launcher/native-submit.mjs';
+import { createRuntimeConfig } from '../launcher/runtime-config.mjs';
 import { uiFetch } from './fixtures/session.mjs';
 import { referenceBody } from '../launcher/reference-body.mjs';
 import { storeReference } from '../launcher/user-data.mjs';
@@ -83,6 +85,19 @@ test('upscale catalog uses local defaults, checks decoder scale and refuses ambi
   await assert.rejects(catalog.resolve(selected), /ambiguous/);
 });
 
+test('fork preview frames are opt-in at native submission and never mutate the job', async () => {
+  const payload = Object.freeze({ preview: 'vae:fps=6', refs: [] });
+  const nativeRequest = (_url, _method, body) => body;
+  const fork = { nativeRequest, telaFork: true };
+  assert.equal((await submitNative(fork, payload, null, 'video')).preview_frames, 6);
+  assert.equal(
+    (await submitNative({ nativeRequest }, payload, null, 'video')).preview_frames,
+    undefined,
+  );
+  assert.equal((await submitNative(fork, { refs: [] }, null, 'video')).preview_frames, undefined);
+  assert.equal(payload.preview_frames, undefined);
+});
+
 async function port() {
   const server = http.createServer();
   server.listen(0, '127.0.0.1');
@@ -105,6 +120,9 @@ test('queued snapshots start lazily, reuse matching process, restart changed mod
     saveDirectory: 'output',
     imageSaveDirectory: 'pictures',
   };
+  const fork = createRuntimeConfig({ root, stored: config, telaFork: true });
+  assert.equal(fork.current.telaPath, 'runtime/tela-fork/bin/tela.exe');
+  assert.equal(fork.snapshot().telaPath, process.execPath);
   async function model(dir, name, dtype = 'I8') {
     await fs.mkdir(path.join(config.comfyModels, dir), { recursive: true });
     const json = JSON.stringify({

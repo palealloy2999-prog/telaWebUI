@@ -35,6 +35,8 @@
   "canceled": "Canceled. Run setup again to resume.",
   "verify": "Verifying SHA-256",
   "install": "Installing",
+  "forkBuild": "Building tela fork",
+  "forkTools": "The first build requires VS 2022 C++, CMake, Ninja and CUDA Toolkit.",
   "build": "Building WebUI",
   "finished": "Setup complete",
   "launch": "Launch WebUI",

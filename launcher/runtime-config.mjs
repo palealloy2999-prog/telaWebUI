@@ -12,7 +12,15 @@ import {
 export const sameLibrary = (a, b) =>
   a.comfyModels === b.comfyModels && isDeepStrictEqual(a.folderSources, b.folderSources);
 // Config writes share the engine lock. Job admission rechecks the library after async validation.
-export function createRuntimeConfig({ root, configFile, stored, engineLock, isClosing, hasWork }) {
+export function createRuntimeConfig({
+  root,
+  configFile,
+  stored,
+  engineLock,
+  isClosing,
+  hasWork,
+  telaFork,
+}) {
   let config = validateConfig(stored, root);
   let updatingModels = false;
   async function save(incoming) {
@@ -42,7 +50,8 @@ export function createRuntimeConfig({ root, configFile, stored, engineLock, isCl
   return {
     save,
     get current() {
-      return config;
+      // Only override the running process. Settings writes keep the user's original path.
+      return telaFork ? { ...config, telaPath: 'runtime/tela-fork/bin/tela.exe' } : config;
     },
     snapshot: () => storedConfig(config, root),
     assertLibrary(checkedConfig) {

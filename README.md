@@ -54,6 +54,14 @@ GUIで環境構築から必要なモデル(基本のH3モデル、LLMプロン�
 
 モデルを追加する場合はWebUIを終了してから `setup.cmd` をもう一度開きます。[ダウンロード元とSHA-256](scripts/setup/manifest.json)も確認できます。
 
+### フォーク版を使う場合
+
+フォーク版は、動画プレビューを拡張した tela の改修版です。公式版は生成ステップごとに静止画を1枚返します。フォーク版では、同じステップで動画の先頭から末尾までを最大6コマで連続表示し、**生成中に動画全体の動きを確認できます**。
+
+WebUI と tela を終了し、`setup-fork.cmd` を開きます。通常のセットアップに加えて、[フォークの固定ソース](scripts/setup/fork.json) を SHA-256 で検証し、`runtime/tela-fork` にビルドします。初回は Visual Studio 2022 の C++ ビルドツール、CMake、Ninja、CUDA Toolkit（cu134 は 13.x、cu128 は 12.8 以降の 12.x、`CUDA_PATH` を設定）が必要です。ビルドログは `user/setup/fork-build.log` にあります。
+
+次回からは `start-ui-fork.cmd` で起動します。通常版に戻るときは終了してから `start-ui.cmd` を使います。両者で設定、モデル、履歴を共有します。フォーク版のローカルビルドには CodecOPSD 用の codec_gazer は含まれません。
+
 ### エージェントによるセットアップ
 
 エージェントに [セットアップSKILL](skill/tela-webui-setup/SKILL.md) を渡してください。配布物の選択、手動配置、初回起動と動作確認までの手順はそちらにあります。

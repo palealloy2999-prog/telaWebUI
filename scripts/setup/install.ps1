@@ -250,9 +250,16 @@ function Get-Selection($keys, $cuda) {
     $all | Select-Object -Unique
 }
 
-function Get-Plan($keys, $cuda) {
+function Get-Plan($keys, $cuda, $buildFork=$false) {
     [long]$bytes = 0
     [long]$space = 1GB
+    if ($buildFork) {
+        $space += 6GB
+        $partial = "$work\$($forkPackage.hash).part"
+        Assert-SetupPath $partial
+        $bytes += $forkPackage.size
+        if ([IO.File]::Exists($partial)) { $bytes -= [Math]::Min([long]$forkPackage.size,(Get-DownloadLength $partial)) }
+    }
     $packages = @(Get-Selection $keys $cuda)
     $pending = @(foreach ($key in $packages) {
         if (Test-Package $key) { continue }
@@ -283,7 +290,7 @@ function Get-DownloadLength($file) {
 }
 
 function Receive-Package($pkg) {
-    if ($pkg.url -notmatch '^https://(nodejs\.org|github\.com|huggingface\.co)/[A-Za-z0-9._/-]+$' -or $pkg.hash -notmatch '^[0-9a-f]{64}$' -or $pkg.size -le 0) { throw 'Invalid package metadata' }
+    if ($pkg.url -notmatch '^https://(nodejs\.org|github\.com|codeload\.github\.com|huggingface\.co)/[A-Za-z0-9._/-]+$' -or $pkg.hash -notmatch '^[0-9a-f]{64}$' -or $pkg.size -le 0) { throw 'Invalid package metadata' }
     $file = "$work\$($pkg.hash).part"
     Assert-SetupPath $file
     $curl = "$env:SystemRoot\System32\curl.exe"
@@ -394,13 +401,20 @@ function Install-Zip($key, $archive) {
     }
     [IO.File]::Delete($archive)
 }
-function Invoke-Setup($keys, $cuda, $folder, $state, $guide=$false) {
+function Invoke-Setup($keys, $cuda, $folder, $state, $guide=$false, $useFork=$false) {
     $displayCache = $false
     foreach ($item in @($work,"$work\install.lock","$work\ci.log","$work\build.log","$work\prompts.log","$root\user\npm-cache","$root\webui","$root\webui\node_modules","$root\dist")) { Assert-SetupPath $item }
     [void][IO.Directory]::CreateDirectory($work)
     $lock = [IO.File]::Open("$work\install.lock",'OpenOrCreate','ReadWrite','None')
     try {
-        $plan = Get-Plan $keys $cuda
+        $buildFork = $false
+        if ($useFork) {
+            . "$PSScriptRoot\fork.ps1"
+            $forkKey = if ($cuda -ge [version]'13.0') {'cu134'} else {'cu128'}
+            $buildFork = !(Test-ForkInstall "$root\runtime\tela-fork" $forkKey)
+            if ($buildFork) { $tools = Get-ForkTools $cuda }
+        }
+        $plan = Get-Plan $keys $cuda $buildFork
         foreach ($key in $plan.pending) {
             if ($telaUpdates.ContainsKey($key) -and $state.upgrade -ne $key) { throw 'Confirm tela update first' }
         }
@@ -436,6 +450,11 @@ function Invoke-Setup($keys, $cuda, $folder, $state, $guide=$false) {
             }
         }
         Assert-SetupActive
+        if ($buildFork) {
+            $partial = "$work\$($forkPackage.hash).part"
+            $original = if ([IO.File]::Exists($partial)) { Get-DownloadLength $partial } else { 0 }
+            Install-TelaFork $forkKey $tools
+        }
         $state.stage = 'build'
         $oldPath = $env:Path
         $oldCA = $env:NODE_USE_SYSTEM_CA

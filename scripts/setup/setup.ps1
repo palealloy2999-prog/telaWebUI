@@ -1,10 +1,14 @@
-param([switch]$SelfTest)
+param([switch]$SelfTest, [switch]$Fork)
 . "$PSScriptRoot\install.ps1"
 Add-Type -AssemblyName PresentationFramework, System.Windows.Forms
 [xml]$markup = Get-Content -Raw -Encoding UTF8 -LiteralPath "$PSScriptRoot\window.xaml"
 $win = [Windows.Markup.XamlReader]::Load([Xml.XmlNodeReader]::new($markup))
 $webVersion = (Get-Content -Raw -Encoding UTF8 -LiteralPath "$root\webui\package.json" | ConvertFrom-Json).version
 $win.Title = "telaWebUI v$webVersion Setup"
+if ($Fork) {
+    . "$PSScriptRoot\fork.ps1"
+    $win.Title += " - palealloy2999-prog/tela " + $forkPackage.url.Split('/')[-1].Substring(0,7)
+}
 $win.MaxHeight = [Windows.SystemParameters]::WorkArea.Height
 $ui = @{}
 foreach ($element in $markup.SelectNodes('//*[@Name]')) { $ui[$element.Name] = $win.FindName($element.Name) }
@@ -41,7 +45,7 @@ function Get-RowPackages($key) {
     if ($key -in $upscale) { $key+'Vae' }
 }
 function Update-Plan {
-    $plan = Get-Plan @(Get-Keys) $cuda
+    $plan = Get-Plan @(Get-Keys) $cuda ($Fork -and !$forkInstalled)
     $ui.SizeValue.Text = Format-GB $plan.bytes
     $ui.FreeValue.Text = Format-GB $drive.AvailableFreeSpace
     $invalid = @($plan.keys | Where-Object { $conflicts.ContainsKey($_) })
@@ -91,6 +95,11 @@ function Set-Language($code) {
     $ui.FreeLabel.Text = $tr.free
     $ui.Sources.Content = $tr.selection
     $ui.Optional1.Text = $ui.Optional2.Text = $tr.optional
+    if ($Fork) {
+        $ui.runtime.Text += ' + palealloy2999-prog/tela'
+        $forkKey = if ($cuda -ge [version]'13.0') {'cu134'} else {'cu128'}
+        $script:forkInstalled = Test-ForkInstall "$root\runtime\tela-fork" $forkKey
+    }
     $ui.Packages.Children.Clear()
     foreach ($key in Get-Selection @() $cuda) {
         $entry = New-Object Windows.Controls.TextBlock
@@ -203,7 +212,13 @@ $ui.Language.Add_SelectionChanged({
         Set-Language $selection
     }
 })
-$ui.Sources.Add_Click({ Start-Process -FilePath "$env:SystemRoot\System32\notepad.exe" -ArgumentList (Join-WindowsArguments @("$PSScriptRoot\manifest.json")) })
+$ui.Sources.Add_Click({
+    $files = @('manifest.json')
+    if ($Fork) { $files += 'fork.json' }
+    foreach ($file in $files) {
+        Start-Process -FilePath "$env:SystemRoot\System32\notepad.exe" -ArgumentList (Join-WindowsArguments @("$PSScriptRoot\$file"))
+    }
+})
 $ui.Browse.Add_Click({
     $picker = New-Object Windows.Forms.FolderBrowserDialog
     try {
@@ -244,10 +259,10 @@ function Start-Worker($upgrade) {
     $script:worker = [PowerShell]::Create()
     $folder = if ($mode -eq 'existing') { $ui.Folder.Text } else { '' }
     [void]$worker.AddScript({
-        param($file,$selection,$version,$directory,$shared,$guide)
+        param($file,$selection,$version,$directory,$shared,$guide,$useFork)
         . $file
-        Invoke-Setup $selection $version $directory $shared $guide
-    }).AddArgument("$PSScriptRoot\install.ps1").AddArgument(@(Get-Keys)).AddArgument($cuda).AddArgument($folder).AddArgument($state).AddArgument($ui.Guide.IsChecked)
+        Invoke-Setup $selection $version $directory $shared $guide $useFork
+    }).AddArgument("$PSScriptRoot\install.ps1").AddArgument(@(Get-Keys)).AddArgument($cuda).AddArgument($folder).AddArgument($state).AddArgument($ui.Guide.IsChecked).AddArgument([bool]$Fork)
     $script:job = $worker.BeginInvoke()
     $timer.Start()
 }
@@ -256,11 +271,14 @@ $ui.Start.Add_Click({
         if (!(Test-RuntimeFiles 'node' "$root\runtime\node")) { throw 'Node.js missing' }
         $env:NODE_USE_SYSTEM_CA = '1'
         $env:Path = "$root\runtime\node;$root\runtime\tools;$env:Path"
-        Start-Process -FilePath "$root\runtime\node\node.exe" -WorkingDirectory $root -ArgumentList (Join-WindowsArguments @('launcher/server.mjs','--open-browser'))
+        $launch = @('launcher/server.mjs','--open-browser')
+        if ($Fork) { $launch += '--tela-fork' }
+        Start-Process -FilePath "$root\runtime\node\node.exe" -WorkingDirectory $root -ArgumentList (Join-WindowsArguments $launch)
         $win.Close()
         return
     }
     $message = $tr.confirm + [Environment]::NewLine + $ui.SizeValue.Text
+    if ($Fork -and !$forkInstalled) { $message += [Environment]::NewLine + $tr.forkTools }
     $upgrade = $telaUpdates.Keys | Select-Object -First 1
     if ($upgrade) {
         $message += [Environment]::NewLine + ($tr.updateConfirm -f $telaUpdates[$upgrade],(Get-TelaVersion $upgrade))
