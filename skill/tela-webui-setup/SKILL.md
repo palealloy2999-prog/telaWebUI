@@ -7,12 +7,12 @@ description: WindowsでtelaWebUIを導入するときに使用する。実行フ
 
 [palealloy2999-prog/telaWebUI](https://github.com/palealloy2999-prog/telaWebUI) をWindowsマシンに導入する手順。
 前提はWindows x64、NVIDIA GPU、対応ドライバー、Windows PowerShell 5.1、curl.exe、Git、Chromium系ブラウザ。
-利用者自身がセットアップする場合は [READMEの手動セットアップ](../../README.md#手動セットアップ) を案内する。エージェント向けの手動配置・確認は本スキルに従う。バージョン・取得元・ハッシュは [セットアップのマニフェスト](../../scripts/setup/manifest.json) も確認する。ダウンロード前に既存モデルと空き容量を調べる。Pikaの標準5ファイルは約53.5 GBで、実行環境・キャッシュ・出力用の空き容量は別途必要。
+利用者自身がセットアップする場合は [READMEの手動セットアップ](../../README.md#手動セットアップ) を案内する。エージェント向けの手動配置・確認は本スキルに従う。導入するバージョン・取得元・サイズ・SHA-256は、作業中のリビジョンの [セットアップのマニフェスト](../../scripts/setup/manifest.json) を正とする。ダウンロード前に既存モデルと空き容量を調べる。Pikaの標準5ファイルは約53.5 GBで、実行環境・キャッシュ・出力用の空き容量は別途必要。
 
 ## ライセンス
 
 - telaWebUI: [MIT](../../LICENSE)
-- tela v0.5.24: [BUSL-1.1](https://github.com/sfumato-ai/tela/blob/v0.5.24/LICENSE)
+- tela: [同梱対象 v0.5.26 のライセンス](https://github.com/sfumato-ai/tela/blob/v0.5.26/LICENSE)
 - MiniMax-H3: [MiniMax-H3 Community License Agreement](https://huggingface.co/Comfy-Org/MiniMax-H3)
 - pi-H3: [MiniMax-H3 Community License Agreement](https://huggingface.co/Lakonik/pi-H3)
 - その他の実行ファイル・モデル: [外部コンポーネント一覧](../../docs/licenses/THIRD_PARTY_NOTICES.md)および各配布元のライセンス表記
@@ -36,7 +36,7 @@ telaWebUI/
   runtime/
     node/             # Node.js v24.16.0 Windows x64 ZIPの中身一式
     tela/
-      bin/tela.exe    # tela v0.5.24の配布物一式
+      bin/tela.exe    # マニフェスト指定版の配布物一式
       assets/
       ...
     tools/
@@ -50,6 +50,7 @@ telaWebUI/
     vae/
       minimax_h3_video_vae_int8_convrot.safetensors
       minimax_h3_audio_vae_fp32.safetensors
+      taeh3_decoder_int8.safetensors  # 動画プレビュー用（任意）
     loras/
       pika_h3_flex_ref2va_v1_bf16.safetensors
     refmods/          # RefMod（任意）
@@ -176,6 +177,7 @@ PikaのknotsはプリセットのForm Defaultsにあります。AnyFlowとBase�
 
 - 生成画面に選択したCheckpoint・LoRAが表示され、折り畳み内のVAE・Text Encoderも設定と一致すること。
 - 参照画像を1枚追加し、プロンプトを入力して5秒・1Mpxで生成が完了すること。
+- 動画プレビューも確認する場合は、動画プレビューをオンにし、選択中のモデルルートのVAEフォルダに `taeh3_decoder_int8.safetensors` があること、生成中にプレビューが表示されることを確認する。
 - 保存先にMP4が保存されること。META保存がONなら、そのMP4を「生成設定」エリアへドロップして設定を復元できること。参照メディアへの追加では設定を復元しないこと。
 - 問題がある場合は、画面のログと`scripts/doctor.cmd`の出力を確認する。診断結果は`user/doctor.json`に保存される。
 - コードの確認には`scripts/check.cmd`を使用する。
@@ -184,7 +186,7 @@ PikaのknotsはプリセットのForm Defaultsにあります。AnyFlowとBase�
 
 ## 更新・接続先
 
-- v0.5.24へ更新するときはWebUIとtelaを終了する。`setup.cmd` は選択中のCUDA版に一致する検証済みv0.5.19を認識し、確認後に旧版を `runtime/tela-v0.5.19-…` へ退避する。手動更新でも旧版への上書き展開や実行ファイル単体の差し替えは避ける。配布ZIPのサイズ・SHA-256は `scripts/setup/manifest.json`、展開後のDLLなどは `scripts/setup/runtime-hashes.json` と照合する。起動前に `runtime/tela/bin/tela.exe --version` で版を確認する。
+- v0.5.26へ更新するときはWebUIとtelaを終了する。`setup.cmd` は選択中のCUDA版に一致する検証済みの v0.5.19 または v0.5.24 を認識する。更新を確認すると新版を検証し、旧フォルダ全体を `runtime/tela-v<version>-…` へ退避する。入れ替えに失敗した場合は旧版への復元を試みる。配布版と一致しない場合は、既存の `runtime/tela` を手動で退避してから再実行する。手動更新でも上書き展開や実行ファイルだけの差し替えは避ける。配布ZIPは [マニフェスト](../../scripts/setup/manifest.json)、展開後のファイルは [ランタイムのハッシュ一覧](../../scripts/setup/runtime-hashes.json) と照合し、起動前に `runtime/tela/bin/tela.exe --version` を確認する。
 
 - `setup.cmd` で取得したモデルは `user/tela-data/models/` に置かれる。既存のモデルルートが外部の場合は、必要な参照先をWebUIで設定する。中断した取得は同じ項目を選び直せば `user/setup/` の部分ファイルから再開できる。ログも同じ場所に保存される。再実行時も依存関係を導入してビルドする。設定と既存ファイルは上書きしない。
 
@@ -207,10 +209,11 @@ PikaのknotsはプリセットのForm Defaultsにあります。AnyFlowとBase�
 | テキストエンコーダー | [qwen3vl_32b_minimax_h3_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors) | `user/tela-data/models/text_encoders/` |
 | 映像VAE | [minimax_h3_video_vae_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_video_vae_int8_convrot.safetensors) | `user/tela-data/models/vae/` |
 | 音声VAE | [minimax_h3_audio_vae_fp32.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_audio_vae_fp32.safetensors) | `user/tela-data/models/vae/` |
+| 動画プレビュー用（任意） | [taeh3_decoder_int8.safetensors](https://huggingface.co/sfumato-ai/TAEH3/resolve/1325c1f372f703224086073c3b1596985d0d172b/taeh3_decoder_int8.safetensors)（約9.9 MB、サイズ・ハッシュは[マニフェストの `taeh3` 項目](../../scripts/setup/manifest.json)） | `user/tela-data/models/vae/` |
 | 映像エンコード用（任意） | [minimax_h3_video_vae_fp16.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_video_vae_fp16.safetensors) | `user/tela-data/models/vae/` |
 | LoRA（任意） | [FL2V・Ref2V用LoRA一覧](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/loras) | `user/tela-data/models/loras/` |
 
-Pikaで始める場合は、Singularity、Pika LoRA、テキストエンコーダー、映像VAE、音声VAEの5ファイルを用意する。AnyFlow 2.0とBaseの重みやFL2VAチェックポイントは利用する場合のみ取得する。
+Pikaで始める場合は、Singularity、Pika LoRA、テキストエンコーダー、映像VAE、音声VAEの5ファイルを用意する。動画プレビューを使う場合は別途TAEH3を追加する（`setup.cmd` の動画推奨セットに含まれる）。外部モデルルートを使う場合も、そのルートのVAEフォルダに一致するファイルがあれば再取得しない。AnyFlow 2.0とBaseの重みやFL2VAチェックポイントは利用する場合のみ取得する。
 
 ### 任意モデル
 
@@ -222,6 +225,6 @@ Pikaで始める場合は、Singularity、Pika LoRA、テキストエンコー�
 
 ### 実行ファイル
 
-- tela: [v0.5.24リリース](https://github.com/sfumato-ai/tela/releases/tag/v0.5.24)
+- tela: [公式 v0.5.26 リリース](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26)（対象版・Windows CUDA別のZIPは[マニフェスト](../../scripts/setup/manifest.json)に従う）
 - Node.js: [v24.16.0 Windows x64 ZIP](https://nodejs.org/dist/v24.16.0/)
 - FFmpeg / ffprobe: [FFmpegダウンロード案内](https://ffmpeg.org/download.html)のWindows配布元
