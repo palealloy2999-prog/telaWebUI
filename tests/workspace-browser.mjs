@@ -163,7 +163,7 @@ async function exerciseWorkspace() {
       (await wait(() => find(name), name)).click();
       await new Promise((r) => setTimeout(r, 130));
     };
-    await wait(() => find('動画生成'), 'load');
+    await wait(() => find('Video'), 'load');
     if (!sessionStorage.test) {
       const real = window.fetch;
       const referenceReads = () =>
@@ -198,7 +198,7 @@ async function exerciseWorkspace() {
         () => document.querySelector('.history h2 .counter')?.textContent === '10',
         'retained history',
       );
-      await tab('設定');
+      await tab('Settings');
       const restoreDefaults = await wait(
         () =>
           [...document.querySelectorAll('.preset-settings button')].find(
@@ -282,14 +282,14 @@ async function exerciseWorkspace() {
       cleanup.click();
       window.confirm = confirm;
       if (!question.includes('10分')) throw Error('reference cleanup confirmation');
-      await tab('動画生成');
+      await tab('Video');
       await tab('Run');
       await wait(() => received, 'job response');
-      if (find('画像生成')) throw Error('tab lock lost during submit');
-      await tab('設定');
+      if (find('Image')) throw Error('tab lock lost during submit');
+      await tab('Settings');
       release();
       if (referenceReads()) throw Error('inactive image workspace fetched media');
-      await tab('画像生成');
+      await tab('Image');
       await wait(() => referenceReads() === 1, 'deferred image reference');
       const done = async (n) => {
         for (let i = 0; i < 180; i++) {
@@ -302,15 +302,15 @@ async function exerciseWorkspace() {
         throw Error('jobs timeout');
       };
       if (document.querySelector('.video-preview')) throw Error('image workspace preview');
-      await tab('動画生成');
+      await tab('Video');
       await wait(() => previewReads === 1, 'first preview');
       const stage = () => document.querySelector('.current-jobs .video-stage');
       const height = stage().offsetHeight;
       if (!height || !stage().querySelector('.video-placeholder')?.offsetWidth)
         throw Error('missing video placeholder');
-      await tab('画像生成');
+      await tab('Image');
       if (document.querySelector('.video-preview')) throw Error('preview leaked into image');
-      await tab('動画生成');
+      await tab('Video');
       await wait(
         () => document.querySelector('.video-preview small')?.textContent.endsWith('linear)'),
         'linear preview',
@@ -411,7 +411,7 @@ async function exerciseWorkspace() {
       }
       if (stage().offsetHeight !== height || !stage().querySelector('video'))
         throw Error('MP4 resized video area');
-      await tab('設定');
+      await tab('Settings');
       const previewToggle = document.querySelector('.runtime-settings #video-preview');
       if (
         !previewToggle.offsetWidth ||
@@ -420,9 +420,9 @@ async function exerciseWorkspace() {
         throw Error('runtime preview setting');
       if (!previewToggle.checked) throw Error('preview default');
       previewToggle.click();
-      await tab('画像生成');
+      await tab('Image');
       await tab('Run');
-      await tab('動画生成');
+      await tab('Video');
       const list = await done(2);
       for (const [mode, seed, mp, prompt] of [
         ['T2VA', 42, 2, 't2vacase'],
@@ -466,9 +466,9 @@ async function exerciseWorkspace() {
     );
     if (document.querySelector('.runtime-settings #video-preview').checked)
       throw Error('preview preference');
-    await tab('設定');
+    await tab('Settings');
     document.querySelector('.runtime-settings #video-preview').click();
-    await tab('動画生成');
+    await tab('Video');
     const replay = [...document.querySelectorAll('.job-card button')].find(
       (button) => button.offsetWidth && button.textContent.trim() === '同じ条件で再実行',
     );
@@ -488,14 +488,14 @@ async function exerciseWorkspace() {
     for (const url of buffered) {
       if (await fetch(url).catch(() => null)) throw Error('preview URL retained after abort');
     }
-    await tab('画像生成');
+    await tab('Image');
     await wait(() => has('imagecase'), 'reload image');
-    await tab('動画生成');
+    await tab('Video');
     await wait(() => has('t2vacase'), 'switch back');
     const seed = () => document.querySelector('.parameters input[max="4294967295"]').value;
     const originalPreset = document.querySelector('.preset-box select').value;
     if (seed() !== '42') throw Error('incorrect restored video seed');
-    await tab('画像生成');
+    await tab('Image');
     const imageSeed = document.querySelector('.parameters input[max="4294967295"]');
     const changeSeed = (value) => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(
@@ -505,11 +505,11 @@ async function exerciseWorkspace() {
       imageSeed.dispatchEvent(new Event('input', { bubbles: true }));
     };
     changeSeed('78');
-    await tab('動画生成');
+    await tab('Video');
     if (seed() !== '42') throw Error('edited image seed leaked into video');
-    await tab('画像生成');
+    await tab('Image');
     if (seed() !== '78') throw Error('image seed edit lost across tabs');
-    await tab('動画生成');
+    await tab('Video');
     const file = new File([await (await fetch('/sample.mp4')).blob()], 'sample.mp4', {
       type: 'video/mp4',
     });
@@ -536,12 +536,12 @@ async function exerciseWorkspace() {
     window.confirm = () => true;
     drop();
     await wait(() => has('restored case') && seed() === '999', 'explicit restore');
-    await tab('画像生成');
+    await tab('Image');
     if (!has('imagecase') || seed() !== '78') throw Error('image changed during MP4 restore');
     drop();
     await new Promise((resolve) => setTimeout(resolve, 200));
     if (!has('imagecase') || seed() !== '78') throw Error('opposite META accepted');
-    await tab('設定');
+    await tab('Settings');
     await wait(() => document.getElementById('history-image'), 'history settings');
     if (!document.getElementById('image-output') || !document.querySelector('.preset-settings'))
       throw Error('settings missing');

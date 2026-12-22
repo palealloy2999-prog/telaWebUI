@@ -199,7 +199,7 @@ export default function App() {
                     setTab('generate');
                   }}
                 >
-                  {tr(isImage ? 'imageTab' : 'generate')}
+                  {isImage ? 'Image' : 'Video'}
                 </button>
               ))}
               <button
@@ -207,7 +207,7 @@ export default function App() {
                 aria-current={tab === 'settings' ? 'page' : undefined}
                 onClick={() => setTab('settings')}
               >
-                {tr('settings')} {dirty && <span className="badge">{tr('unsaved')}</span>}
+                Settings {dirty && <span className="badge">{tr('unsaved')}</span>}
               </button>
             </nav>
           </div>
