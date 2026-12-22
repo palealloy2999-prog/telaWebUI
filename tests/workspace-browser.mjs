@@ -306,7 +306,8 @@ async function exerciseWorkspace() {
       await wait(() => previewReads === 1, 'first preview');
       const stage = () => document.querySelector('.current-jobs .video-stage');
       const height = stage().offsetHeight;
-      if (!height || !stage().querySelector('.video-placeholder')?.offsetWidth)
+      const placeholder = stage().querySelector('.preview-placeholder');
+      if (!height || !placeholder?.offsetWidth || placeholder.textContent !== 'VIDEO PREVIEW')
         throw Error('missing video placeholder');
       await tab('Image');
       if (document.querySelector('.video-preview')) throw Error('preview leaked into image');
@@ -321,7 +322,7 @@ async function exerciseWorkspace() {
       if (!strip || strip.style.width !== '200%') throw Error('stale preview replaced the strip');
       if (
         stage().offsetHeight !== height ||
-        stage().querySelector('.video-placeholder').offsetWidth
+        stage().querySelector('.preview-placeholder').offsetWidth
       )
         throw Error('preview resized video area');
       const previewPlayer = stage().querySelector('.preview-strip');
@@ -421,6 +422,10 @@ async function exerciseWorkspace() {
       if (!previewToggle.checked) throw Error('preview default');
       previewToggle.click();
       await tab('Image');
+      await wait(
+        () => document.querySelector('.current-jobs .empty-state')?.textContent === 'IMAGE PREVIEW',
+        'image placeholder',
+      );
       await tab('Run');
       await tab('Video');
       const list = await done(2);

@@ -131,6 +131,7 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
   );
   let nativeSecret;
   const app = await createLauncher(root, {
+    start: true,
     spawnEngine(exe, args, options) {
       nativeSecret = options.env.TELA_API_KEY;
       assert.equal(options.shell, false);
@@ -146,8 +147,6 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
     },
     readGpuMemory: async () => ({ usedMiB: 12, totalMiB: 100 }),
   });
-  app.server.listen(port, '127.0.0.1');
-  await once(app.server, 'listening');
   t.after(async () => {
     await app.close();
     mock.closeAllConnections();
@@ -155,6 +154,8 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
     await fs.rm(root, { recursive: true, force: true });
   });
   const base = `http://127.0.0.1:${port}`;
+  const duplicate = await createLauncher(root, { start: true, build: true });
+  assert.equal(duplicate, null);
   const cache = base + '/launcher/cache';
   assert.deepEqual(await (await uiFetch(cache)).json(), { tmp: 0, prompts: 0, weights: 0 });
   const clear = (scope) => uiFetch(cache, { method: 'DELETE', body: JSON.stringify({ scope }) });
@@ -163,15 +164,26 @@ test('launcher streams SSE, forwards large bodies/ranges and protects local mana
   assert.equal((await clear('references')).status, 409);
   const invalid = await uiFetch(base + '/launcher/validate-path', { method: 'POST', body: '{' });
   assert.equal(invalid.status, 400);
-  assert.deepEqual(Object.keys(await invalid.json()), ['error']);
+  assert.deepEqual(await invalid.json(), {
+    error: 'JSONの形式が不正です',
+    errorCode: 'serverJson',
+  });
+  const diagnostics = t.mock.method(console, 'error', () => {});
   const broken = t.mock.method(fs, 'opendir', async () => {
-    throw Error('private diagnostic');
+    throw Error('private diagnostic X-API-Key: hidden-secret');
   });
   const failure = await uiFetch(base + '/launcher/browse', { headers: await sessionHeaders(base) });
   broken.mock.restore();
+  const detail = diagnostics.mock.calls.at(-1).arguments.join(' ');
+  diagnostics.mock.restore();
+  assert.match(detail, /private diagnostic.*\n\s+at /);
+  assert.doesNotMatch(detail, /hidden-secret/);
   assert.equal(failure.status, 500);
   const message = await failure.json();
-  assert.deepEqual(Object.keys(message), ['error']);
+  assert.deepEqual(message, {
+    error: 'ランチャーの内部処理に失敗しました',
+    errorCode: 'serverInternal',
+  });
   assert.ok(!message.error.includes('private diagnostic'));
   const denied = t.mock.method(fs, 'opendir', async () => {
     throw Object.assign(Error('private path'), { code: 'EACCES' });
@@ -521,4 +533,37 @@ test('HTTP response reader handles plain text, HTML, empty errors and both JSON 
       /bad input/,
     );
   await assert.rejects(readResponse(new Response('html')), /invalid JSON/);
+});
+
+test('unrelated listener is not treated as an existing WebUI', async (t) => {
+  const { listen } = await import('../launcher/listen.mjs');
+  const unrelated = http.createServer((req, res) => res.writeHead(200).end());
+  unrelated.listen(0, '127.0.0.1');
+  await once(unrelated, 'listening');
+  t.after(() => unrelated.close());
+  await assert.rejects(listen(http.createServer(), unrelated.address().port), /使用中/);
+});
+
+test('UI fingerprint detects source changes without Git or a version bump', async (t) => {
+  const { uiCurrent, uiFingerprint } = await import('../scripts/ui-build.mjs');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'tela 画面-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  for (const name of ['dist', 'webui/src', 'shared'])
+    await fs.mkdir(path.join(root, name), { recursive: true });
+  const index = path.join(root, 'dist/index.html');
+  await fs.writeFile(index, 'ok');
+  assert.equal(await uiCurrent(root), false);
+  const stamp = async () =>
+    fs.writeFile(path.join(root, 'dist/.ui-build'), await uiFingerprint(root));
+  for (const file of ['webui/src/App.tsx', 'shared/job-state.mjs', 'webui/package.json']) {
+    const source = path.join(root, file);
+    await fs.writeFile(source, 'v1');
+    await stamp();
+    assert.equal(await uiCurrent(root), true);
+    await fs.writeFile(source, 'v2');
+    assert.equal(await uiCurrent(root), false);
+  }
+  await stamp();
+  await fs.unlink(index);
+  assert.equal(await uiCurrent(root), false);
 });

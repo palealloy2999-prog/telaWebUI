@@ -1,6 +1,7 @@
+import { localizeError } from './response.mjs';
 import { isActiveJob, isPendingJob, isHistoryJob } from '../../shared/job-state.mjs';
 import { errorMessage } from './ui-utils';
-import { JobCard } from './JobCard';
+import { JobCard, PreviewPlaceholder } from './JobCard';
 import { GenerationSettings } from './GenerationSettings';
 import { PromptPanel } from './PromptPanel';
 import { HistoryPanel } from './HistoryPanel';
@@ -235,7 +236,7 @@ export default function App() {
         )}
         {launchError && (
           <div role="alert" className="warning">
-            {launchError}
+            {localizeError(launchError)}
           </div>
         )}
         <div hidden={tab !== 'generate'}>
@@ -288,8 +289,7 @@ export default function App() {
                 </div>
               ) : (
                 <div className={image ? 'empty-state' : 'video-stage empty-state'}>
-                  <span>◇</span>
-                  <p>{tr('emptyJobs')}</p>
+                  <PreviewPlaceholder image={image} />
                 </div>
               )}
             </section>

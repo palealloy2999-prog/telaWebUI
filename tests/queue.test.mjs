@@ -1,3 +1,6 @@
+import http from 'node:http';
+import { once } from 'node:events';
+import { createNativeClient } from '../launcher/native-client.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createQueue } from '../launcher/queue.mjs';
@@ -301,4 +304,73 @@ test('startup failures and save failures are visible without losing following jo
   assert.equal(queue.list()[1].saveError, 'disk full');
   assert.equal(submitted, 1);
   await queue.close();
+});
+
+test('progress retries are consecutive, bounded, and never resubmit or restart a healthy job', async () => {
+  for (const scenario of ['transient', 'persistent', 'dead', 'cancel', 'missing']) {
+    let polls = 0,
+      submissions = 0,
+      recoveries = 0,
+      cancellations = 0;
+    const q = createQueue({
+      prepare: async () => ({}),
+      submit: async () => {
+        submissions++;
+        return { id: 'x', status: 'in_progress' };
+      },
+      running: () => scenario !== 'dead',
+      pause: async () => {},
+      video: async (id) => {
+        assert.equal(id, 'x');
+        polls++;
+        if (scenario === 'transient' && [1, 2, 5, 8].includes(polls))
+          return { id, status: polls === 8 ? 'completed' : 'in_progress' };
+        if (scenario === 'cancel') q.cancel('a');
+        throw Object.assign(new Error('lost'), { status: scenario === 'missing' ? 404 : 503 });
+      },
+      finish: async () => {},
+      cancel: async () => {
+        cancellations++;
+      },
+      recover: async () => {
+        recoveries++;
+      },
+    });
+    q.add(record('a'), {}, {}, {});
+    await until(() => !q.active());
+    assert.equal(submissions, 1);
+    assert.equal(polls, scenario === 'transient' ? 8 : scenario === 'persistent' ? 3 : 1);
+    assert.equal(recoveries, ['transient', 'cancel'].includes(scenario) ? 0 : 1);
+    assert.equal(cancellations, scenario === 'cancel' ? 1 : 0);
+    assert.equal(q.list()[0].status, scenario === 'transient' ? 'completed' : 'failed');
+  }
+});
+
+test('a dropped third HTTP progress request preserves the native job', async (t) => {
+  const paths = [],
+    delays = [];
+  const server = http.createServer((req, res) => {
+    paths.push(req.url);
+    if (paths.length === 3) return res.destroy();
+    res.end(
+      JSON.stringify({ id: 'same', status: paths.length >= 4 ? 'completed' : 'in_progress' }),
+    );
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const client = createNativeClient(() => ({ port: server.address().port, key: 'test' }));
+  const q = createQueue({
+    prepare: async () => ({}),
+    running: () => true,
+    submit: async () => ({ id: 'same', status: 'in_progress' }),
+    video: (id) => client.nativeRequest('/v1/videos/' + id),
+    pause: async (ms) => delays.push(ms),
+    finish: async () => {},
+  });
+  q.add(record('a'), {}, {}, {});
+  await until(() => !q.active());
+  assert.equal(q.list()[0].status, 'completed');
+  assert.deepEqual(paths, Array(4).fill('/v1/videos/same'));
+  assert.deepEqual(delays, [500, 500, 500, 1000]);
 });

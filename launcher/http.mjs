@@ -1,3 +1,4 @@
+import { serverError } from '../shared/server-errors.mjs';
 import { InputError } from '../shared/input-error.mjs';
 import fs from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
@@ -9,6 +10,10 @@ export const json = (res, status, body) => {
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
   });
+  if (status >= 400 && body?.error) {
+    const detail = serverError(body.error?.message ?? body.error);
+    if (detail) body = { ...body, ...detail };
+  }
   res.end(JSON.stringify(body));
 };
 export async function body(req, limit = 2 * 1024 * 1024) {
@@ -64,12 +69,25 @@ export async function serveStatic(root, req, res, route) {
       .pipe(res);
 }
 export function sendError(res, e, log) {
+  const expected =
+    e instanceof InputError ||
+    e instanceof URIError ||
+    ['ENOENT', 'EACCES', 'EPERM'].includes(e?.code);
+  if (!expected) {
+    const label = 'Launcher error: ' + (e?.code ?? e?.name ?? 'Unknown');
+    log(label);
+    // The UI log is served over HTTP. Keep private diagnostics in the local console.
+    const detail = String(e?.stack || e?.message || e).replace(
+      /((?:authorization|x-api-key|x-tela-session|token|password|api[_-]?key)["']?\s*[:=]\s*["']?(?:Bearer\s+)?)[^"'\s&,]+/gi,
+      '$1[redacted]',
+    );
+    console.error(label, detail.slice(0, 16384));
+  }
   if (res.headersSent) return res.destroy();
   if (e instanceof InputError || e instanceof URIError) return json(res, 400, { error: e.message });
   if (e?.code === 'ENOENT')
     return json(res, 404, { error: '指定されたファイルまたはフォルダがありません' });
   if (['EACCES', 'EPERM'].includes(e?.code))
     return json(res, 403, { error: 'ファイルまたはフォルダへのアクセスが拒否されました' });
-  log('Launcher error: ' + (e?.code ?? e?.name ?? 'Unknown'));
   json(res, 500, { error: 'ランチャーの内部処理に失敗しました' });
 }

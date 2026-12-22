@@ -1,4 +1,6 @@
-import ja from './locales/ja.json' with { type: 'json' };
+import ui from './locales/ja.json' with { type: 'json' };
+import errors from './locales/errors/ja.json' with { type: 'json' };
+const ja = { ...ui, text: { ...ui.text, ...errors } };
 const catalogs = new Map([[ja.locale, ja]]);
 const listeners = new Set();
 let language = ja.locale;

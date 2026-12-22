@@ -3,11 +3,15 @@ import { InputError } from '../shared/input-error.mjs';
 import { isDeepStrictEqual } from 'node:util';
 import { jobUpdates } from './job-updates.mjs';
 
+const pollDelays = [500, 1000, 2000];
+
 // One native job at a time: a queued request owns its preset and payload.
 export function createQueue({
   prepare,
   submit,
   video,
+  running = () => true,
+  log = () => {},
   cancel,
   finish,
   recover = async () => {},
@@ -31,6 +35,24 @@ export function createQueue({
   let pumping = false;
   let closed = false;
   const snapshot = (entry) => structuredClone(entry.record);
+  // Only the read-only status request can be repeated. Each success resets the budget.
+  async function nextProgress(entry, previous) {
+    for (const [attempt, delay] of pollDelays.entries()) {
+      await pause(delay);
+      if (entry.cancelled || closed) return previous;
+      try {
+        return await video(previous.id);
+      } catch (error) {
+        if (entry.cancelled || closed) return previous;
+        const permanent =
+          error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status);
+        if (permanent || !running() || attempt + 1 === pollDelays.length) throw error;
+        log(
+          `Progress poll failed (${attempt + 1}/${pollDelays.length}), retrying: ${error.name} ${error.status ?? ''}`,
+        );
+      }
+    }
+  }
   async function pump() {
     if (pumping || closed) return;
     pumping = true;
@@ -108,8 +130,7 @@ export function createQueue({
               onChange();
             }
             if (['completed', 'failed'].includes(result.status)) break;
-            await pause(500);
-            if (!entry.cancelled && !closed) result = await video(result.id);
+            result = await nextProgress(entry, result);
           }
           entry.record.completedAt = Date.now();
           if (entry.cancelled)

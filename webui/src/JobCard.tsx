@@ -1,3 +1,4 @@
+import { localizeError } from './response.mjs';
 import { isCancellableJob, isSavingJob } from '../../shared/job-state.mjs';
 import { errorMessage } from './ui-utils';
 import { tr, locale } from './i18n.mjs';
@@ -23,6 +24,10 @@ const statusNames = () => ({
   completed: tr('complete'),
   failed: tr('failed'),
 });
+
+export function PreviewPlaceholder({ image = false }: { image?: boolean }) {
+  return <div className="preview-placeholder">{image ? 'IMAGE PREVIEW' : 'VIDEO PREVIEW'}</div>;
+}
 
 type Props = {
   job: JobRecord;
@@ -93,7 +98,7 @@ export function JobCard({
                 totalFrames={job.result?.frames || job.params.frames}
               />
             )}
-          <span className="video-placeholder">{tr('videoPlaceholder')}</span>
+          <PreviewPlaceholder />
         </div>
       )}
       <div className="section-title">
@@ -157,10 +162,10 @@ export function JobCard({
       {isSavingJob(job) && <p className="hint">{tr('savingAuto')}</p>}
       {job.saveError && (
         <p className="inline-warning">
-          {tr('saveFailed')} {job.saveError}
+          {tr('saveFailed')} {localizeError(job.saveError)}
         </p>
       )}
-      {job.error && <p className="inline-warning">{job.error}</p>}
+      {job.error && <p className="inline-warning">{localizeError(job.error)}</p>}
       <p className="job-prompt">{job.prompt}</p>
       <div className="job-meta">
         {job.params.mode && <span>{job.params.mode}</span>}

@@ -1,5 +1,21 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { serverMessages } from '../shared/server-errors.mjs';
+
+// Keep the existing text catalog on the wire, including for older clients.
+async function addErrors(directory, code, text) {
+  const file = path.join(directory, 'errors', code + '.json');
+  try {
+    if (!(await fs.lstat(file)).isFile()) return;
+    const messages = JSON.parse((await fs.readFile(file, 'utf8')).replace(/^\uFEFF/, ''));
+    if (!strings(messages)) return;
+    for (const [key, value] of Object.entries(messages)) {
+      if (Object.hasOwn(serverMessages, key) && value.trim()) text[key] = value;
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') console.warn('Skipping errors/' + code + ': ' + error.message);
+  }
+}
 
 function strings(group) {
   return (
@@ -18,6 +34,7 @@ export async function readCatalogs(root) {
     throw error;
   });
   const catalogs = new Map();
+  const hasErrors = files.some((entry) => entry.name === 'errors' && entry.isDirectory());
   for (const entry of files.sort((a, b) => a.name.localeCompare(b.name))) {
     if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
     try {
@@ -33,7 +50,9 @@ export async function readCatalogs(root) {
       )
         continue;
       const [code] = Intl.getCanonicalLocales(locale);
-      if (!catalogs.has(code)) catalogs.set(code, { locale, name: name.trim(), text, help });
+      if (catalogs.has(code)) continue;
+      if (hasErrors) await addErrors(directory, code, text);
+      catalogs.set(code, { locale, name: name.trim(), text, help });
     } catch (error) {
       // A broken optional file must not prevent the other languages from loading.
       console.warn('Skipping ' + entry.name + ': ' + error.message);

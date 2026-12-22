@@ -81,10 +81,12 @@ export function createNativeClient(endpoint) {
       body: data === undefined ? undefined : JSON.stringify(data),
       signal: AbortSignal.timeout(30000),
     });
-    const value = await response.json();
-    if (!response.ok)
-      throw new Error(value.error?.message || value.error || 'telaへの通信に失敗しました');
-    return value;
+    if (response.ok) return response.json();
+    const value = await response.json().catch(() => null);
+    throw Object.assign(
+      new Error(value?.error?.message || value?.error || 'telaへの通信に失敗しました'),
+      { status: response.status },
+    );
   }
   return { nativeFetch, nativeRequest, proxy };
 }

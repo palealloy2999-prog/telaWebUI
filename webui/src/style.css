@@ -843,12 +843,14 @@ nav button.selected {
   background: #0b100d;
 }
 
-.video-placeholder {
+.preview-placeholder {
   font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.18em;
   color: var(--soft);
 }
 
-.video-placeholder:not(:only-child) {
+.video-stage > .preview-placeholder:not(:only-child) {
   display: none;
 }
 

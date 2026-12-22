@@ -16,7 +16,8 @@ import { manageCache } from './cache.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { listen } from './listen.mjs';
+import { ensureBuild } from '../scripts/ui-build.mjs';
 import { createCpuUsageReader, createGpuMemoryReader } from './memory.mjs';
 import { createSavedArtifacts } from './saved-videos.mjs';
 import { initializeUserData } from './user-data.mjs';
@@ -31,7 +32,14 @@ import { body, json, serveStatic, sendError } from './http.mjs';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export async function createLauncher(
   root = ROOT,
-  { readGpuMemory = createGpuMemoryReader(), spawnEngine = spawn, development = false } = {},
+  {
+    readGpuMemory = createGpuMemoryReader(),
+    spawnEngine = spawn,
+    development = false,
+    start = false,
+    build = false,
+    browser = false,
+  } = {},
 ) {
   const logs = [];
   const log = (line) => {
@@ -39,12 +47,53 @@ export async function createLauncher(
     if (logs.length > 2000) logs.splice(0, logs.length - 2000);
   };
 
-  const {
-    userDir,
-    configFile,
-    presetsDir,
-    config: stored,
-  } = await initializeUserData(root, { log, checkConfig: validateConfig });
+  const data = await initializeUserData(root, { log, checkConfig: validateConfig });
+  const { webPort } = data.config;
+  const server = http.createServer();
+  const pending = (req, res) => {
+    if (req.method === 'HEAD' && req.url === '/launcher/instance')
+      res.setHeader('X-Tela-WebUI', 'starting');
+    res.writeHead(503).end();
+  };
+  if (start) {
+    server.on('request', pending);
+    if (!(await listen(server, webPort))) {
+      console.log('tela WebUIはすでに起動しています。');
+      if (browser) await openBrowser(webPort);
+      return null;
+    }
+  }
+  try {
+    if (build) await ensureBuild(root);
+    const launcher = await assemble({
+      root,
+      server,
+      data,
+      readGpuMemory,
+      spawnEngine,
+      development,
+      logs,
+      log,
+    });
+    server.off('request', pending);
+    return launcher;
+  } catch (error) {
+    if (server.listening) server.close();
+    throw error;
+  }
+}
+
+async function assemble({
+  root,
+  server,
+  data,
+  readGpuMemory,
+  spawnEngine,
+  development,
+  logs,
+  log,
+}) {
+  const { userDir, configFile, presetsDir, config: stored } = data;
   const readCpuUsage = createCpuUsageReader();
   readCpuUsage();
   const savedArtifacts = await createSavedArtifacts(userDir, log);
@@ -102,6 +151,8 @@ export async function createLauncher(
       void history.write().catch((error) => log(error.message));
     },
     prepare: tela.prepare,
+    log,
+    running: () => tela.running,
     submit: (payload, signal, kind) =>
       submitNative({ nativeRequest, nativeFetch, userDir }, payload, signal, kind),
     video: (id) => nativeRequest(`/v1/videos/${encodeURIComponent(id)}`),
@@ -140,7 +191,7 @@ export async function createLauncher(
   });
   let referenceUsers = 0;
   let cleaning = false;
-  const server = http.createServer(async (req, res) => {
+  server.on('request', async (req, res) => {
     let usingReferences = false;
     try {
       const url = new URL(req.url, `http://127.0.0.1:${webPort}`),
@@ -148,6 +199,10 @@ export async function createLauncher(
         method = req.method;
       const access = authorize(req, route);
       if (!access) return json(res, 403, { error: 'WebUI session or origin rejected' });
+      if (method === 'HEAD' && route === '/launcher/instance') {
+        res.writeHead(204, { 'X-Tela-WebUI': 'ready' }).end();
+        return;
+      }
       if (access !== true) return json(res, 200, access);
       if (
         route === '/launcher/references' ||
@@ -243,14 +298,22 @@ export async function createLauncher(
   };
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const launcher = await createLauncher(ROOT, {
-    development: process.argv.includes('--dev'),
-  });
-  launcher.server.listen(launcher.port, '127.0.0.1');
-  await once(launcher.server, 'listening');
-  console.log(`tela WebUI: http://127.0.0.1:${launcher.port}`);
-  if (process.argv.includes('--open-browser')) {
-    void openBrowser(launcher.port).catch((error) => console.error(error.message));
+  try {
+    const launcher = await createLauncher(ROOT, {
+      development: process.argv.includes('--dev'),
+      start: true,
+      build: process.argv.includes('--ensure-build'),
+      browser: process.argv.includes('--open-browser'),
+    });
+    if (launcher) {
+      console.log(`tela WebUI: http://127.0.0.1:${launcher.port}`);
+      if (process.argv.includes('--open-browser')) {
+        void openBrowser(launcher.port).catch((error) => console.error(error.message));
+      }
+      installShutdown(launcher);
+    }
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
   }
-  installShutdown(launcher);
 }
