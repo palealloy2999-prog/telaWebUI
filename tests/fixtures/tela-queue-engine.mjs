@@ -6,6 +6,7 @@ import { mp4 } from './mp4.mjs';
 const port = Number(process.argv[process.argv.indexOf('--listen') + 1].split(':')[1]);
 const jobs = new Map();
 const previewId = 'vid_00000001_abcdef01';
+const singleId = 'vid_00000002_abcdef02';
 const server = http.createServer(async (req, res) => {
   res.setHeader('Content-Type', 'application/json');
   if (!process.env.TELA_API_KEY || req.headers['x-api-key'] !== process.env.TELA_API_KEY) {
@@ -29,6 +30,7 @@ const server = http.createServer(async (req, res) => {
     const p = JSON.parse(Buffer.concat(chunks));
     if (
       p.preview !== undefined ||
+      p.preview_frames !== undefined ||
       p.steps !== undefined ||
       p.frames !== undefined ||
       p.audio !== undefined ||
@@ -66,18 +68,22 @@ const server = http.createServer(async (req, res) => {
     }
     const job = { id: payload.prompt, status: 'in_progress', progress: 10, elapsed_s: 0 };
     if (job.id === 't2vacase' && payload.preview === 'vae:fps=6') {
-      job.id = previewId;
-      job.preview = {
-        available: true,
-        revision: 1,
-        frame_count: 2,
-        frame_width: 1,
-        frame_height: 2,
-        source: 'linear',
-        step: 3,
-        steps: 8,
-        fps: 0,
-      };
+      job.id = payload.preview_frames === 6 ? previewId : singleId;
+      if (job.id === singleId) {
+        Object.assign(job, { preview_available: true, preview_seq: 1 });
+        setTimeout(() => Object.assign(job, { preview_seq: 2, progress: 80 }), 2200);
+      } else
+        job.preview = {
+          available: true,
+          revision: 1,
+          frame_count: 3,
+          frame_width: 1,
+          frame_height: 2,
+          source: 'linear',
+          step: 3,
+          steps: 8,
+          fps: 0,
+        };
     }
     if (job.preview)
       setTimeout(() => {
@@ -96,7 +102,7 @@ const server = http.createServer(async (req, res) => {
         Object.assign(job, { preview_available: true, preview_seq: 3, progress: 70 });
       }, 6600);
     if (job.preview) setTimeout(() => Object.assign(job, { preview_seq: 4, progress: 80 }), 8800);
-    if (job.preview && process.env.TEST_CLIP) {
+    if ((job.preview || job.preview_available) && process.env.TEST_CLIP) {
       const dir = path.join(process.env.TMP, 'tela_serve_' + process.pid + '_123');
       await mkdir(dir, { recursive: true });
       await copyFile(process.env.TEST_CLIP, path.join(dir, job.id + '.mp4'));
@@ -107,11 +113,12 @@ const server = http.createServer(async (req, res) => {
         if (jobs.has(job.id))
           Object.assign(job, { status: 'completed', progress: 100, elapsed_s: 0.05 });
       },
-      job.preview ? 11600 : payload.prompt === 'slow' ? 10000 : 50,
+      job.preview || job.preview_available ? 11600 : payload.prompt === 'slow' ? 10000 : 50,
     );
     res.end(JSON.stringify(job));
-  } else if (route === '/v1/videos/' + previewId + '/preview') {
-    const seq = jobs.get(previewId)?.preview_seq;
+  } else if ([previewId, singleId].some((id) => route === '/v1/videos/' + id + '/preview')) {
+    const current = jobs.get(route.split('/')[3]);
+    const seq = current?.preview?.revision ?? current?.preview_seq;
     if (seq) {
       res.setHeader('X-Tela-Preview-Seq', String(seq));
       res.setHeader('X-Tela-Preview-Step', String(seq + 1));

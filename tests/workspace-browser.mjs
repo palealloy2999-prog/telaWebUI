@@ -173,6 +173,7 @@ async function exerciseWorkspace() {
       let logReads = 0;
       let polls = 0;
       let previewReads = 0;
+      let mismatchRead = false;
       let releasePreview;
       const oldPreview = new Promise((resolve) => (releasePreview = resolve));
       let release,
@@ -181,12 +182,26 @@ async function exerciseWorkspace() {
       window.fetch = async (...args) => {
         if (String(args[0]).includes('/launcher/logs')) logReads++;
         if (String(args[0]).includes('/launcher/jobs?since=')) polls++;
-        if (String(args[0]).endsWith('/vid_00000001_abcdef01/preview') && ++previewReads === 1) {
+        const isPreview = String(args[0]).endsWith('/vid_00000001_abcdef01/preview');
+        if (isPreview && ++previewReads === 1) {
           // Force a stale 404 to arrive after a tab round-trip and a successful GET.
           await oldPreview;
           return new Response(null, { status: 404 });
         }
         const response = await real(...args);
+        if (isPreview && previewReads === 2) {
+          // The native worker published another strip between status and PNG reads.
+          const headers = new Headers(response.headers);
+          headers.set('X-Tela-Preview-Seq', '42');
+          const mismatch = new Response(response.body, { headers });
+          const blob = mismatch.blob.bind(mismatch);
+          mismatch.blob = async () => {
+            const image = await blob();
+            mismatchRead = true;
+            return image;
+          };
+          return mismatch;
+        }
         if (String(args[0]).endsWith('/launcher/jobs') && args[1]?.method === 'POST') {
           received = true;
           await hold;
@@ -312,6 +327,11 @@ async function exerciseWorkspace() {
       await tab('Image');
       if (document.querySelector('.video-preview')) throw Error('preview leaked into image');
       await tab('Video');
+      await wait(() => mismatchRead, 'mismatched preview received');
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      if (stage().querySelector('.video-preview')) throw Error('mismatched preview displayed');
+      await tab('Image');
+      await tab('Video');
       await wait(
         () => document.querySelector('.video-preview small')?.textContent.endsWith('linear)'),
         'linear preview',
@@ -319,7 +339,7 @@ async function exerciseWorkspace() {
       releasePreview();
       await new Promise((resolve) => setTimeout(resolve, 100));
       const strip = document.querySelector('.video-preview img');
-      if (!strip || strip.style.width !== '200%') throw Error('stale preview replaced the strip');
+      if (!strip || strip.style.width !== '300%') throw Error('stale preview replaced the strip');
       if (
         stage().offsetHeight !== height ||
         stage().querySelector('.preview-placeholder').offsetWidth
@@ -327,7 +347,7 @@ async function exerciseWorkspace() {
         throw Error('preview resized video area');
       const previewPlayer = stage().querySelector('.preview-strip');
       const animation = previewPlayer.getAnimations()[0];
-      if (animation.effect.getTiming().duration !== 2000) throw Error('linear fps');
+      if (animation.effect.getTiming().duration !== 3000) throw Error('linear fps');
       animation.pause();
       const checkFrame = (motion, time, index, count) => {
         motion.pause();
@@ -344,9 +364,10 @@ async function exerciseWorkspace() {
         if (Math.abs(new DOMMatrix(bar.transform).m11 - frame / 124) > 0.001)
           throw Error('preview timeline');
       };
-      checkFrame(animation, 0, 1, 2);
-      checkFrame(animation, 1100, 2, 2);
-      checkFrame(animation, 2000, 1, 2);
+      checkFrame(animation, 0, 1, 3);
+      checkFrame(animation, 1100, 2, 3);
+      checkFrame(animation, 2100, 3, 3);
+      checkFrame(animation, 3000, 1, 3);
       await wait(() => strip.style.width === '600%', 'VAE preview');
       if (previewPlayer.querySelector('small:not(.preview-position)')) throw Error('VAE label');
       const vae = previewPlayer.getAnimations()[0];
@@ -390,7 +411,7 @@ async function exerciseWorkspace() {
         });
       }
       await done(1);
-      if (previewReads !== 5) throw Error('preview revision count ' + previewReads);
+      if (previewReads !== 6) throw Error('preview revision count ' + previewReads);
       await wait(
         () =>
           !document.querySelector('.video-preview') &&
@@ -479,6 +500,8 @@ async function exerciseWorkspace() {
     );
     if (!replay) throw Error('missing replay');
     replay.click();
+    await wait(() => document.querySelector('.preview-sequence img'), 'single PNG replay');
+    if (document.querySelector('.preview-strip')) throw Error('strip leaked into next job');
     await wait(
       () => document.querySelectorAll('.preview-sequence img').length === 2,
       'second run previews',
@@ -563,6 +586,20 @@ execFileSync(
   ['-loglevel', 'error', '-f', 'lavfi', '-i', 'color=s=64x64:d=0.5', '-c:v', 'libx264', clip],
   { windowsHide: true },
 );
+// Only the first fake-engine request opts into the fork extension. Replay uses stock tela.
+const nativeFetch = globalThis.fetch;
+let optedIn = false;
+globalThis.fetch = (url, init) => {
+  if (url === 'http://127.0.0.1:' + config.telaPort + '/v1/videos' && init?.method === 'POST') {
+    const body = JSON.parse(init.body);
+    if ('preview_frames' in body) throw Error('unexpected production preview_frames');
+    if (body.preview && !optedIn) {
+      optedIn = true;
+      init = { ...init, body: JSON.stringify({ ...body, preview_frames: 6 }) };
+    }
+  }
+  return nativeFetch(url, init);
+};
 const launcher = await createLauncher(root, {
   readGpuMemory: async () => null,
   spawnEngine(exe, args, options) {
@@ -603,6 +640,7 @@ try {
   console.log(result);
   process.exitCode = result === 'PASS' ? 0 : 1;
 } finally {
+  globalThis.fetch = nativeFetch;
   chrome.kill();
   await launcher.close();
   await fs
