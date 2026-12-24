@@ -64,7 +64,7 @@ telaWebUI 是面向 MiniMax-H3 的本地 Web 界面和 Windows 启动器，使�
 
 ### 使用智能体辅助安装
 
-将[安装技能（SKILL，日语）](skill/tela-webui-setup/SKILL.md)提供给智能体，按说明选择下载内容、手动放置文件、首次启动并验证。
+将[安装技能（SKILL，日语）](skill/tela-webui-setup/SKILL.ja.md)提供给智能体，按说明选择下载内容、手动放置文件、首次启动并验证。
 
 ### 更新已有安装和连接设置
 

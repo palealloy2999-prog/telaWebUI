@@ -64,7 +64,7 @@ Use `start-ui-fork.cmd` for subsequent launches. Exit and run `start-ui.cmd` to 
 
 ### Agent-assisted setup
 
-Point your agent to the [setup skill](skill/tela-webui-setup/SKILL.md) (Japanese) for download selection, manual placement, first launch and verification.
+Point your agent to the [setup skill](skill/tela-webui-setup/SKILL.md) for download selection, manual placement, first launch and verification.
 
 ### Updating existing installations and connecting
 
