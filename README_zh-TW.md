@@ -64,7 +64,7 @@ telaWebUI 是專為 MiniMax-H3 設計的本機 Web 介面與 Windows 啟動器�
 
 ### 使用 AI 代理程式輔助安裝
 
-將[安裝技能（SKILL，日文）](skill/tela-webui-setup/SKILL.md)提供給 AI 代理程式，按說明選擇下載內容、手動放置檔案、首次啟動並驗證。
+將[安裝技能（SKILL，日文）](skill/tela-webui-setup/SKILL.ja.md)提供給 AI 代理程式，按說明選擇下載內容、手動放置檔案、首次啟動並驗證。
 
 ### 更新現有版本和連線設定
 

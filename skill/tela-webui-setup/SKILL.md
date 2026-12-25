@@ -1,42 +1,43 @@
 ---
 name: tela-webui-setup
-description: WindowsでtelaWebUIを導入するときに使用する。実行ファイル・モデルの配置、依存関係の導入、ビルド、初回設定と動作確認を行う。
+description: Set up telaWebUI on Windows. Place executables and models, install dependencies, build the UI, configure the first launch, and verify the installation.
 ---
 
-# telaWebUI 導入スキル
+# telaWebUI Setup Skill
 
-[palealloy2999-prog/telaWebUI](https://github.com/palealloy2999-prog/telaWebUI) をWindowsマシンに導入する手順。
-前提はWindows x64、NVIDIA GPU、対応ドライバー、Windows PowerShell 5.1、curl.exe、Git、Chromium系ブラウザ。
-利用者自身がセットアップする場合は [READMEの手動セットアップ](../../README.md#手動セットアップ) を案内する。エージェント向けの手動配置・確認は本スキルに従う。導入するバージョン・取得元・サイズ・SHA-256は、作業中のリビジョンの [セットアップのマニフェスト](../../scripts/setup/manifest.json) を正とする。ダウンロード前に既存モデルと空き容量を調べる。Pikaの標準5ファイルは約53.5 GBで、実行環境・キャッシュ・出力用の空き容量は別途必要。
+[Japanese version](SKILL.ja.md)
 
-## ライセンス
+Use this guide to set up [palealloy2999-prog/telaWebUI](https://github.com/palealloy2999-prog/telaWebUI) on Windows. You need Windows x64, an NVIDIA GPU with a compatible driver, Windows PowerShell 5.1, curl.exe, Git, and a Chromium-based browser.
+
+For users setting up the app themselves, see [Manual setup](../../README_en.md#manual-setup). For agent-assisted placement and verification, follow this guide. Use the [setup manifest](../../scripts/setup/manifest.json) at the revision being installed as the source of truth for versions, download sources, sizes, and SHA-256 hashes. Check for existing models and free disk space before downloading. The five standard Pika files take about 53.5 GB, not including the runtime, caches, or outputs.
+
+## Licenses
 
 - telaWebUI: [MIT](../../LICENSE)
-- tela: [同梱対象 v0.5.26 のライセンス](https://github.com/sfumato-ai/tela/blob/v0.5.26/LICENSE)
+- tela: [License for the bundled v0.5.26 release](https://github.com/sfumato-ai/tela/blob/v0.5.26/LICENSE)
 - MiniMax-H3: [MiniMax-H3 Community License Agreement](https://huggingface.co/Comfy-Org/MiniMax-H3)
 - pi-H3: [MiniMax-H3 Community License Agreement](https://huggingface.co/Lakonik/pi-H3)
-- その他の実行ファイル・モデル: [外部コンポーネント一覧](../../docs/licenses/THIRD_PARTY_NOTICES.md)および各配布元のライセンス表記
+- Other executables and models: [Third-party notices](../../docs/licenses/THIRD_PARTY_NOTICES.md) and the licenses from each distributor.
 
-## 1. WebUIの取得
+## 1. Get the WebUI
 
 ```powershell
 git clone https://github.com/palealloy2999-prog/telaWebUI.git
 cd telaWebUI
 ```
 
-取得済みの場合は既存の作業フォルダを使用する。以降の配置・設定はこのリポジトリを基準にする。
+If the repository is already cloned, reuse the existing checkout. Paths below are relative to its root.
 
-## 2. 実行ファイル・モデルの配置
+## 2. Place executables and models
 
-新規環境では、各配布元から実行ファイルとモデルを取得して次の場所へ配置する。
-チェックサムが公開されている配布物は照合する。telaはGPU・ドライバーに対応したWindows x64ビルドを選び、DLLや補助ファイルを含むアーカイブ内の構造を保持する。
+For a new installation, obtain the executables and models from their distributors and place them as shown. Verify any published checksums. Choose a tela Windows x64 build that supports the GPU and driver, and preserve the archive layout, including DLLs and supporting files.
 
 ```text
 telaWebUI/
   runtime/
-    node/             # Node.js v24.16.0 Windows x64 ZIPの中身一式
+    node/             # Node.js v24.16.0 Windows x64 ZIP contents
     tela/
-      bin/tela.exe    # マニフェスト指定版の配布物一式
+      bin/tela.exe    # full distribution pinned in the manifest
       assets/
       ...
     tools/
@@ -50,24 +51,21 @@ telaWebUI/
     vae/
       minimax_h3_video_vae_int8_convrot.safetensors
       minimax_h3_audio_vae_fp32.safetensors
-      taeh3_decoder_int8.safetensors  # 動画プレビュー用（任意）
+      taeh3_decoder_int8.safetensors  # video preview (optional)
     loras/
       pika_h3_flex_ref2va_v1_bf16.safetensors
-    refmods/          # RefMod（任意）
-    llm/              # GGUF（任意）
-    plato_keys/       # 小型テキストエンコーダーを使用する場合
+    refmods/          # RefMod (optional)
+    llm/              # GGUF (optional)
+    plato_keys/       # for smaller text encoders
 ```
 
-モデルの入手先は末尾の一覧を参照する。標準構成ではQwen3-VL-32Bを使用するためPlato Keyは通常不要。
-2B・4B・8Bのテキストエンコーダーを使用する場合は、対応するPlato Keyを`user/tela-data/models/plato_keys/`へ配置してプリセットで選択する。
-映像エンコード専用の`minimax_h3_video_vae_fp16.safetensors`は任意で、未配置の場合はINT8版に含まれるエンコーダーを使用する。
+See [Downloads](#downloads) for model sources. The standard setup uses Qwen3-VL-32B and generally does not need a Plato Key. For a 2B, 4B, or 8B text encoder, place the matching Plato Key in `user/tela-data/models/plato_keys/` and select it in the preset. The encoding-only `minimax_h3_video_vae_fp16.safetensors` is optional. When it is absent, the INT8 VAE provides the encoder.
 
-### 補足: 既存モデルの利用
+### Reuse existing models
 
-ComfyUIなどのモデルを既に持っている場合は、再ダウンロードやコピーをせず、「設定 → 実行環境 → モデル」に既存のモデルルートを指定できる。WebUIフォルダ基準の相対パスまたは絶対パスを使用する。指定先はtelaの書き込み先も兼ねる。空欄で保存すると既定値に戻る。更新時は既存のモデルルートを引き継ぐが、旧「telaデータフォルダ」だけに置いたモデルは自動移動しない。
-フォルダ名がtela標準と異なる場合は、`モデルフォルダの対応`にモデルルートからの相対パスを指定する。
+To reuse models from ComfyUI or another installation without downloading or copying them, set the existing model root under Settings → Runtime → Models. Use an absolute path or a path relative to the WebUI folder. tela also writes to this location. Save a blank path to return to the default. Updates keep the configured model root but do not move files that exist only in the old tela data folder.
 
-例えば既存のフォルダ名が`DiffusionModels`、`TextEncoders`、`VAE`、`Lora`なら次の対応を使用する。
+If the folder names differ from tela's defaults, set the model folder mapping using paths relative to the model root. For example:
 
 ```json
 {
@@ -78,42 +76,42 @@ ComfyUIなどのモデルを既に持っている場合は、再ダウンロー�
 }
 ```
 
-`user/model-view/` に既存モデルへの参照リンクを作り、サブフォルダも検索する。同じ区分の同名モデルは選択を拒否するため、参照先を絞る。
+The WebUI creates links to existing models under `user/model-view/` and searches subfolders. If two files in the same category have the same name, selection is rejected; narrow the mapped locations.
 
-### ローカルLLM（任意）
+### Local LLM (optional)
 
-[llama.cpp公式リリース](https://github.com/ggml-org/llama.cpp/releases/tag/b13171)から、使用するデバイス向けのWindows x64版を取得します。アーカイブのSHA-256を配布元と照合し、各フォルダ直下に `llama-server.exe` が来るように展開します。
+Download the appropriate Windows x64 build from the [official llama.cpp release](https://github.com/ggml-org/llama.cpp/releases/tag/b13171). Verify each archive's SHA-256 against the distributor's hash and extract so that `llama-server.exe` is directly inside the destination folder.
 
-- CPU版は `llama-b13171-bin-win-cpu-x64.zip` を `runtime/llama/cpu/` に展開します。
-- CUDA版は `llama-b13171-bin-win-cuda-13.5-x64.zip` と `cudart-llama-bin-win-cuda-13.5-x64.zip` を両方とも `runtime/llama/cuda/` に展開します。GPUとドライバーに対応するCUDA版を使用してください。
+- CPU: extract `llama-b13171-bin-win-cpu-x64.zip` into `runtime/llama/cpu/`.
+- CUDA: extract both `llama-b13171-bin-win-cuda-13.5-x64.zip` and `cudart-llama-bin-win-cuda-13.5-x64.zip` into `runtime/llama/cuda/`. Use a CUDA build supported by the GPU and driver.
 
-例として [PLaMo 3 Translate 0.8B GGUF](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF) の `plamo-3-translate-0.8b-Q4_K_M.gguf` を `user/tela-data/models/llm/` に配置します。LLM設定を保存するまではモデルルートの `llm/` が検索先です。既存のGGUFは「設定 → LLM設定 → モデルルート」にフォルダを1行ずつ指定すれば、そのまま使えます。「モデル」でファイルを選択し、以下の設定を保存します。
+For example, put `plamo-3-translate-0.8b-Q4_K_M.gguf` from [PLaMo 3 Translate 0.8B GGUF](https://huggingface.co/pfnet/plamo-3-translate-0.8b-GGUF) in `user/tela-data/models/llm/`. Until LLM settings are saved, the WebUI searches the `llm/` folder under the model root. To reuse existing GGUF files, add their folders one per line under Settings → LLM Settings → Model Roots. Select the model and save these settings:
 
-| 項目 | 設定 |
+| Setting | Value |
 |---|---|
-| 処理モード | PLaMo専用の翻訳は **PLaMo Translate**、Qwenなどのチャットモデルは **Chat Completion** |
-| 実行デバイス | CPU または CUDA。実行中にデバイスは自動変更されません。 |
-| モデル保持時間（秒） | 推論後にモデルを保持する秒数。既定は300秒、0は即時解放です。 |
-| コンテキスト長（トークン） | Chat Completionの入力と出力を合わせた上限です。既定は32,768です。モデルの対応長と空きメモリに合わせて16,384～131,072から選択できます。変更は次回のLLM実行時に反映されます。 |
-| システムプロンプト | Chat Completion用の指示文です。Autoは生成画面のModeに連動し、Customは全Modeで同じ入力欄を使います。 |
+| Processing mode | **PLaMo Translate** for dedicated PLaMo translation; **Chat Completion** for chat models such as Qwen. |
+| Device | CPU or CUDA. The device does not switch automatically while running. |
+| Model keep-alive (seconds) | Time to keep the model loaded after inference. The default is 300 seconds; 0 unloads it immediately. |
+| Context length (tokens) | Combined input and output limit for Chat Completion. The default is 32,768. Choose 16,384–131,072 based on the model's supported context and available memory. Changes apply to the next LLM request. |
+| System prompt | For Chat Completion, Auto follows the generation mode; Custom uses the same input field for all modes. |
 
-Gemma 4 E4BとQwen3.5-9Bは **Chat Completion** を選ぶ。動画用に外部モデルフォルダを使い、セットアップで取得したGGUFが見つからない場合は、LLMの検索先に `user/tela-data/models/llm` を追加する。LLMを使わない場合はこの節を省く。
+Use **Chat Completion** for Gemma 4 E4B and Qwen3.5-9B. If video uses an external model root and the GGUF downloaded by setup is missing from the selector, add `user/tela-data/models/llm` to the LLM search paths. Skip this section if no LLM is needed.
 
-#### Chat CompletionのAutoを準備する場合
+#### Set up Auto for Chat Completion
 
-1. 既存環境を更新する場合は更新前に `LLM/system_prompt/*.txt` の編集内容を保護する。4ファイルが揃っていて空でなければ再取得は不要。Custom、PLaMo Translate、LLM未使用の場合もこの手順を省く。
-2. [MiniMax H3 Community License Agreement](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE) を利用者に案内し、対象地域と利用条件を確認して同意済みの場合のみ以下を実行する。同意を代行しない。未同意なら取得を省略し、Customを案内して残りのセットアップを続ける。
-3. WebUI直下で次を実行する。スクリプトは公式GitHubの固定リビジョンからガイドを取得し、検証後に不足分のみ生成する。
+1. Before an upgrade, preserve any edits in `LLM/system_prompt/*.txt`. If all four files exist and are nonempty, there is nothing to download. Skip this procedure for Custom, PLaMo Translate, or when no LLM is used.
+2. Show the user the [MiniMax H3 Community License Agreement](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE). Run the following only after the user verifies the applicable regions and terms and accepts them. Do not accept on the user's behalf. If they have not accepted, skip the download, suggest Custom, and continue setup.
+3. From the WebUI root, run the following. The script downloads the guide from a pinned revision of the official GitHub repository, verifies it, and generates only missing files.
 
 ```powershell
 .\runtime\node\node.exe .\scripts\setup-h3-prompts.mjs --accept-h3-license
 ```
 
-4. `LLM/system_prompt/` の `T2VA.txt`、`I2VA.txt`、`FL2VA.txt`、`Ref2VA.txt` が空でないことを確認する。生成物はローカル専用とし、Gitや配布物に含めない。取得・検証に失敗した場合は検証を無効にせず、Autoが未準備であることと原因を伝える。
+4. Verify that `T2VA.txt`, `I2VA.txt`, `FL2VA.txt`, and `Ref2VA.txt` under `LLM/system_prompt/` are nonempty. Keep the generated files local; do not commit or distribute them. If downloading or verification fails, leave verification enabled and report why Auto is not ready.
 
-## 3. 依存関係の導入とビルド
+## 3. Install dependencies and build
 
-リポジトリのルートから実行する。
+Run from the repository root:
 
 ```powershell
 $env:Path = "$PWD\runtime\node;$env:Path"
@@ -123,108 +121,101 @@ cd webui
 cd ..
 ```
 
-`package.json`と依存関係は`webui/`内にある。npmコマンドは同ディレクトリから実行し、キャッシュは`user/npm-cache/`に保存する。
+The `package.json` and dependencies are in `webui/`. Run npm commands from that directory. The npm cache is stored in `user/npm-cache/`.
 
-## 4. 初回起動と設定
+## 4. First launch and configuration
 
-`setup.cmd` は [配布版のハッシュ](../../scripts/setup/runtime-hashes.json) と一致するランタイムを再利用する。不一致時は既存ファイルを残し、差異を報告する。カスタムの `telaPath` はWebUI終了中に `user/launcher.config.json` でのみ変更する。外部起動のtelaには接続しない。ポートが競合する場合は空きポートを指定する。管理用オプションをExtra Flagsに追加しない。起動・停止などはWebUIまたは付属スクリプトから実行し、セッションや認証キーを出力に含めない。
+`setup.cmd` reuses runtimes that match the [distribution hashes](../../scripts/setup/runtime-hashes.json). On a mismatch, leave existing files intact and report the discrepancy. Set a custom `telaPath` only in `user/launcher.config.json` while the WebUI is stopped. Do not connect to an externally launched tela process. If a port is in use, choose a free port. Do not put launcher-managed options in Extra Flags. Start and stop through the WebUI or the bundled scripts, and do not include session or authentication keys in output.
 
-1. ルートの`start-ui.cmd`を実行する。WebUIの準備完了後、既定ブラウザで画面が開く。初期URLは`http://127.0.0.1:5174`。
-2. 「設定 → 実行環境」で`モデル`が`user/tela-data/models/`を参照していることを確認し、`動画出力フォルダ`にWebUI配下の相対パス（例 `output`）または絶対パスを指定する。変更した場合は「実行環境」で保存する。
-3. 「プリセット」でCheckpoint、Text Encoder、Video VAE、Audio VAE、必要なLoRAを選択する。付属プリセットを所有モデルと搭載VRAMに合わせる。量子化は`auto`が初期値で、明示指定を優先する。変更した場合は「プリセット」で保存する。
-4. 初期選択の `Ref2VA - Pika H3 Flex` はPika LoRA 1.0、固定knotsの6ステップ、CFG 1.0、Sampler `lcm`。AnyFlow 2.0とBaseは下の「付属のRef2VAプリセット」を参照する。
-5. 生成画面で使用する`PRESET`を選択する。選択変更で各モデル・LoRA、STEP・CFG・Samplerを反映する。初回設定で最初から選択中のプリセットを編集した場合は、生成前に画面をリロードして反映を確認する。生成後に既存プリセットを更新した場合は、一度別のプリセットを選んでから選び直す。Seed・比率・解像度・時間・プロンプト・参照素材は変更されない。
-6. 生成設定のModeは常に4種類から選べる。使用モデルの対応方式に合わせて選択する。例えばFL2VAチェックポイントではT2VA（画像なし）、I2VA（開始画像）、FL2VA（開始・終了画像）から選ぶ。Ref2VAチェックポイントではRef2VAを使う。ダウンロード先は末尾の「入手先一覧」、入力方法は[READMEの生成方式](../../README.md#生成方式の選択)を参照する。
-7. 「Run」で生成を開始する。停止中ならtelaを起動し、起動構成が異なる場合は自動で再起動する。生成せず起動確認だけをする場合は、画面下部の「tela起動」で現在アクティブなプリセットを起動する。
+1. Run `start-ui.cmd` from the repository root. The default browser opens when the WebUI is ready. The default URL is `http://127.0.0.1:5174`.
+2. In Settings → Runtime, confirm that Models points to `user/tela-data/models/`. Set the video output folder to a path relative to the WebUI folder (for example, `output`) or an absolute path. Save any changes in Runtime.
+3. In Presets, select the Checkpoint, Text Encoder, Video VAE, Audio VAE, and any LoRAs. Adapt the included presets to your models and available VRAM. Quantization defaults to `auto`; explicit settings take precedence. Save any changes in Presets.
+4. The initial preset, `Ref2VA - Pika H3 Flex`, uses Pika LoRA at 1.0, 6 steps with fixed knots, CFG 1.0, and the `lcm` sampler. See [Included Ref2VA presets](#included-ref2va-presets) for AnyFlow 2.0 and Base.
+5. Select the `PRESET` on the generation screen. Changing it applies the models, LoRAs, steps, CFG, and sampler. If you edited the already-selected preset during first setup, reload the page before generating and confirm the settings. If you update an existing preset after generating, select another preset and then switch back. The seed, aspect ratio, resolution, duration, prompt, and reference media are not changed.
+6. All four video modes remain selectable; choose the mode the model supports. With an FL2VA checkpoint, use T2VA (no image), I2VA (start image), or FL2VA (start and end images). With a Ref2VA checkpoint, use Ref2VA. See [Downloads](#downloads) for checkpoints and [Choose a video generation mode](../../README_en.md#choose-a-video-generation-mode) for input requirements.
+7. Select Run to generate. If tela is stopped, the WebUI starts it; if its launch configuration differs, the WebUI restarts it automatically. To check startup without generating, use Start tela at the bottom of the page to start the active preset.
 
-Video VAEの選択はエンコード・デコード共通で使用する。VAEを未指定にするとtela既定値を使用する。
-自動保存は初期状態でON。保存先が空欄の場合はブラウザのフォルダ選択を使用する。
-個人設定・プリセット・履歴は`user/`内に保存され、Git対象外となる。
+The selected Video VAE is used for both encoding and decoding. If none is selected, tela uses its default. Auto-save is on by default. When the output folder is blank, the WebUI uses the browser folder picker. Personal settings, presets, and history are stored under `user/` and are not tracked by Git.
 
-### 付属のRef2VAプリセット
+### Included Ref2VA presets
 
-新規環境の初期選択は **Ref2VA - Pika H3 Flex** です。tela v0.5.24の[標準プリセット](https://github.com/sfumato-ai/tela/blob/v0.5.24/native/presets/default.txt)、[AnyFlow用プリセット](https://github.com/sfumato-ai/tela/blob/v0.5.24/native/presets/anyflow2-ref2va.txt)、[CLIの推奨設定](https://github.com/sfumato-ai/tela/blob/v0.5.24/docs/cli.md#official-turbo--distiller-knots)を基にしています。Baseは推奨CFG 4.5～5.0から5.0を採用したWebUI用の設定例です。3構成とも実モデルでの生成は未検証です。
+New installations start with **Ref2VA - Pika H3 Flex**. These presets are based on tela v0.5.24's [default preset](https://github.com/sfumato-ai/tela/blob/v0.5.24/native/presets/default.txt), [AnyFlow preset](https://github.com/sfumato-ai/tela/blob/v0.5.24/native/presets/anyflow2-ref2va.txt), and [CLI recommendations](https://github.com/sfumato-ai/tela/blob/v0.5.24/docs/cli.md#official-turbo--distiller-knots). Base is a WebUI example that uses CFG 5.0 from the recommended 4.5–5.0 range. None of these three configurations has been verified with a real-model render.
 
-| PRESET | Checkpoint | LoRA | Sampler | CFG | Steps・スケジュール |
+| PRESET | Checkpoint | LoRA | Sampler | CFG | Steps and schedule |
 |---|---|---|---|---|---|
-| Ref2VA - Pika H3 Flex | Singularity v1.3 INT8 | Pika H3 Flex · 1.0 | lcm | 1.0 | 6 · 固定knots `1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0` |
-| Ref2VA - AnyFlow 2.0 | Singularity v1.3 INT8 | AnyFlow 2.0 Ref2VA · 1.0 · fold | euler | 1.0 | 4 · shift `12/3` から自動計算 |
-| Ref2VA - Base | MiniMax-H3 Ref2VA INT8 ConvRot | なし | euler | 5.0 | 32 · shift `6/3` から自動計算 |
+| Ref2VA - Pika H3 Flex | Singularity v1.3 INT8 | Pika H3 Flex · 1.0 | lcm | 1.0 | 6 · fixed knots `1.0,0.972973,0.923077,0.8,0.571429,0.333333,0.0` |
+| Ref2VA - AnyFlow 2.0 | Singularity v1.3 INT8 | AnyFlow 2.0 Ref2VA · 1.0 · fold | euler | 1.0 | 4 · computed from shift `12/3` |
+| Ref2VA - Base | MiniMax-H3 Ref2VA INT8 ConvRot | None | euler | 5.0 | 32 · computed from shift `6/3` |
 
-PikaのknotsはプリセットのForm Defaultsにあります。AnyFlowとBaseのshiftはExtra Flagsで指定しています。推奨値を使う場合は生成画面のAdvanced Parametersの `knots` と `shift` を空欄にしてください。CFGが1以下の場合、ネガティブプロンプトは効きません。
+Pika's knots are in the preset's Form Defaults. AnyFlow and Base set shift through Extra Flags. To use the recommendations, leave `knots` and `shift` blank under Advanced Parameters on the generation screen. Negative prompts have no effect when CFG is 1 or lower.
 
-既存の `user/presets/` は更新時に上書きしません。追加する場合はWebUIを終了し、`defaults/presets/` から必要なJSONをコピーします。同名のファイルを残すには、コピーする側のファイル名とJSON内の `name` を同じ未使用の識別子に変更してください（例は `ref2va-pika.json` と `"name": "ref2va-pika"`）。Pikaの配布ファイル名は `ref2va-int8.json` です。
+Updates do not overwrite `user/presets/`. To add presets, close the WebUI and copy the desired JSON files from `defaults/presets/`. To keep an existing file with the same name, give the new copy an unused identifier and use it for both its filename and its JSON `name` (for example, `ref2va-pika.json` and `"name": "ref2va-pika"`). The bundled Pika file is `ref2va-int8.json`.
 
-## 5. pi-H3アダプタ（任意）
+## 5. pi-H3 adapter (optional)
 
-この手順では、pi-H3 1.5の4ステップアダプタをLoRAとして適用し、Video VAEでデコードする。
-プリセットを「複製」し、CheckpointをFL2VAに変更する。元のLoRA、Form Defaultsのknots、Extra Flagsのshiftを外し、pi-H3用の名前で保存して使い分ける。
-アダプタを`user/tela-data/models/loras/`へ配置し、プリセットのLoRA欄で選択して重みを`1.0`にする。
-複数のアダプタを配置する場合は、同名ファイルが重複しないようにする。
+This procedure applies the pi-H3 1.5 four-step adapter as a LoRA and decodes with the Video VAE. Duplicate the preset, switch its checkpoint to FL2VA, and remove its old LoRA, Form Defaults knots, and Extra Flags shift. Save it under a distinct pi-H3 preset name. Put the adapter in `user/tela-data/models/loras/`, select it in the preset's LoRA field, and set its weight to `1.0`. If you install multiple adapters, ensure their filenames are unique.
 
-- `Generation Defaults`: Sampler `piflow`、STEP `4`、CFG `1.0`
-- `Extra Flags / Form Defaults`の`extraFlags`: 既存の配列へ`"--shift", "12/3"`を追加
+- Generation Defaults: sampler `piflow`, steps `4`, CFG `1.0`.
+- Extra Flags / Form Defaults: add `"--shift", "12/3"` to the existing `extraFlags` array.
 
-例えば既存のVRAM指定を維持する場合は、次のように記述する。
+For example, to retain an existing VRAM budget:
 
 ```json
 ["--vram-budget", "auto", "--shift", "12/3"]
 ```
 
-保存後、生成画面でプリセットを選び直す。この方式は`--dwd-adapter`によるVideo VAEを使わないDWD方式とは異なり、`--dwd-adapter`は指定しない。
+Save the preset and select it again on the generation screen. This is not the DWD method, which does not use the Video VAE. Do not set `--dwd-adapter`.
 
-## 6. 確認と終了
+## 6. Verify and stop
 
-- 生成画面に選択したCheckpoint・LoRAが表示され、折り畳み内のVAE・Text Encoderも設定と一致すること。
-- 参照画像を1枚追加し、プロンプトを入力して5秒・1Mpxで生成が完了すること。
-- 動画プレビューも確認する場合は、動画プレビューをオンにし、選択中のモデルルートのVAEフォルダに `taeh3_decoder_int8.safetensors` があること、生成中にプレビューが表示されることを確認する。
-- 保存先にMP4が保存されること。META保存がONなら、そのMP4を「生成設定」エリアへドロップして設定を復元できること。参照メディアへの追加では設定を復元しないこと。
-- 問題がある場合は、画面のログと`scripts/doctor.cmd`の出力を確認する。診断結果は`user/doctor.json`に保存される。
-- コードの確認には`scripts/check.cmd`を使用する。
-- telaのみの停止は画面下部の「tela停止」。WebUI全体の終了は、起動したコンソールでCtrl+C。
-- ランチャー全体の再起動は`scripts/restart.cmd`。先に実行中・待機中のジョブを中止し、自動保存の完了を待つ。
+- Confirm that the generation screen shows the selected Checkpoint and LoRA. Expand the details and verify the VAE and Text Encoder too.
+- Add one reference image and a prompt, then check that a 5-second, 1 Mpx generation completes.
+- To verify video previews, turn them on. Confirm that `taeh3_decoder_int8.safetensors` is in the chosen model root's VAE folder and that previews appear while generating.
+- Confirm that the MP4 is saved to the destination. If META saving is enabled, drop the MP4 onto the generation settings area and verify that the settings are restored. Adding it as reference media must not restore settings.
+- If something goes wrong, check the on-screen logs and the output of `scripts/doctor.cmd`. Diagnostics are saved in `user/doctor.json`.
+- For code checks, use `scripts/check.cmd`.
+- To stop just tela, use Stop tela at the bottom of the page. To exit the entire WebUI, press Ctrl+C in the console that launched it.
+- Use `scripts/restart.cmd` to restart the whole launcher. First cancel running and queued jobs, and wait for auto-save to finish.
 
-## 更新・接続先
+## Updating and connecting
 
-- v0.5.26へ更新するときはWebUIとtelaを終了する。`setup.cmd` は選択中のCUDA版に一致する検証済みの v0.5.19 または v0.5.24 を認識する。更新を確認すると新版を検証し、旧フォルダ全体を `runtime/tela-v<version>-…` へ退避する。入れ替えに失敗した場合は旧版への復元を試みる。配布版と一致しない場合は、既存の `runtime/tela` を手動で退避してから再実行する。手動更新でも上書き展開や実行ファイルだけの差し替えは避ける。配布ZIPは [マニフェスト](../../scripts/setup/manifest.json)、展開後のファイルは [ランタイムのハッシュ一覧](../../scripts/setup/runtime-hashes.json) と照合し、起動前に `runtime/tela/bin/tela.exe --version` を確認する。
+- Before upgrading to v0.5.26, stop the WebUI and tela. `setup.cmd` recognizes verified v0.5.19 and v0.5.24 runtimes matching the selected CUDA variant. After upgrade confirmation, it verifies the new release and moves the entire old folder aside to `runtime/tela-v<version>-…`. If the swap fails, it attempts to restore the old version. If the existing runtime does not match an official distribution, move `runtime/tela` aside manually before retrying. Even for a manual upgrade, do not extract on top of the old runtime or replace only the executable. Compare the ZIP with the [manifest](../../scripts/setup/manifest.json) and the extracted files with the [runtime hash list](../../scripts/setup/runtime-hashes.json). Run `runtime/tela/bin/tela.exe --version` before launch.
+- `setup.cmd` saves downloaded models to `user/tela-data/models/`. If the existing model root is external, configure the needed paths in the WebUI. Reselect the same item to resume an interrupted download from the partial file in `user/setup/`, where logs are also saved. A rerun installs dependencies and builds the UI again. It does not overwrite settings or existing files.
+- To update the repository, run `git pull` from its root and repeat the build commands in step 3. Personal settings in `user/` are kept.
+- Source changes do not update an existing `dist/` until you rebuild. Launcher changes take effect after restarting the WebUI.
+- The default ports are 5174 for the WebUI and 8765 for tela; both bind only to 127.0.0.1. If the ports were changed, check the saved settings.
+- If the WebUI detects an externally launched tela process, it does not stop or restart it.
 
-- `setup.cmd` で取得したモデルは `user/tela-data/models/` に置かれる。既存のモデルルートが外部の場合は、必要な参照先をWebUIで設定する。中断した取得は同じ項目を選び直せば `user/setup/` の部分ファイルから再開できる。ログも同じ場所に保存される。再実行時も依存関係を導入してビルドする。設定と既存ファイルは上書きしない。
+## Downloads
 
-- 更新はリポジトリのルートで`git pull`後、手順3のビルドコマンドを実行する。`user/`内の個人設定は保持する。
-- ソース変更だけでは既存の`dist/`へ反映されないため、再ビルドする。ランチャーの変更はWebUIの再起動後に反映される。
-- 初期ポートはWebUIが5174、telaが8765。いずれも127.0.0.1に限定して待ち受ける。ポートを変更した環境では保存設定を確認する。
-- 別途起動されたtelaを検出した場合、WebUIからそのプロセスを停止・再起動しない。
+### Standard models
 
-## 入手先一覧
-
-### 標準モデル
-
-| 種類 | ダウンロード（Hugging Face） | 配置先 |
+| Type | Download (Hugging Face) | Destination |
 |---|---|---|
-| T2VA・I2VA・FL2VA | [minimax_h3_fl2va_pruned_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors) | `user/tela-data/models/diffusion_models/` |
-| Ref2VA · Pika / AnyFlow 共通 | [Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors](https://huggingface.co/WarmBloodAban/Minimax-h3_Singularity/blob/main/Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors) | `user/tela-data/models/diffusion_models/` |
+| T2VA / I2VA / FL2VA | [minimax_h3_fl2va_pruned_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors) | `user/tela-data/models/diffusion_models/` |
+| Ref2VA · Pika / AnyFlow (shared) | [Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors](https://huggingface.co/WarmBloodAban/Minimax-h3_Singularity/blob/main/Minimax-h3_Singularity_ref2va_Pruned_v1.3_int8.safetensors) | `user/tela-data/models/diffusion_models/` |
 | Pika H3 Flex LoRA | [pika_h3_flex_ref2va_v1_bf16.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/loras/pika_h3_flex_ref2va_v1_bf16.safetensors) | `user/tela-data/models/loras/` |
 | AnyFlow 2.0 LoRA | [anyflow2_h3_ref2va_33b_4step_bf16.safetensors](https://huggingface.co/sfumato-ai/AnyFlow2-H3-safetensors/blob/main/anyflow2_h3_ref2va_33b_4step_bf16.safetensors) | `user/tela-data/models/loras/` |
 | Ref2VA · Base | [minimax_h3_ref2va_pruned_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/diffusion_models/minimax_h3_ref2va_pruned_int8_convrot.safetensors) | `user/tela-data/models/diffusion_models/` |
-| テキストエンコーダー | [qwen3vl_32b_minimax_h3_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors) | `user/tela-data/models/text_encoders/` |
-| 映像VAE | [minimax_h3_video_vae_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_video_vae_int8_convrot.safetensors) | `user/tela-data/models/vae/` |
-| 音声VAE | [minimax_h3_audio_vae_fp32.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_audio_vae_fp32.safetensors) | `user/tela-data/models/vae/` |
-| 動画プレビュー用（任意） | [taeh3_decoder_int8.safetensors](https://huggingface.co/sfumato-ai/TAEH3/resolve/1325c1f372f703224086073c3b1596985d0d172b/taeh3_decoder_int8.safetensors)（約9.9 MB、サイズ・ハッシュは[マニフェストの `taeh3` 項目](../../scripts/setup/manifest.json)） | `user/tela-data/models/vae/` |
-| 映像エンコード用（任意） | [minimax_h3_video_vae_fp16.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_video_vae_fp16.safetensors) | `user/tela-data/models/vae/` |
-| LoRA（任意） | [FL2V・Ref2V用LoRA一覧](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/loras) | `user/tela-data/models/loras/` |
+| Text encoder | [qwen3vl_32b_minimax_h3_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/text_encoders/qwen3vl_32b_minimax_h3_int8_convrot.safetensors) | `user/tela-data/models/text_encoders/` |
+| Video VAE | [minimax_h3_video_vae_int8_convrot.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_video_vae_int8_convrot.safetensors) | `user/tela-data/models/vae/` |
+| Audio VAE | [minimax_h3_audio_vae_fp32.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_audio_vae_fp32.safetensors) | `user/tela-data/models/vae/` |
+| Video preview (optional) | [taeh3_decoder_int8.safetensors](https://huggingface.co/sfumato-ai/TAEH3/resolve/1325c1f372f703224086073c3b1596985d0d172b/taeh3_decoder_int8.safetensors) (about 9.9 MB; see the [`taeh3` manifest entry](../../scripts/setup/manifest.json)) | `user/tela-data/models/vae/` |
+| Video encoding (optional) | [minimax_h3_video_vae_fp16.safetensors](https://huggingface.co/Comfy-Org/MiniMax-H3/blob/main/vae/minimax_h3_video_vae_fp16.safetensors) | `user/tela-data/models/vae/` |
+| LoRA (optional) | [FL2V and Ref2V LoRAs](https://huggingface.co/Comfy-Org/MiniMax-H3/tree/main/loras) | `user/tela-data/models/loras/` |
 
-Pikaで始める場合は、Singularity、Pika LoRA、テキストエンコーダー、映像VAE、音声VAEの5ファイルを用意する。動画プレビューを使う場合は別途TAEH3を追加する（`setup.cmd` の動画推奨セットに含まれる）。外部モデルルートを使う場合も、そのルートのVAEフォルダに一致するファイルがあれば再取得しない。AnyFlow 2.0とBaseの重みやFL2VAチェックポイントは利用する場合のみ取得する。
+To start with Pika, obtain the Singularity checkpoint, Pika LoRA, text encoder, video VAE, and audio VAE. Add TAEH3 for video previews (it is included in the recommended video set in `setup.cmd`). If a matching file already exists in the VAE folder under an external model root, do not download it again. Download the AnyFlow 2.0 and Base weights or the FL2VA checkpoint only if needed.
 
-### 任意モデル
+### Optional models
 
-- pi-H3 1.5アダプタ: [Lakonik/pi-H3](https://huggingface.co/Lakonik/pi-H3) → `user/tela-data/models/loras/`
-- INT4版: [sfumato-ai/MiniMax-H3-INT4](https://huggingface.co/sfumato-ai/MiniMax-H3-INT4)
-- NVFP4版: [sfumato-ai/MiniMax-H3-NVFP4](https://huggingface.co/sfumato-ai/MiniMax-H3-NVFP4)
+- pi-H3 1.5 adapter: [Lakonik/pi-H3](https://huggingface.co/Lakonik/pi-H3) → `user/tela-data/models/loras/`
+- INT4 weights: [sfumato-ai/MiniMax-H3-INT4](https://huggingface.co/sfumato-ai/MiniMax-H3-INT4)
+- NVFP4 weights: [sfumato-ai/MiniMax-H3-NVFP4](https://huggingface.co/sfumato-ai/MiniMax-H3-NVFP4)
 - AnyFlow 2.0 LoRA: [sfumato-ai/AnyFlow2-H3-safetensors](https://huggingface.co/sfumato-ai/AnyFlow2-H3-safetensors)
 - CodecOPSD LoRA: [HikariDawn/CodecOPSD-H3-Ref2VA](https://huggingface.co/HikariDawn/CodecOPSD-H3-Ref2VA)
 
-### 実行ファイル
+### Executables
 
-- tela: [公式 v0.5.26 リリース](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26)（対象版・Windows CUDA別のZIPは[マニフェスト](../../scripts/setup/manifest.json)に従う）
-- Node.js: [v24.16.0 Windows x64 ZIP](https://nodejs.org/dist/v24.16.0/)
-- FFmpeg / ffprobe: [FFmpegダウンロード案内](https://ffmpeg.org/download.html)のWindows配布元
+- tela: [Official v0.5.26 release](https://github.com/sfumato-ai/tela/releases/tag/v0.5.26). Use the [manifest](../../scripts/setup/manifest.json) for the pinned version and Windows CUDA ZIPs.
+- Node.js: [v24.16.0 Windows x64 ZIP](https://nodejs.org/dist/v24.16.0/).
+- FFmpeg / ffprobe: use a Windows distributor listed on the [FFmpeg download page](https://ffmpeg.org/download.html).
