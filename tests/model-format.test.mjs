@@ -89,6 +89,35 @@ test('automatic quant follows model headers; explicit settings always take prece
     assert.equal(withVae.argv[withVae.argv.indexOf(flag) + 1], videoVae);
   assert.equal(withVae.argv[withVae.argv.indexOf('--audio-vae') + 1], audioVae);
   assert.ok(withVae.argv.includes('vae-video-dec=int8:bf16'));
+  const enc = path.basename(videoVae);
+  const dec = path.basename(audioVae);
+  for (const encoder of ['', enc]) {
+    for (const decoder of ['', dec]) {
+      const { argv } = await commandFor(config, root, {
+        ...preset,
+        videoVae: '',
+        videoVaeSplit: { encoder, decoder },
+      });
+      for (const [flag, file] of [
+        ['--video-vae', encoder],
+        ['--video-vae-decode', decoder],
+      ]) {
+        assert.equal(argv.filter((arg) => arg === flag).length, file ? 1 : 0);
+        if (file)
+          assert.equal(argv[argv.indexOf(flag) + 1], path.join(config.comfyModels, 'vae', file));
+      }
+    }
+  }
+  await assert.rejects(
+    commandFor(config, root, {
+      ...preset,
+      videoVae: enc,
+      videoVaeSplit: { encoder: enc, decoder: dec },
+    }),
+  );
+  await assert.rejects(
+    commandFor(config, root, { ...preset, videoVaeSplit: { encoder: '', decoder: '../bad' } }),
+  );
   await assert.rejects(
     commandFor(config, root, { ...preset, audioVae: 'missing.safetensors' }),
     /モデルが見つかりません/,

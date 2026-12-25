@@ -5,9 +5,11 @@ import { helpText } from './i18n.mjs';
 export function Help({
   topic,
   children,
+  showQuestion = false,
 }: {
   topic: Parameters<typeof helpText>[0];
   children?: string;
+  showQuestion?: boolean;
 }) {
   const icon = children === undefined;
   const id = useId();
@@ -58,6 +60,11 @@ export function Help({
       }}
     >
       {children ?? '?'}
+      {showQuestion && children && (
+        <span className="field-help" aria-hidden="true">
+          ?
+        </span>
+      )}
       {open &&
         createPortal(
           <span ref={bubble} role="tooltip" id={id} className="field-tooltip">

@@ -34,10 +34,25 @@ export function ModelSummary({ preset, checkpoint }: { preset?: Preset; checkpoi
           </>
         ) : (
           <>
-            <dt>Video VAE</dt>
-            <dd title={preset?.videoVae || tr('telaDefault')}>
-              {preset?.videoVae || tr('telaDefault')}
-            </dd>
+            {preset?.videoVaeSplit ? (
+              <>
+                <dt>VAE Encoder</dt>
+                <dd title={preset.videoVaeSplit.encoder || 'auto'}>
+                  {preset.videoVaeSplit.encoder || 'auto'}
+                </dd>
+                <dt>VAE Decoder</dt>
+                <dd title={preset.videoVaeSplit.decoder || 'auto'}>
+                  {preset.videoVaeSplit.decoder || 'auto'}
+                </dd>
+              </>
+            ) : (
+              <>
+                <dt>Video VAE</dt>
+                <dd title={preset?.videoVae || tr('telaDefault')}>
+                  {preset?.videoVae || tr('telaDefault')}
+                </dd>
+              </>
+            )}
             <dt>Audio VAE</dt>
             <dd title={preset?.audioVae || tr('telaDefault')}>
               {preset?.audioVae || tr('telaDefault')}

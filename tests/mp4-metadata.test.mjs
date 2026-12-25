@@ -116,6 +116,21 @@ function verifyGraph(graph) {
   return { find, source };
 }
 
+test('separate video VAEs survive META and connect to the corresponding workflow stages', async () => {
+  const videoVaeSplit = { encoder: 'enc.safetensors', decoder: 'dec.safetensors' };
+  const result = await embedMetadata(mp4(), {
+    ...metadataJob,
+    params: { ...metadataJob.params, mode: 'Ref2VA' },
+    preset: { ...metadataJob.preset, videoVae: '', videoVaeSplit },
+  });
+  assert.deepEqual((await readMetadata(result)).preset.videoVaeSplit, videoVaeSplit);
+  const { find, source } = verifyGraph(await readWorkflow(result));
+  assert.equal(
+    source(find('MiniMaxH3ReferenceToVideo'), 'vae').widgets_values[0],
+    videoVaeSplit.encoder,
+  );
+  assert.equal(source(find('VAEDecode'), 'vae').widgets_values[0], videoVaeSplit.decoder);
+});
 test('ComfyUI workflow uses the submitted prompt, effective schedule, model chain and enabled pins', async () => {
   const picture = (name) => ({ ...metadataJob.refs[0], name });
   for (const mode of ['T2VA', 'I2VA', 'FL2VA', 'Ref2VA']) {

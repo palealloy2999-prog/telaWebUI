@@ -5,6 +5,7 @@ import type { PresetEditor } from './usePresetEditor';
 type ModelProps = Pick<PresetEditor, 'preset' | 'setPreset' | 'files'>;
 export function PresetModels({ preset, setPreset, files }: ModelProps) {
   const image = preset.type === 'image';
+  const split = preset.videoVaeSplit;
   const options = (dir: string, value: string, blank = tr('default')) => (
     <>
       <option value="">{blank}</option>
@@ -113,14 +114,45 @@ export function PresetModels({ preset, setPreset, files }: ModelProps) {
             <div className="model-input-row">
               <select
                 aria-labelledby="video-vae-heading"
-                value={preset.videoVae || ''}
-                onChange={(event) => setPreset({ ...preset, videoVae: event.target.value })}
+                value={split ? ':split' : preset.videoVae || ''}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setPreset({
+                    ...preset,
+                    videoVae: value === ':split' ? '' : value,
+                    videoVaeSplit: value === ':split' ? { encoder: '', decoder: '' } : undefined,
+                  });
+                }}
               >
-                {options('vae', preset.videoVae || '', tr('telaDefault'))}
+                <option value=":split">{tr('separateVae')}</option>
+                {options('vae', preset.videoVae || '', 'auto')}
               </select>
-              {quantField('vae-video-dec')}
+              {!split && quantField('vae-video-dec')}
             </div>
           </div>
+          {split &&
+            (['encoder', 'decoder'] as const).map((part) => (
+              <div key={part} className="model-setting">
+                <FieldHeading id={'video-vae-' + part} topic="videoVae">
+                  {part === 'encoder' ? 'Encoder' : 'Decoder'}
+                </FieldHeading>
+                <div className="model-input-row">
+                  <select
+                    aria-labelledby={'video-vae-' + part}
+                    value={split[part]}
+                    onChange={(event) =>
+                      setPreset({
+                        ...preset,
+                        videoVaeSplit: { ...split, [part]: event.target.value },
+                      })
+                    }
+                  >
+                    {options('vae', split[part], 'auto')}
+                  </select>
+                  {part === 'decoder' && quantField('vae-video-dec')}
+                </div>
+              </div>
+            ))}
           <div className="model-setting">
             <FieldHeading id="audio-vae-heading" topic="audioVae">
               Audio VAE

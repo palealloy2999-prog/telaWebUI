@@ -91,6 +91,12 @@ export function validatePreset(p, { stored = false } = {}) {
     throw new InputError('Invalid preset type');
   bare(p.imageVae ?? '');
   bare(p.videoVae ?? '');
+  if (p.videoVaeSplit !== undefined) {
+    if (p.type === 'image' || p.videoVae || !p.videoVaeSplit)
+      throw new InputError('動画のVAE個別指定と共通指定は併用できません');
+    bare(p.videoVaeSplit.encoder);
+    bare(p.videoVaeSplit.decoder);
+  }
   bare(p.audioVae ?? '');
   bare(p.platoKey ?? '');
   if (typeof p.label !== 'string' || typeof p.spark !== 'boolean')
@@ -284,6 +290,10 @@ export async function commandFor(config, root, raw, upscaleSpec, catalog = creat
   if (p.type === 'image') {
     argv.push('--image-vae', p.imageVae ? await resolve('vae', p.imageVae) : 'auto');
     if (p.videoVae) argv.push('--video-vae', await resolve('vae', p.videoVae));
+  } else if (p.videoVaeSplit) {
+    const { encoder, decoder } = p.videoVaeSplit;
+    if (encoder) argv.push('--video-vae', await resolve('vae', encoder));
+    if (decoder) argv.push('--video-vae-decode', await resolve('vae', decoder));
   } else if (p.videoVae) {
     const videoVae = await resolve('vae', p.videoVae);
     argv.push('--video-vae', videoVae, '--video-vae-decode', videoVae);

@@ -113,6 +113,7 @@ export interface Preset {
   loras: { file: string; strength: number; mode?: string }[];
   textEncoder: string;
   videoVae?: string;
+  videoVaeSplit?: { encoder: string; decoder: string };
   audioVae?: string;
   platoKey: string;
   spark: boolean;

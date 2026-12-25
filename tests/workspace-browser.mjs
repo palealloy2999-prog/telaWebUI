@@ -39,6 +39,8 @@ await fs.mkdir(path.join(root, 'models', 'diffusion_models'), { recursive: true 
 await fs.writeFile(path.join(root, 'models', 'diffusion_models', p.checkpoint), 'stub');
 await fs.mkdir(path.join(root, 'models', 'loras'), { recursive: true });
 await fs.writeFile(path.join(root, 'models', 'loras', 'sample.safetensors'), 'stub');
+await fs.mkdir(path.join(root, 'models', 'vae'), { recursive: true });
+await fs.writeFile(path.join(root, 'models', 'vae', 'decoder.safetensors'), 'stub');
 const video = { ...p, name: 'ref2va-int8', label: 'test', type: 'video' };
 await fs.writeFile(path.join(root, 'defaults/presets/ref2va-int8.json'), JSON.stringify(video));
 await fs.mkdir(path.join(root, 'user'), { recursive: true });
@@ -165,6 +167,38 @@ async function exerciseWorkspace() {
     };
     await wait(() => find('Video'), 'load');
     if (!sessionStorage.test) {
+      const advanced = (name) => document.querySelector('details [name="' + name + '"]');
+      await wait(() => advanced('crf'), 'video advanced fields');
+      if (
+        advanced('crf').type !== 'number' ||
+        advanced('crf').max !== '51' ||
+        advanced('denoise').step !== 'any' ||
+        advanced('spark-warmup').step !== 'any' ||
+        advanced('shift').type !== 'text' ||
+        advanced('window-rope').type !== 'select-one'
+      )
+        throw Error('advanced field types');
+      const cache = advanced('ref-cache');
+      const advancedPanel = cache.closest('details');
+      advancedPanel.open = true;
+      const help = cache.closest('label').querySelector('.field-help').parentElement;
+      help.focus();
+      await wait(
+        () => document.querySelector('[role="tooltip"]')?.textContent.includes('dna:3'),
+        'cache help',
+      );
+      help.blur();
+      advancedPanel.open = false;
+      const selectCache = (value) => {
+        cache.value = value;
+        cache.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+      selectCache('dna');
+      selectCache(':custom');
+      const manual = await wait(() => cache.closest('label').nextElementSibling, 'manual cache');
+      if (manual.value !== 'dna') throw Error('lost cache mode');
+      selectCache('');
+      if (cache.value || cache.closest('label').nextElementSibling) throw Error('unset cache');
       const real = window.fetch;
       const referenceReads = () =>
         performance
@@ -237,6 +271,24 @@ async function exerciseWorkspace() {
         'duplicate name and focus',
       );
       const copyName = combo.value;
+      const vaeField = (id) =>
+        panel.querySelector('select[aria-labelledby="video-vae-' + id + '"]');
+      const chooseVae = (id, value) => {
+        const field = vaeField(id);
+        field.value = value;
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+      };
+      if (vaeField('heading').options[0].textContent !== '個別指定') throw Error('VAE choices');
+      chooseVae('heading', ':split');
+      await wait(() => vaeField('decoder'), 'split VAE');
+      chooseVae('heading', '');
+      if (vaeField('encoder') || vaeField('decoder')) throw Error('common VAE');
+      chooseVae('heading', ':split');
+      await wait(
+        () => vaeField('decoder')?.querySelector('option[value="decoder.safetensors"]'),
+        'decoder model',
+      );
+      chooseVae('decoder', 'decoder.safetensors');
       button('＋ LoRAを追加').click();
       const row = await wait(() => panel.querySelectorAll('.lora-row')[initialRows], 'LoRA editor');
       const select = row.querySelector('select');
@@ -257,6 +309,12 @@ async function exerciseWorkspace() {
       await wait(() => button('複製') && save.disabled, 'preset saved');
       const presets = await (await real('/launcher/presets')).json();
       const copy = presets.find((p) => p.label === copyName);
+      if (
+        copy.videoVae ||
+        copy.videoVaeSplit?.encoder !== '' ||
+        copy.videoVaeSplit.decoder !== 'decoder.safetensors'
+      )
+        throw Error('split VAE persistence');
       if (
         copy?.loras[initialRows]?.file !== 'sample.safetensors' ||
         copy.loras[initialRows].strength !== 0.75 ||

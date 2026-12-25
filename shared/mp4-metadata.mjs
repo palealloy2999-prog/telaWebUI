@@ -107,6 +107,14 @@ export function normalizeMetadata(job, reading) {
       checkpoint: baseName(p.checkpoint),
       textEncoder: baseName(p.textEncoder),
       ...(p.videoVae !== undefined ? { videoVae: baseName(p.videoVae) } : {}),
+      ...(p.videoVaeSplit
+        ? {
+            videoVaeSplit: {
+              encoder: baseName(p.videoVaeSplit.encoder),
+              decoder: baseName(p.videoVaeSplit.decoder),
+            },
+          }
+        : {}),
       ...(p.audioVae !== undefined ? { audioVae: baseName(p.audioVae) } : {}),
       platoKey: baseName(p.platoKey),
       quant: Object.fromEntries(

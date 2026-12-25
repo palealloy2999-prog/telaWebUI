@@ -91,19 +91,24 @@ export function comfyWorkflow({ params: p, prompt, preset = {}, refs }) {
     [preset.textEncoder || '', 'minimax', 'default'],
     ['CLIP'],
   );
+  const split = !still && preset.videoVaeSplit;
   const vae = node(
     'VAELoader',
     460,
     180,
     [390, 68],
-    [(still ? preset.imageVae : preset.videoVae) || ''],
+    [(still ? preset.imageVae : split ? split.encoder : preset.videoVae) || ''],
     ['VAE'],
-    still ? 'Image VAE' : 'Video VAE',
+    still ? 'Image VAE' : split ? 'Video VAE Encoder' : 'Video VAE',
   );
+  const decoder = split
+    ? node('VAELoader', 460, 440, [390, 68], [split.decoder || ''], ['VAE'], 'Video VAE Decoder')
+    : vae;
   const audioVae = still
     ? null
     : node('VAELoader', 460, 310, [390, 68], [preset.audioVae || ''], ['VAE'], 'Audio VAE');
-  if (!preset.textEncoder || (still ? !preset.imageVae : !preset.videoVae || !preset.audioVae))
+  const videoReady = split ? split.encoder && split.decoder : preset.videoVae;
+  if (!preset.textEncoder || (still ? !preset.imageVae : !videoReady || !preset.audioVae))
     notes.push('Select local files for blank tela defaults.');
   const refMode = mode === 'Ref2VA';
   const values = still ? [prompt, width, height] : [prompt, width, height, p.frames];
@@ -139,7 +144,7 @@ export function comfyWorkflow({ params: p, prompt, preset = {}, refs }) {
   const sounds = active.filter((r) => r.kind === 'audio');
   const forced = p.audio === 'forced' && videos.length === 1 && sounds.length === 1;
   const media = [];
-  let y = 450;
+  let y = split ? 580 : 450;
   for (const r of active) {
     const image = r.kind === 'picture',
       video = r.kind === 'video';
@@ -273,7 +278,7 @@ export function comfyWorkflow({ params: p, prompt, preset = {}, refs }) {
   wire(sample, 'latent_image', positive, 1);
   const decode = node('VAEDecode', 1990, 0, [260, 85], [], ['IMAGE']);
   wire(decode, 'samples', sample);
-  wire(decode, 'vae', vae);
+  wire(decode, 'vae', decoder);
   if (still) {
     const save = node('SaveImage', 2330, 0, [400, 410], ['telaWebUI'], []);
     wire(save, 'images', decode);

@@ -1,5 +1,6 @@
 import { errorMessage } from './ui-utils';
-import { tr, advancedTopic } from './i18n.mjs';
+import { tr } from './i18n.mjs';
+import { AdvancedField } from './AdvancedField';
 import { Help } from './Help';
 import type { Preset, GenerateParams, UpscaleCatalog, ImportedMetadata } from './types';
 import { ResolutionFields, SamplingFields, type FieldProps } from './GenerationFields';
@@ -185,14 +186,12 @@ export function GenerationSettings({
           ...Object.keys(params.advanced).filter((key) => !advancedKeys.includes(key)),
         ].map((key) => (
           <div key={key}>
-            <label>
-              <Help topic={advancedTopic(key)}>{key}</Help>
-              <input
-                placeholder={tr('unset')}
-                value={params.advanced[key] || ''}
-                onChange={(e) => changeAdvanced(key, e.target.value)}
-              />
-            </label>
+            <AdvancedField
+              key={mode}
+              name={key}
+              value={params.advanced[key] ?? ''}
+              change={changeAdvanced}
+            />
             {!advancedKeys.includes(key) && (
               <p className="hint">
                 {' '}
